@@ -2,9 +2,34 @@
 
 Lead engineer's running checkpoint for the handover of 9 November 2026 (priorities P1–P8). Short by design; the evidence lives in the files it names.
 
-## State on 26 Nov 2026 — the fleet combat and weapons brief
+## State on 3 Dec 2026 — hull damage, destruction and plating
 
 Read this section first. Everything below it is older.
+
+**The owner's request of 3 Dec, in their words:** "maximum effort ship design and destruction effects, none of the lego frame fall apart bs, satisfying impacts, damage levels and destruction, not asking for impossible physics engine, just good effects and allow unique and varied destruction animation relevant to each ship type". It names a reference pack sent in chat; **none reached the session**, so the repository's own reference notes were used.
+
+**Done** (`docs/apex/DESTRUCTION_2026-12-03.md` has all of it):
+- `src/rendering/hullDamage.ts`: a hull's plating shader can be opened: eight wounds, two toothed cut planes, a burn sphere, crumble, char, the inside lit. One uniforms object per hull; no geometry is cut.
+- `src/rendering/destruction.ts`: a pure, seeded plan for each death by hull type, cause and the fatal blow (eleven styles). Damage levels for living hulls.
+- `src/rendering/wrecks.ts`: wreck sections are the ship's own model drawn with their side of the cuts; 40 at most.
+- `src/rendering/plating.ts`: procedural plating on the fleet's shared hull materials (not Reapers).
+- `battleView.ts`: wounds at real points of impact, the fatal blow, the death, shader pre-warm at battle start. `effects.ts`: the flung model pieces are gone (`Debris`), small debris is thin hot plate.
+- `scripts/destruction-qa.mjs` stages every death for pictures and runs an unstaged battle with frame costs.
+
+**Worth knowing beyond this change:**
+- A material cloned from one patched with `onBeforeCompile` does not carry the patch: patch each copy, and give patched materials a fixed `customProgramCacheKey`. Plating is kept on `material.userData.plating` so that a damaged copy can be given it again.
+- `page.screenshot` can hang once the game's frame loop is stopped and the view is stepped by hand for a long time. Read the canvas in the task that drew it (`toDataURL` after `render()`), as the live part of the QA script does.
+- There is still no ESLint configuration in the repository (ESLint 10 finds none), so lint is not part of any check. `npx tsc --noEmit -p .` is.
+
+**Measured** (software rendering, against the previous commit in the same battle): the same render time within the spread; the view update 0.06 ms dearer in a 134-hull battle; at 2,129 ships the view update and render call are 5 to 9 % dearer (0.1 to 0.3 ms), draw calls the same. No shader is compiled after a battle's first frames.
+
+**Found, older than this change:** in software rendering single frames stall for one to two seconds at moments of a battle, on the previous commit as on this one. A stalled frame drawn again at once takes 1 to 2 ms: the cost is the software renderer building a drawing routine the first time something is drawn in a new state. Worth a look on a graphics card before anything is done about it.
+
+**Not done, and why:** hulls in batched fleets far from the camera still die as fireballs; wrecks are not obstacles in the simulation; the pre-warm does not cover a class that first arrives as a reinforcement; nothing was seen on a graphics card.
+
+## State on 26 Nov 2026 — the fleet combat and weapons brief
+
+Everything below this line is older than the section above.
 
 **The owner's brief of 25/26 Nov, "APEX — Fleet combat and weapons visual overhaul":** long-range engagement for conventional mass accelerators; a coordinated opening volley; nuclear detonation effects for vacuum; an external "nuclear battery" told apart from a "nuclear penetrator"; a weapon power hierarchy; sound, silent vacuum, reduced-flash and shake settings; performance held at thousands of ships; rendered verification.
 

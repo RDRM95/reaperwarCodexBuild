@@ -14,6 +14,7 @@ import { buildSalarianCruiser, buildSalarianDreadnought, buildSalarianFighter, b
 import { buildTurianCruiser, buildTurianDreadnought, buildTurianFighter, buildTurianFrigate } from './turian';
 import { buildAllianceTitan, buildTurianImperator } from './hyperDreadnought';
 import type { BuiltShip } from './types';
+import { plateHull } from '../plating';
 import { buildChaosDesolator, buildChaosMurder, buildCovenantCas, buildCovenantCcs, buildImperiumLunar, buildImperiumRetribution, buildUnscInfinity, buildUnscMarathon } from './crossover';
 import { buildPastCycleCruiser, buildPastCycleDreadnought, buildPlayerCivCruiser, buildPlayerCivDreadnought, buildProtheanCruiser, buildProtheanDreadnought, buildSkynetHarvester, buildSkynetHunter } from './auHumanity';
 
@@ -126,6 +127,8 @@ export function getShipTemplate(classId: string): BuiltShip {
     // A piloted fighter's exhaust discs stand a metre proud of a thirty-metre craft, and its own tests hold it to that.
     const cls = SHIP_CLASSES[classId];
     t = cls?.role === 'fighter' && cls.faction !== 'reaper' ? builder() : fitToLength(builder());
+    // Armour is laid in plates (plating.ts). A Reaper's carapace is not plating: it keeps its own surface.
+    if (cls?.faction !== 'reaper') plateHull(t.group);
     templates.set(classId, t);
   }
   return t;

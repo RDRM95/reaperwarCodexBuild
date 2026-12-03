@@ -43,7 +43,7 @@ try {
       cam.lookAt(c.x, c.y, c.z); cam.near = 0.05; cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
       const fl = b.view.fillLight; const dir = cam.getWorldDirection(cam.position.clone()); fl.position.copy(cam.position); fl.target.position.copy(cam.position).add(dir.multiplyScalar(100)); fl.target.updateMatrixWorld(true);
       b.view.render();
-      return { debris: b.view.effects.debris?.length ?? null };
+      return { wrecks: b.view.effects.wrecks.count, ...b.view.effects.wrecks.stats };
     }, { cfg: config, after });
     await page.screenshot({ path: `${outDir}/${label}-death-${after}s.jpg`, type: 'jpeg', quality: 88 });
     console.log(label, after, JSON.stringify(info));

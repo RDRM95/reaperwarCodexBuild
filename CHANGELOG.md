@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — hull damage, destruction and plating
+
+- A destroyed ship is torn, not taken apart. Its hull parts along ragged, glowing tears into sections of itself, which drift, tumble, burn, cook off, cool and crumble. How it dies depends on what it is and what killed it: a frigate's back is broken or it is gutted by fire; a cruiser's magazines go one after another; a carrier's hangar cooks off down one flank and it splits along its length; a dreadnought's core breaches and leaves its bow and stern adrift; a fighter bursts or spirals off its line trailing fire; a beam slices a hull along the beam's own line; a warhead inside leaves the ends and no middle; a blast shatters it. A Reaper's staged death is kept, and its body is now opened and parted with its limbs coming away whole. The pieces of ship model that used to be flung apart are gone.
+- Ships near the camera show how badly they are hurt, in five levels: holes where they were hit, scorching, fire seen inside, failing lights and drive, venting.
+- Heavier hits throw plating and leave their hole; sparks leave the hull, not the shot.
+- Hull plating: every non-Reaper hull's armour is drawn in plates 25 m by 12 m, in the shader of materials the fleets already share. No geometry, texture or draw call is added, and models and colours are unchanged.
+- Nothing in the simulation is changed. See `docs/apex/DESTRUCTION_2026-12-03.md`.
+
 ## Unreleased — long range, the opening volley, nuclear detonations
 
 - Conventional spinal guns out-range the Reaper beam (a dreadnought's 74 km, a cruiser's 60, against 54) and a fleet opens with them together: each kind of forward spinal gun in a fleet holds until most bear, then fires within 0.7 s, each gun at its own moment. A fleet that has not yet joined the battle comes on as one formation with its screen drawn in to its gun line. Reapers are unchanged. Measured: the allied line fires first in every standard battle (it never did); canon battles are still Reaper victories, with the Reapers hurt more. See `docs/apex/OPENING_VOLLEY_2026-11-26.md`.

@@ -46,6 +46,22 @@ export function collectBreakupPieces(group: THREE.Object3D, max = MAX_BREAKUP_PI
 }
 
 /**
+ * The parts of a Reaper that come away whole when it breaks up: each limb (its pivot's whole subtree), each
+ * mandible, and the merged stand-in for the limbs where that is what is shown. The body stays: it is torn into
+ * sections (destruction.ts), not flung apart mesh by mesh. Materials are left as they are.
+ */
+export function collectLimbs(group: THREE.Object3D): THREE.Object3D[] {
+  const limbs: THREE.Object3D[] = [];
+  const visit = (o: THREE.Object3D): void => {
+    if (!o.visible) return;
+    if (o !== group && (isLimb(o) || o.name.startsWith('reaper-static'))) { limbs.push(o); return; }
+    for (const child of o.children) visit(child);
+  };
+  visit(group);
+  return limbs;
+}
+
+/**
  * Velocity of a hull piece as the hull breaks up: outward from the centre of the break along the piece's own
  * offset, so limbs and plates separate instead of drifting through one another, plus a small scatter. `size` is
  * the explosion's size in render units; a piece with no offset (the hull's own core) only scatters.
