@@ -587,6 +587,37 @@ export const WEAPONS: Record<string, WeaponDef> = {
       note: 'Damage, cadence, range and all other numerical specifications are AU simulation estimates.',
     },
   },
+  nuclear_battery: {
+    id: 'nuclear_battery',
+    name: 'Nuclear battery (AU)',
+    kind: 'missile',
+    damageType: 'warhead',
+    damage: 1600,
+    cooldown: 14,
+    // Inside a dreadnought's gun and outside a Reaper's beam: the guns open a battle, and the battery's first salvo
+    // is on its way before the beams can answer.
+    range: 64,
+    projectileSpeed: 6.5,
+    accuracy: 0.85,
+    penetration: 0.8,
+    missileHp: 60,
+    magazine: 4,
+    heat: 9,
+    antiSmall: false,
+    antiCapital: true,
+    // Launched from cells and steered by the missile: the tube does not have to bear.
+    arc: 360,
+    // It goes off against whatever stops it, a barrier or plating: drawn and heard as that (nuclear.ts).
+    warhead: 'nuclear',
+    // Against a barrier that is up, all of it is stopped and the barrier loses twice as much: the battery
+    // strips barriers for the guns' penetrators, it does not go round them as a torpedo does.
+    barrierOverload: 2,
+    provenance: {
+      value: 'Cells of guided missiles with nuclear warheads, carried by the AU super-dreadnoughts in place of some of their broadside mounts. Not a canonical weapon.',
+      provenance: 'AU_MODIFIED',
+      note: 'An external warhead: a barrier that is up stops it and is stripped of twice its damage; with the barrier down it strikes the hull. Point defence can shoot the missile down. Damage, cadence, range, magazine and the overload are AU simulation estimates; no yield is claimed.',
+    },
+  },
   aegis_nova_command: {
     id: 'aegis_nova_command',
     name: 'Aegis-pattern NOVA lance (AU)',

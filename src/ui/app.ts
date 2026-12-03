@@ -550,7 +550,7 @@ export class BattleController {
         else if (e.kind === 'reaper_beam') audio.play('reaper_beam', d, s.role === 'reaper_capital' ? 1 : 0.6);
         else if (e.kind === 'thanix') audio.play('thanix', d);
         else if (e.kind === 'gardian') audio.play('gardian', d, 0.4);
-        else if (e.kind === 'disruptor_torpedo') audio.play('torpedo', d, 0.5);
+        else if (e.kind === 'disruptor_torpedo' || e.kind === 'missile') audio.play('torpedo', d, 0.5);
         break;
       }
       case 'hades_detonation':

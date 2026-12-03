@@ -93,9 +93,10 @@ describe('what a detonation is, from the simulation’s own figures', () => {
     expect(outside.flash.radius).toBeGreaterThan(inside.flash.radius * 2);
     expect(outside.exposure.dip).toBeGreaterThan(inside.exposure.dip);
     expect(outside.streak).toBe(true);
-    // The two weapons that carry one, and what they are in the simulation: missiles, with the damage they always had.
+    // The weapons that carry one, and what they are in the simulation: missiles. The two that were here before
+    // keep the damage they always had; the third is the AU nuclear battery of the super-dreadnoughts.
     const marked = Object.values(WEAPONS).filter((w) => w.warhead === 'nuclear');
-    expect(marked.map((w) => w.id).sort()).toEqual(['skynet_missile', 'wh_torpedo']);
+    expect(marked.map((w) => w.id).sort()).toEqual(['nuclear_battery', 'skynet_missile', 'wh_torpedo']);
     for (const w of marked) { expect(w.kind).toBe('missile'); expect(w.damageType).toBe('warhead'); }
     expect(WEAPONS.wh_torpedo.damage).toBe(10_500);
     expect(WEAPONS.skynet_missile.damage).toBe(480);

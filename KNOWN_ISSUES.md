@@ -12,7 +12,7 @@
 - Beam cylinders are flat-shaded; very close to the camera they look like ribbons.
 - Level of detail hides detail meshes and glow sprites by distance and draws far ships as points; there are no intermediate simplified hull meshes, so mid-range ships still cost two draw calls each (about 590 draw calls for a 206-ship Final Battle in the tactical view).
 
-- Nuclear detonations: no Mass Effect faction's ship carries an external nuclear warhead (only two crossover/AU missiles are drawn as one); one pooled lamp lights hulls, so of two detonations at once one does; shafts of light through plating do not follow the hull's shape; no scarring is left.
+- Nuclear detonations: the external nuclear battery is carried by the six AU super-dreadnoughts only, not by canon hulls in any timeline; one pooled lamp lights hulls, so of two detonations at once one does; shafts of light through plating do not follow the hull's shape; no scarring is left.
 
 ## Simulation
 

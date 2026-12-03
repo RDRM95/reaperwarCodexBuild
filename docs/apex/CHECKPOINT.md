@@ -14,8 +14,11 @@ Read this section first. Everything below it is older.
 
 **Done, sections 3 to 7** (`docs/apex/NUCLEAR_DETONATIONS_2026-11-26.md`): `src/rendering/nuclear.ts` (staged detonations, two draw calls for all), internal from `hades_detonation` only and a beat after the strike, external for weapons marked `warhead: 'nuclear'`; heavier rounds drawn heavier (`heavyShare`); exposure, shake, interference, the bridge lit; two sounds and Silent vacuum; Flashes and Camera shake settings. Frame costs at 489 and 2,129 ships are those of the previous commit.
 
-**Needs the owner:**
-- **There is no external nuclear battery on any Mass Effect faction's ship in this build.** The external detonation is wired to the two missiles that are nuclear in their own fiction (Imperial void torpedo, Skynet orbital missile). An Alliance or Hierarchy nuclear battery would be a new AU weapon on a ship: say which ships.
+**The owner's answer of 3 Dec, and a standing instruction:** "au weapons fit au hades and special ships, or fitted to modified canon ships in apex, you decide best way, **stop asking me stuff unless its really my decision**". Design and balance choices inside the brief are to be made, measured and reported, not asked.
+
+**Done on it:** the nuclear battery (AU), a new weapon on the six AU super-dreadnoughts in place of two broadside mounts a side; no canon hull changed. An external warhead in the simulation as on screen: a barrier that is up stops it and loses twice what it stopped (`barrierOverload`). See the note. Annihilation results unchanged in the trial; canon and Prime/Apex battles with those ships end sooner.
+
+**Left as they are, with the reasons in the notes (the owner can overrule any of them):**
 - **Canon Reapers are hurt more** by guns that out-range them (Battle of Earth: 6 % of their hull lost → 23 %; Final Battle of Earth 34 % → 65 %). Still Reaper victories. If canon should be as lethal as it was, the lever is accuracy at long range.
 - **Prime/Apex cruisers** carry the 26 km Thanix as their main gun and so miss the opening (firing 23 % of a Battle of Earth, 35 to 44 % before).
 - **Large fleets** (a thousand hulls and up) deploy in battle groups 200 km deep: only the leading ranks can bear, so their volley is small and their lead under a second. A wider, shallower deployment is a formations change, not made.

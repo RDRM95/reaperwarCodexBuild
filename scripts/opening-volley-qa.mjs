@@ -7,7 +7,7 @@
  *
  * Jobs: volley (Battle of Earth, Prime/Apex: the allied line's first volley and its warheads going off inside
  * Reapers, from far, middle and close), canon (the same battle under canon rules: slugs, no warheads), torpedo
- * (Imperial Navy torpedoes on Reapers: external detonations), bridge (the volley from a dreadnought's bridge),
+ * (Imperial Navy torpedoes on Reapers: external detonations), battery (the AU nuclear battery on Reapers), bridge (the volley from a dreadnought's bridge),
  * large (1,472 ships, Prime/Apex).
  */
 import { mkdirSync } from 'node:fs';
@@ -93,6 +93,23 @@ for (const job of jobsArg.split(',')) {
     await run(0.15); await shot('torpedo-2-vapour');
     await run(0.45); await shot('torpedo-3-cooling');
     await run(1.0); await shot('torpedo-4-gone');
+    console.log('   peak', JSON.stringify(await peak()));
+  }
+  if (job === 'battery') {
+    // The AU super-dreadnoughts' nuclear battery on Reapers: a salvo launched after the guns have opened.
+    await start(buildCustomBattle({ seed: 1, rulesId: 'canon_me3', environment: 'deep_space', startingDistanceKm: 110, maxDuration: 400,
+      sideA: { faction: 'alliance', name: 'Task force', formation: 'line_abreast', counts: { alliance_omaha: 2, alliance_valkyrie: 1, alliance_cruiser: 6, alliance_frigate: 8 } },
+      sideB: { faction: 'reaper', name: 'Reapers', formation: 'line_abreast', counts: { reaper_capital: 3, reaper_destroyer: 6 } } }));
+    await run(240, 'b.sim.missiles.some((m) => m.alive && m.weapon.id === "nuclear_battery")');
+    await camera('tactical', 's.classId==="alliance_valkyrie"', { distance: 120, yaw: Math.PI + 0.7, pitch: 0.2 });
+    await run(1.2); await shot('battery-1-salvo-away');
+    await camera('tactical', `s.id===b.sim.missiles.find((m) => m.alive && m.weapon.id === "nuclear_battery").targetId`, { distance: 120, yaw: 2.5, pitch: 0.22 });
+    console.log('  ', JSON.stringify(await run(240, 'b.view.effects.nuclear.liveParts > 0')));
+    await page.evaluate(() => { const b = window.reaperwar.battle, s = b.sim.getShip(b.view.followId); if (s) b.view.rig.focus.set(s.pos.x * 10, s.pos.y * 10, s.pos.z * 10); for (let i = 0; i < 6; i++) b.view.rig.update(0.2, { fleetCentre: b.view.rig.focus }); b.view.render(); });
+    await shot('battery-2-flash');
+    await run(0.2); await shot('battery-3-vapour-on-the-barrier');
+    await run(0.5); await shot('battery-4-cooling');
+    await run(1.5); await shot('battery-5-salvo-continues');
     console.log('   peak', JSON.stringify(await peak()));
   }
   if (job === 'bridge') {

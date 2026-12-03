@@ -69,6 +69,13 @@ export interface WeaponDef {
    * against whatever stops it. Presentation only: the simulation's damage is the weapon's `damage` and nothing else.
    */
   warhead?: 'nuclear';
+  /**
+   * A warhead that goes off against a barrier and overloads it. While the target's barrier is up it stops all of
+   * the strike (whatever the damage type would otherwise let through) and loses this many times what it stopped;
+   * what is left of the strike once the barrier is down goes on to the hull as usual. Unset: the damage type's own
+   * rule.
+   */
+  barrierOverload?: number;
   /** Whether this weapon can target fighters/missiles. */
   antiSmall: boolean;
   /** Prefer firing at larger targets. */

@@ -17,15 +17,54 @@ The brief names a "nuclear battery" (external detonation) and a "nuclear penetra
   one. The simulation reserves 35 % of the round for its warhead and applies it inside the hull only if the round
   reached the hull (`applyProjectileDamage`), reporting `hades_detonation`. That event is the only thing that
   draws an internal detonation. A round that missed, or a missile shot down, never reports one.
-- **No external nuclear battery on any Mass Effect faction's ship.** The only weapons here that go off against
-  what stops them are missiles and torpedoes. Two of them are nuclear in their own fiction and are now marked so
-  (`warhead: 'nuclear'`, a field that changes drawing and sound and nothing else): the Imperial Navy's heavy void
-  torpedo (`wh_torpedo`) and Skynet's orbital missile (`skynet_missile`). Their damage is what it was. **If the
-  Alliance or the Hierarchy should carry an external nuclear battery, it has to be added as an AU weapon on a
-  ship: that is the owner's to decide** (which ships, and at what cost to the balance of fleets that have them).
+- **No external nuclear battery on any Mass Effect faction's ship, on 26 Nov.** The only weapons here that go
+  off against what stops them are missiles and torpedoes. Two of them are nuclear in their own fiction and are
+  marked so (`warhead: 'nuclear'`, a field that changes drawing and sound and nothing else): the Imperial Navy's
+  heavy void torpedo (`wh_torpedo`) and Skynet's orbital missile (`skynet_missile`). Their damage is what it was.
+- **Since 3 Dec: the nuclear battery (AU)**, below.
 
 No yield is stated or invented anywhere. The size and weight of a detonation come from the damage the simulation
 already gave the warhead.
+
+## The nuclear battery (3 Dec 2026)
+
+The owner, of the external weapon: "au weapons fit au hades and special ships, or fitted to modified canon ships in
+apex, you decide best way".
+
+Decided: **a new AU weapon on the six AU super-dreadnoughts, and no change to any canon hull.** A refit of canon
+dreadnoughts under Prime/Apex would have put the weapon in every Apex battle, and every one of those battles is
+pinned (winners, firing shares, hull contacts at particular seeds); the special ships are where an AU weapon
+belongs and what the owner named first.
+
+| Ship | Cells | In place of |
+|---|---|---|
+| Omaha, Cerberus Omaha, Aegis | 4 | two broadside mounts a side |
+| Valkyrie, Imperator | 6 | two broadside mounts a side |
+| Titan | 8 | two broadside mounts a side |
+
+`nuclear_battery` (`src/data/weapons.ts`): a guided missile from cells (no bearing needed), 1,600 damage, four
+rounds a cell, a round every 14 s, 64 km (inside a dreadnought's gun, outside a Reaper's beam), 6.5 km/s, and it
+can be shot down.
+
+**It is an external warhead in the simulation too** (`barrierOverload`, `src/data/types.ts`; resolved in
+`applyDamage`). A barrier that is up stops all of it and loses twice what it stopped; if that brings the barrier
+down, what is left of the strike goes on to the hull, and with no barrier it strikes the hull. It was first made
+an ordinary warhead, which a barrier stops only a quarter of: that went round the Reapers' barriers, put 25,000
+damage straight on their hulls in one battle and turned an Annihilation result. As it is, it strips barriers for
+the guns' penetrators, which is what the brief asks an external detonation to do and a penetrator not to.
+
+Measured (two Omahas, a Valkyrie, six cruisers and eight frigates against three Sovereigns and six destroyers,
+three seeds): the guns open at 13 s, the battery's first salvo is launched at 22 s, two seconds before the first
+beam, and strikes at 30 s. Of 56 missiles 19 to 25 strike; Reaper point defence and dead targets account for the
+rest. Canon: allied victories at 118 to 203 s (they ran to the 400 s limit). Prime/Apex: 105 to 110 s (123 to
+178). Annihilation: Reaper victories in all three seeds, as before. The 783 tests that were here pass unchanged
+but for two: one expected a bow-on Omaha to fire nothing except its spinal gun, and one listed the weapons that
+carry a nuclear warhead.
+
+In the picture a strike is the external detonation described below, with the barrier's flare where the barrier
+took it, the existing collapse when the simulation reports the barrier down, and fragments only when hull was
+struck. A missile that is shot down is the small burst it always was. Picture:
+`docs/apex/qa/nuclear-20261126/nuclear-battery-in-battle.jpg`. Tests: `tests/nuclear-battery.test.ts` (7).
 
 ## How a detonation is drawn (`src/rendering/nuclear.ts`)
 
@@ -64,7 +103,7 @@ at known moments) and `scripts/opening-volley-qa.mjs` (in running battles).
 | Fighter cannon | a fine streak, one round in four drawn | 15 m | a third-size flash, no sparks |
 | Frigate and cruiser guns | 9 to 19 m wide | 22 to 51 m | flash and sparks; with HADES rounds, tier 0 or 1 |
 | Dreadnought spinal gun | 110 m (119 m for the hyper-mass accelerator) | 360 m (390 m) | flash, sparks, smoke of the plating; with HADES rounds, tier 2 |
-| External nuclear warhead | a missile | none | the external detonation above |
+| Nuclear battery (AU), and the two crossover warheads | a missile | none | the external detonation above; the battery strips the barrier that stops it |
 | HADES gun | 122 m | 400 m | tier 2 |
 | Aegis command gun | 147 m | 470 m | tier 3 |
 | NOVA Array | 164 m | 530 m | tier 4 |

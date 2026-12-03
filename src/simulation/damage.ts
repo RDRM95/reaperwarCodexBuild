@@ -45,12 +45,17 @@ export function applyDamage(target: ShipState, raw: number, weapon: EffectiveWea
   target.lastHitAt = now;
 
   let amount = raw;
-  const eff = BARRIER_EFFICIENCY[weapon.damageType] * weapon.barrierEfficiencyMultiplier;
+  // A warhead that overloads barriers goes off against one that is up: all of it is stopped there, and the barrier
+  // loses several times what it stopped.
+  const overload = weapon.barrierOverload && weapon.barrierOverload > 0 ? weapon.barrierOverload : 0;
+  const eff = overload ? 1 : BARRIER_EFFICIENCY[weapon.damageType] * weapon.barrierEfficiencyMultiplier;
   if (target.barriers > 0 && eff > 0) {
-    const absorbed = Math.min(target.barriers, amount * eff);
-    target.barriers -= absorbed;
+    const cost = overload || 1;
+    const absorbed = Math.min(target.barriers / cost, amount * eff);
+    target.barriers -= absorbed * cost;
     amount -= absorbed;
-    out.barrierDamage = absorbed;
+    // What the barrier lost, which for an overloading warhead is more than the strike it stopped.
+    out.barrierDamage = absorbed * cost;
     if (target.barriers <= 0.01) {
       target.barriers = 0;
       out.barriersCollapsed = true;
