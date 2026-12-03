@@ -14,6 +14,7 @@ const outDir = process.argv[2] ?? 'e2e-screenshots/destruction';
 const base = process.argv[3] ?? 'http://localhost:4173';
 const only = process.argv[4];
 const { buildCustomBattle } = await import(path.join(process.cwd(), 'src/scenarios/index.ts'));
+const { destructionPlan } = await import(path.join(process.cwd(), 'src/rendering/destruction.ts'));
 mkdirSync(outDir, { recursive: true });
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || undefined, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
@@ -35,9 +36,9 @@ await page.evaluate((cfg) => {
 }, config);
 
 /** Frame an unused hull of a class from `lengths` of itself away, at `yaw` off its bow and a little above. */
-const frame = (classId, lengths, yaw = 2.2, pitch = 0.22) => page.evaluate(({ classId, lengths, yaw, pitch }) => {
+const frame = (classId, lengths, yaw = 2.2, pitch = 0.22, id = null) => page.evaluate(({ classId, lengths, yaw, pitch, id }) => {
   const b = window.reaperwar.battle;
-  const s = b.sim.ships.find((x) => x.alive && x.classId === classId && !window.__used.has(x.id));
+  const s = b.sim.ships.find((x) => x.alive && x.classId === classId && !window.__used.has(x.id) && (!id || x.id === id));
   if (!s) return null;
   window.__used.add(s.id);
   // QA-only: the hull is still, so that what is left of it stays in the picture.
@@ -51,14 +52,21 @@ const frame = (classId, lengths, yaw = 2.2, pitch = 0.22) => page.evaluate(({ cl
   b.view.selectedIds.clear();
   b.view.effects.clear(); b.view.update(0.016, 1); b.view.render();
   return { id: s.id, name: s.name, L };
-}, { classId, lengths, yaw, pitch });
+}, { classId, lengths, yaw, pitch, id });
 
 const shot = async (name) => { await page.screenshot({ path: `${outDir}/${name}.jpg`, type: 'jpeg', quality: 90 }); };
 
 /** Kill the framed hull by a blow of the given cause and take pictures at the given seconds after. */
 const kill = async (label, classId, cause, ages, lengths = 2.3, blow = {}) => {
   if (only && !label.includes(only)) return;
-  const hull = await frame(classId, lengths, blow.yaw ?? 2.2);
+  // `blow.want`: a hull of the class whose own death, by this blow, is of that style (the plan is seeded by the hull).
+  let id = null;
+  if (blow.want) {
+    const hulls = await page.evaluate((classId) => window.reaperwar.battle.sim.ships.filter((x) => x.alive && x.classId === classId && !window.__used.has(x.id)).map((x) => ({ id: x.id, role: x.role })), classId);
+    id = hulls.find((h) => destructionPlan(h.role, h.id, { cause, at: blow.at ?? [0.06, 0.03, 0.05], dir: blow.dir ?? [-0.8, -0.5, 0.2] }).style === blow.want)?.id;
+    if (!id) { console.log(label, 'no hull of', classId, 'dies as', blow.want); return; }
+  }
+  const hull = await frame(classId, lengths, blow.yaw ?? 2.2, 0.22, id);
   if (!hull) { console.log(label, 'no hull of', classId); return; }
   let at = 0;
   for (const age of ages) {
@@ -97,6 +105,32 @@ const hurt = async (label, classId, shares, lengths = 1.6) => {
   }
 };
 
+/** Strike the framed hull with slanting blows from one quarter: each leaves a furrow along the way it was going. */
+const furrows = async (label, classId, lengths = 0.9) => {
+  if (only && !label.includes(only)) return;
+  const hull = await frame(classId, lengths, 2.4, 0.5);
+  if (!hull) return;
+  const info = await page.evaluate(({ id }) => {
+    const b = window.reaperwar.battle, s = b.sim.getShip(id), v = b.view.visuals.get(id), g = v.built.group, L = v.built.lengthUnits;
+    g.updateMatrixWorld(true);
+    const local = (x, y, z) => g.localToWorld(g.position.clone().set(x * L, y * L, z * L));
+    // From ahead and above on the near side, raking aft; one square on, for comparison.
+    const way = g.position.clone().set(-0.35, -0.5, -1).applyQuaternion(g.quaternion);
+    for (const z of [0.28, 0.08, -0.14]) b.view.woundAt(v, local(-0.3, 0.3, z), s.maxHull * 0.035, 1, way);
+    b.view.woundAt(v, local(-0.3, 0.3, -0.32), s.maxHull * 0.035, 1, g.position.clone().set(1, -1, 0).applyQuaternion(g.quaternion), 0);
+    for (let i = 0; i < 20; i++) b.view.update(1 / 30, 1);
+    b.view.render();
+    return v.damage.uniforms.uWoundWay.value.filter((w) => w.w > 0).map((w) => [w.x, w.y, w.z, w.w].map((n) => +n.toFixed(2)));
+  }, { id: hull.id });
+  await shot(label);
+  console.log(label, hull.name, JSON.stringify(info));
+};
+
+await furrows('furrows-cruiser', 'alliance_cruiser');
+await furrows('furrows-dreadnought', 'alliance_dreadnought', 0.6);
+await kill('hulk-carrier', 'alliance_carrier', 'kinetic', [0.6, 1.8, 3, 6, 12, 20, 28], 2.3, { want: 'hulk' });
+await kill('hulk-dreadnought', 'turian_dreadnought', 'kinetic', [0.6, 1.8, 3, 6, 12, 20, 28], 2.3, { want: 'hulk' });
+await kill('hulk-cruiser', 'alliance_cruiser', 'kinetic', [0.5, 1.2, 3, 8, 14], 2.3, { want: 'hulk' });
 await hurt('damage-cruiser', 'alliance_cruiser', [1, 0.8, 0.5, 0.3, 0.1]);
 await hurt('close-cruiser', 'alliance_cruiser', [1, 0.3], 0.7);
 await hurt('close-dreadnought', 'alliance_dreadnought', [1, 0.3], 0.5);

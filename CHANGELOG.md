@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — hulls from the reference atlas
+
+- Rebuilt from the owner's reference pictures: the UNSC Marathon cruiser and Infinity (armour blocks, stepped bows, raised bridges), the Covenant CCS battlecruiser (head, neck, broad shield, stern block) and CAS assault carrier (hooked fore body, wings aft, thin tail), and the geth dreadnought, which is now the humped dark carapace with a gun pod slung below its bow, not the cruiser enlarged.
+- Reapers reshaped: the body is broad, shallow and peaked, widest at the shoulders and drawn out to twin tail blades, with dark ribbed flank panels, folded belly arms and keel lights. Harbinger has its four lesser eyes. The destroyer is a kite-shaped shield over its legs. Limbs, emitter and behaviour are unchanged.
+- Wounds are drawn out along the way the blow was going. A ship killed by guns may now be left a whole, dark, burning hulk; a drive core going is kept for about a quarter of dreadnought deaths (it was most of them).
+- Nothing in the simulation is changed, and no reference picture is in the repository. See `docs/apex/REFERENCE_ATLAS_2026-12-03.md`.
+
 ## Unreleased — hull damage, destruction and plating
 
 - A destroyed ship is torn, not taken apart. Its hull parts along ragged, glowing tears into sections of itself, which drift, tumble, burn, cook off, cool and crumble. How it dies depends on what it is and what killed it: a frigate's back is broken or it is gutted by fire; a cruiser's magazines go one after another; a carrier's hangar cooks off down one flank and it splits along its length; a dreadnought's core breaches and leaves its bow and stern adrift; a fighter bursts or spirals off its line trailing fire; a beam slices a hull along the beam's own line; a warhead inside leaves the ends and no middle; a blast shatters it. A Reaper's staged death is kept, and its body is now opened and parted with its limbs coming away whole. The pieces of ship model that used to be flung apart are gone.

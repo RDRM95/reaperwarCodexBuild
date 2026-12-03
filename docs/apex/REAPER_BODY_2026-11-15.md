@@ -1,5 +1,7 @@
 # Reaper capital proportions and the Reaper view, 15 Nov 2026
 
+> **3 Dec 2026:** the owner's reference atlas shows the body broad and shallow, not tall. The mantle's breadth from this note is kept; its added height was taken back and the body reshaped. See `REFERENCE_ATLAS_2026-12-03.md`.
+
 ## The owner's report
 
 "reaper body, proportions look great, i just feel they might be misaligned, upside down or maybe the body is too small for the legs and its a proportion issue"

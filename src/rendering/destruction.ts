@@ -14,6 +14,7 @@ import { deathDuration, deathPlan, isStagedDeath } from './deathSequence';
  *   cruiser      its magazines going one after another along the hull, then the keel parting in two or three
  *   dreadnought  the main gun's capacitors arcing along the keel, the drive core breaching, three sections
  *   carrier      the hangar deck cooking off down one flank, the hull splitting along its length
+ *   any of them  killed and not blown apart: holed along the blow's path, dark, burning where it was opened, adrift
  *   Reaper       the staged death it had (lights failing, limbs curling), then the body parting, its core burnt out
  *
  * and, whatever the ship:
@@ -27,7 +28,7 @@ import { deathDuration, deathPlan, isStagedDeath } from './deathSequence';
  */
 export type V3 = readonly [number, number, number];
 export type DeathCause = 'kinetic' | 'beam' | 'nuclear' | 'blast';
-export type DestructionStyle = 'burst' | 'spiral' | 'backbreak' | 'gutted' | 'magazine' | 'breach' | 'cookoff' | 'sliced' | 'vaporised' | 'shattered' | 'harvester';
+export type DestructionStyle = 'burst' | 'spiral' | 'backbreak' | 'gutted' | 'hulk' | 'magazine' | 'breach' | 'cookoff' | 'sliced' | 'vaporised' | 'shattered' | 'harvester';
 
 /** What killed the hull, as far as the picture needs it: the kind of blow, where it fell and which way it was going. */
 export interface FatalBlow {
@@ -190,11 +191,13 @@ export function destructionStyle(role: string, cause: DeathCause, rng: Rng): Des
   if (cause === 'nuclear') return 'vaporised';
   if (cause === 'beam') return 'sliced';
   if (cause === 'blast') return 'shattered';
+  // A drive core going is the largest thing a battle shows, and is kept for few deaths: a battlefield where every
+  // capital ship ends in one has no scale left. Many hulls are simply killed, and stay, dark, as wrecks.
   const roll = rng.next();
-  if (role === 'frigate') return roll < 0.62 ? 'backbreak' : 'gutted';
-  if (role === 'cruiser') return roll < 0.62 ? 'magazine' : 'backbreak';
-  if (role === 'carrier') return roll < 0.7 ? 'cookoff' : 'breach';
-  return roll < 0.7 ? 'breach' : 'magazine';
+  if (role === 'frigate') return roll < 0.54 ? 'backbreak' : roll < 0.86 ? 'gutted' : 'hulk';
+  if (role === 'cruiser') return roll < 0.48 ? 'magazine' : roll < 0.76 ? 'backbreak' : 'hulk';
+  if (role === 'carrier') return roll < 0.5 ? 'cookoff' : roll < 0.82 ? 'hulk' : 'breach';
+  return roll < 0.4 ? 'hulk' : roll < 0.72 ? 'magazine' : 'breach';
 }
 
 export function destructionPlan(role: string, seed: string, blow: FatalBlow = { cause: 'kinetic' }): DestructionPlan {
@@ -260,6 +263,24 @@ export function destructionPlan(role: string, seed: string, blow: FatalBlow = { 
       plan.sections = [{ cuts: [], drift: scale(dir, 0.02 * k), spin: [rng.gaussian(0, 0.12), rng.gaussian(0, 0.12), rng.gaussian(0, 0.2)], life: life() * 0.8, crumble: 3, burning: rng.range(2, 4) }];
       plan.bursts.push({ t: 0, along: at[2], across: side[0], up: side[1], scale: 0.5, wound: 0.09 });
       plan.flash = 0.3; plan.inner = 1.5; plan.cooling = 7;
+      break;
+    }
+
+    case 'hulk': {
+      // Killed, not blown apart. The blow went in and fire took the spaces along its path one after another; the
+      // lights went out; and the hull is left whole and dark, listing, burning where it was opened, for a long time.
+      plan.duration = Math.min(plan.duration, capital ? 1.8 : role === 'cruiser' ? 1 : 0.5);
+      const n = capital ? 5 : role === 'cruiser' ? 4 : 3;
+      for (let i = 0; i < n; i++) {
+        // Along the blow's own line through the hull, from where it struck.
+        const along = clamp(at[2] + dir[2] * 0.1 * i + rng.range(-0.035, 0.035), -0.42, 0.42);
+        const out = i === 0 || rng.chance(0.6) ? side : outward(rng);
+        plan.bursts.push({ t: plan.duration * 0.9 * (i / n), along, across: out[0], up: out[1], scale: rng.range(0.2, 0.34), wound: (capital ? 0.045 : 0.07) * rng.range(0.8, 1.3) });
+      }
+      plan.sections = [{ cuts: [], drift: scale(dir, 0.012 * k), spin: [rng.gaussian(0, 0.05), rng.gaussian(0, 0.05), rng.gaussian(0, 0.09)],
+        life: life() * 1.7, crumble: capital ? 7 : 4, burning: rng.range(6, 11) }];
+      plan.flash = 0.16; plan.edgeHeat = 0.7; plan.cooling = 10; plan.inner = 1.1; plan.shards = 0.8;
+      plan.list = { roll: (rng.chance(0.5) ? 1 : -1) * rng.range(0.03, 0.08), pitch: rng.range(0.01, 0.04), yaw: rng.range(-0.02, 0.02) };
       break;
     }
 

@@ -32,6 +32,12 @@ export interface HullDamageUniforms {
   uWounds: { value: THREE.Vector4[] };
   /** How hot each wound's rim is, 0 to 1. */
   uWoundHeat: { value: number[] };
+  /**
+   * The way the blow that made each wound was going (hull frame, a unit vector) and how far it ploughed on (the same
+   * units as the width). A round that strikes square bores a round hole; one that strikes at a slant leaves a furrow
+   * drawn out along its path. A zero length is a plain round hole.
+   */
+  uWoundWay: { value: THREE.Vector4[] };
   /** Two cuts, each a plane in the hull frame (normal, distance): what is on the negative side is left out. A zero normal is no cut. */
   uCutA: { value: THREE.Vector4 };
   uCutB: { value: THREE.Vector4 };
@@ -70,6 +76,7 @@ export function createHullDamage(lengthUnits: number): HullDamage {
       uHullInverse: { value: new THREE.Matrix4() },
       uWounds: { value: Array.from({ length: MAX_WOUNDS }, () => new THREE.Vector4(0, 0, 0, 0)) },
       uWoundHeat: { value: new Array<number>(MAX_WOUNDS).fill(0) },
+      uWoundWay: { value: Array.from({ length: MAX_WOUNDS }, () => new THREE.Vector4(0, 0, 1, 0)) },
       uCutA: { value: new THREE.Vector4(0, 0, 0, 0) },
       uCutB: { value: new THREE.Vector4(0, 0, 0, 0) },
       uCutRough: { value: lengthUnits * 0.06 },
@@ -92,6 +99,7 @@ export function copyHullDamage(from: HullDamage, to: HullDamage): void {
   const a = from.uniforms, b = to.uniforms;
   a.uWounds.value.forEach((w, i) => b.uWounds.value[i].copy(w));
   b.uWoundHeat.value = [...a.uWoundHeat.value];
+  a.uWoundWay.value.forEach((w, i) => b.uWoundWay.value[i].copy(w));
   b.uBurn.value.copy(a.uBurn.value); b.uBurnHeat.value = a.uBurnHeat.value;
   b.uChar.value = a.uChar.value; b.uInner.value = a.uInner.value; b.uCrumble.value = a.uCrumble.value;
   b.uDead.value = a.uDead.value;
@@ -106,6 +114,7 @@ export const isPlating = (material: THREE.Material): boolean =>
 const DECLARE = /* glsl */`
 uniform vec4 uWounds[${MAX_WOUNDS}];
 uniform float uWoundHeat[${MAX_WOUNDS}];
+uniform vec4 uWoundWay[${MAX_WOUNDS}];
 uniform vec4 uCutA;
 uniform vec4 uCutB;
 uniform float uCutRough;
@@ -161,7 +170,11 @@ float hdChar = 0.0;
   for (int i = 0; i < ${MAX_WOUNDS}; i++) {
     vec4 w = uWounds[i];
     if (w.w <= 0.0) continue;
-    float d = length(vHullPos - w.xyz);
+    // The hole is drawn out along the blow's path: a little back from where it struck, and on as far as it ploughed.
+    vec3 rel = vHullPos - w.xyz;
+    vec4 way = uWoundWay[i];
+    rel -= way.xyz * clamp(dot(rel, way.xyz), -0.25 * way.w, way.w);
+    float d = length(rel);
     float hole = w.w * (0.42 + 0.56 * n);
     if (d < hole) discard;
     hdGlow = max(hdGlow, (1.0 - smoothstep(hole, hole + w.w * 0.75, d)) * uWoundHeat[i]);
@@ -197,7 +210,7 @@ if (!gl_FrontFacing) {
 `;
 
 /** The one program every patched material of a given base material compiles to. */
-const PROGRAM_KEY = 'hull-damage-1';
+const PROGRAM_KEY = 'hull-damage-2';
 
 /**
  * Give a material the hull's damage. The material must be this hull's own (a clone): its shader is changed and it
@@ -260,18 +273,21 @@ const WOUND = new THREE.Vector3();
 /**
  * Open a wound at `at` (hull frame) of the given width. A wound close to one already there widens that one (two
  * rounds through one hole are one larger hole); with every place taken, the smallest wound gives way if the new
- * one is larger. Returns which wound it is, or −1 when it was not kept.
+ * one is larger. `way` (hull frame) is the way the blow was going and `reach` how far it ploughed on: the hole is
+ * drawn out along it. Returns which wound it is, or −1 when it was not kept.
  */
-export function addWound(damage: HullDamage, at: THREE.Vector3, width: number, heat = 1): number {
-  const wounds = damage.uniforms.uWounds.value, heats = damage.uniforms.uWoundHeat.value;
+export function addWound(damage: HullDamage, at: THREE.Vector3, width: number, heat = 1, way?: THREE.Vector3, reach = 0): number {
+  const wounds = damage.uniforms.uWounds.value, heats = damage.uniforms.uWoundHeat.value, ways = damage.uniforms.uWoundWay.value;
+  const furrow = way && way.lengthSq() > 1e-10 ? Math.min(Math.max(0, reach), Math.max(damage.maxWound, 0) * 1.5) : 0;
   let free = -1, smallest = -1;
   for (let i = 0; i < MAX_WOUNDS; i++) {
     const w = wounds[i];
     if (w.w <= 0) { if (free < 0) free = i; continue; }
     if (WOUND.set(w.x, w.y, w.z).distanceTo(at) < (w.w + width) * 0.7) {
-      // The same hole, larger: its area grows by the new round's, and it is hot again.
+      // The same hole, larger: its area grows by the new round's, and it is hot again. It keeps the longer furrow.
       w.w = Math.min(Math.max(damage.maxWound, w.w), Math.sqrt(w.w * w.w + width * width));
       heats[i] = Math.max(heats[i], heat);
+      if (furrow > ways[i].w) { WOUND.copy(way!).normalize(); ways[i].set(WOUND.x, WOUND.y, WOUND.z, furrow); }
       return i;
     }
     if (smallest < 0 || w.w < wounds[smallest].w) smallest = i;
@@ -280,6 +296,7 @@ export function addWound(damage: HullDamage, at: THREE.Vector3, width: number, h
   if (slot < 0) return -1;
   wounds[slot].set(at.x, at.y, at.z, Math.min(width, Math.max(damage.maxWound, 0)));
   heats[slot] = heat;
+  if (furrow > 0) { WOUND.copy(way!).normalize(); ways[slot].set(WOUND.x, WOUND.y, WOUND.z, furrow); } else ways[slot].set(0, 0, 1, 0);
   return slot;
 }
 

@@ -552,7 +552,8 @@ export class BattleView {
             const victim = this.visuals.get(t.id);
             if (victim && !victim.removed && victim.built.group.visible) {
               this.nextBeamWoundAt.set(t.id, sim.time + 0.35);
-              this.woundAt(victim, end, w.def.damage * 0.35);
+              // A beam bores in along its own line.
+              this.woundAt(victim, end, w.def.damage * 0.35, 1, this.tmpD.copy(end).sub(start), 2.6);
               this.noteBlow(victim, 'beam', end, this.tmpD.copy(end).sub(start));
             }
           }
@@ -697,8 +698,12 @@ export class BattleView {
     return this.castHull(v, new THREE.Vector3(across / n * length, up / n * length, along * length), new THREE.Vector3(-across / n, -up / n, 0));
   }
 
-  /** A blow has reached a hull's plating at `world`, doing `hullDamage`: it leaves a wound there, as wide as the blow was heavy. */
-  private woundAt(v: ShipVisual, world: THREE.Vector3, hullDamage: number, heat = 1): void {
+  /**
+   * A blow has reached a hull's plating at `world`, doing `hullDamage`: it leaves a wound there, as wide as the blow
+   * was heavy. `way` (in the world) is the way it was going: the wound is drawn out along it, `furrow` widths long, so
+   * a hull's scars point back at what made them.
+   */
+  private woundAt(v: ShipVisual, world: THREE.Vector3, hullDamage: number, heat = 1, way?: THREE.Vector3, furrow = 1.8): void {
     const ship = v.ship;
     if (ship.role === 'fighter' || hullDamage / ship.maxHull < WOUND_THRESHOLD || !v.built.group.visible) return;
     const damage = this.ensureDamage(v), length = v.built.lengthUnits, g = v.built.group;
@@ -709,7 +714,9 @@ export class BattleView {
     const axis = new THREE.Vector3(0, 0, THREE.MathUtils.clamp(local.z, -0.45 * length, 0.45 * length));
     const out = local.clone().sub(axis);
     const on = out.lengthSq() > 1e-8 ? this.castHull(v, axis.clone().addScaledVector(out.normalize(), length * 0.8), out.clone().negate()) : undefined;
-    addWound(damage, on ?? local, woundWidth(hullDamage, ship.maxHull) * length, heat);
+    const width = woundWidth(hullDamage, ship.maxHull) * length;
+    const along = way && way.lengthSq() > 1e-10 ? way.clone().applyQuaternion(this.tmpQ.copy(g.quaternion).invert()).normalize() : undefined;
+    addWound(damage, on ?? local, width, heat, along, width * furrow);
   }
 
   /** Remember the blow that has just reached a hull: what kind, where, and which way it was going (`way`, in the world). */
@@ -747,7 +754,10 @@ export class BattleView {
       const rng = new Rng(`scar:${ship.id}:${v.scars}`);
       const along = rng.range(-0.4, 0.4), round = rng.range(0, Math.PI * 2);
       const at = this.surfaceAt(v, along, Math.cos(round), Math.sin(round));
-      addWound(damage, at ?? new THREE.Vector3(0, 0, along * length), length * (at ? rng.range(0.028, 0.05) : 0.09), 0.25);
+      // Old scars are furrows too, each from its own quarter: a hull is not pocked evenly.
+      const width = length * (at ? rng.range(0.028, 0.05) : 0.09);
+      const way = new THREE.Vector3(-Math.cos(round) * rng.range(0.2, 1), -Math.sin(round) * rng.range(0.2, 1), rng.range(-1.4, 1.4));
+      addWound(damage, at ?? new THREE.Vector3(0, 0, along * length), width, 0.25, way, width * rng.range(0.6, 3));
     }
     if (close && look.venting > 0 && wounds > 0 && this.sim.time >= (v.nextVent ?? 0)) {
       v.nextVent = this.sim.time + (0.5 + this.fxRng.next()) / look.venting;
@@ -995,9 +1005,10 @@ export class BattleView {
           if (v && !v.removed && e.hullDamage > 0 && !e.glancing) {
             // The round has reached the plating: it leaves its mark, and if the hull dies of it, this is how.
             const from = this.sim.getShip(e.shipId);
-            this.woundAt(v, pos, e.hullDamage);
             const beam = e.damageType === 'reaper_beam' || e.damageType === 'thanix_stream' || e.damageType === 'laser';
-            this.noteBlow(v, beam ? 'beam' : 'kinetic', pos, from ? this.tmpD.set(e.pos.x - from.pos.x, e.pos.y - from.pos.y, e.pos.z - from.pos.z) : this.tmpD.set(0, 0, 1));
+            const way = from ? this.tmpD.set(e.pos.x - from.pos.x, e.pos.y - from.pos.y, e.pos.z - from.pos.z) : undefined;
+            this.woundAt(v, pos, e.hullDamage, 1, way, beam ? 2.6 : 1.8);
+            this.noteBlow(v, beam ? 'beam' : 'kinetic', pos, way ?? this.tmpD.set(0, 0, 1));
           }
           this.effects.impact(pos, e.barrierDamage, e.hullDamage, v ? v.built.lengthUnits * 0.55 : 2, () => (v && !v.removed ? v.built.group.position : undefined), e.damageType, e.glancing);
           break;

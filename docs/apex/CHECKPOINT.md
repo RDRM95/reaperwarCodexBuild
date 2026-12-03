@@ -2,9 +2,27 @@
 
 Lead engineer's running checkpoint for the handover of 9 November 2026 (priorities P1–P8). Short by design; the evidence lives in the files it names.
 
-## State on 3 Dec 2026 — hull damage, destruction and plating
+## State on 3 Dec 2026 (later) — the reference atlas
 
 Read this section first. Everything below it is older.
+
+**The owner's requests, in their words:** (with the archive `APEX_Ship_Reference_Atlas_v2` attached) "this is the pack, update game when possible, but quality and your tasking choice"; then "same upgrade and refinement to reapers too! continue".
+
+**Rules that came with the pack and hold from now on:** no picture from it is ever committed (it grants no licence to redistribute; only the game's own renders go under `docs/apex/qa/`); each model built from it names its pictures by the pack's image IDs and says what is reconstruction; pack figures do not replace simulator balance; Halo stays inside the crossover rules; no indoctrination mechanic. The pack is not in the repository; a later session needs it sent again.
+
+**Done** (`docs/apex/REFERENCE_ATLAS_2026-12-03.md` has all of it, with provenance per model):
+- `src/rendering/ships/loft.ts`: hulls lofted through stations, round or chamfered. `halo.ts`: the Marathon, the Infinity, the CCS and the CAS rebuilt. `geth.ts`: the geth dreadnought rebuilt as the ship the pictures show (it had been the cruiser enlarged, with a ring).
+- `reaper.ts`: capital ship, Harbinger, Ascendant and destroyer reshaped (broad shallow peaked mantle, twin tail blades, dark ribbed flanks, belly arms, keel lights; the destroyer a kite shield). Limbs, rig, emitter and anchors untouched. The 15 Nov "taller body" is reversed; the breadth is kept.
+- Damage by the pack's guidance: furrowed wounds (`uWoundWay`), a twelfth death (`hulk`), core breach from 70 % of dreadnought deaths by guns to 28 %.
+- `scripts/hull-views.mjs` (a hull from six sides, neutral light) and `scripts/battle-shot.mjs` (a hull in a battle being fought).
+
+**Nothing in the simulation changed.** Lengths, muzzle and engine anchors of the Reapers and Halo hulls are as they were; the geth dreadnought's muzzle and drives moved to where its new model has them (effects only).
+
+**Not done, and why:** undersides and sterns of the Halo hulls and the geth dreadnought are reconstruction (no picture shows them); the other factions' hulls were not surveyed against the pack; none of the pack's ships that the game lacks was added; nothing was seen on a graphics card.
+
+## State on 3 Dec 2026 — hull damage, destruction and plating
+
+Everything below this line is older than the section above.
 
 **The owner's request of 3 Dec, in their words:** "maximum effort ship design and destruction effects, none of the lego frame fall apart bs, satisfying impacts, damage levels and destruction, not asking for impossible physics engine, just good effects and allow unique and varied destruction animation relevant to each ship type". It names a reference pack sent in chat; **none reached the session**, so the repository's own reference notes were used.
 

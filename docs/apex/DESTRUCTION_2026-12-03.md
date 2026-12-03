@@ -2,7 +2,7 @@
 
 **The owner's request, in their words:** "maximum effort ship design and destruction effects, none of the lego frame fall apart bs, satisfying impacts, damage levels and destruction, not asking for impossible physics engine, just good effects and allow unique and varied destruction animation relevant to each ship type".
 
-**On the reference pack:** the request says one was sent in chat. No attachment reached this session, so nothing here was taken from it. The work follows the repository's own reference notes (`docs/apex/reference/`, the Reaper death and break-up notes) and the request's words. If the pack is sent again, what it shows can be compared against the pictures in `docs/apex/qa/destruction-20261203/`.
+**On the reference pack:** none had reached the session when this was written. It arrived later the same day, and its guidance on damage was then applied: wounds are drawn out along the way the blow was going, a drive core going is kept for few deaths, and there is a twelfth death, the hulk. Those changes, with the measured shares, are in `docs/apex/REFERENCE_ATLAS_2026-12-03.md`; where the table in section 2 below gives shares for deaths by guns, that note's table supersedes it.
 
 ## What it was
 
@@ -14,7 +14,7 @@ A ship model is five merged meshes (armour, structure, accents, engines, windows
 
 Each hull that is hurt or destroyed near the camera gets its own copy of its plating materials, with a few lines added to their shader. One set of uniforms per hull describes its damage in the hull's own frame:
 
-- **Wounds**: up to eight holes, each a ragged-edged sphere of removed plating, hot at the rim and cooling.
+- **Wounds**: up to eight holes, each a ragged-edged sphere of removed plating, hot at the rim and cooling. (Later the same day: each may be drawn out into a furrow along the blow's line.)
 - **Cuts**: up to two planes. Plating on the wrong side of a plane is not drawn. The edge is toothed by noise, and the teeth of the two sides of one cut fit, so two sections of a hull part along one tear line.
 - **Burn**: a sphere that eats outward from a point (a drive space on fire, a core breach, a warhead inside).
 - **Crumble**: the plating dissolves in flakes at the end of a wreck's life.
@@ -112,7 +112,7 @@ The runs were taken alternately on a machine whose timing of the unchanged simul
 - `e2e/destruction.spec.ts`, in the real renderer: a cruiser at 30 % shows five wounds; killed by a beam it is `sliced` into at least two sections, each the whole model; the wreck is gone within 30 s; no shader or page error.
 - Pictures of every style, staged, in `docs/apex/qa/destruction-20261203/`. `scripts/destruction-qa.mjs` makes them and runs the live battle.
 - **Not seen on a graphics card.** Every picture and figure here is from software rendering (SwiftShader), which is not proof of how it looks or runs on hardware.
-- **Not compared with the reference pack**, for the reason at the top.
+- Compared with the reference pack's guidance afterwards: see `docs/apex/REFERENCE_ATLAS_2026-12-03.md`.
 
 ## Limits
 

@@ -1,5 +1,7 @@
 # Geth cruiser, geth dreadnought and quarian heavy cruiser — 12 November 2026
 
+> **3 Dec 2026:** the geth dreadnought described here was replaced by one built from the owner's reference atlas, which shows a different ship (a humped carapace with a gun pod below the bow, no ring). See `REFERENCE_ATLAS_2026-12-03.md`. The cruiser and the quarian heavy cruiser are as described.
+
 The owner was asked whether the last three hulls built from boxes should be redesigned and said yes. They had been left alone because, unlike the fighters, the carrier and the frigates, they were authored designs and the private reference pack has no frames of them.
 
 Each keeps what made it its faction's and moves it onto a rounded hull. All geometry is generated in code, from the same kit as the fighters and frigates (`src/rendering/ships/fighterKit.ts`).

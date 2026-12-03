@@ -26,16 +26,52 @@ describe('how a hull is destroyed: by what it was and what killed it', () => {
   it('each kind of ship dies its own way under gunfire, and more than one way', () => {
     // Before: every hull but a Reaper had the one death (bursts anywhere on it, then its five meshes flung apart).
     expect([...stylesOf('fighter', 'kinetic').keys()].sort()).toEqual(['burst', 'spiral']);
-    expect([...stylesOf('frigate', 'kinetic').keys()].sort()).toEqual(['backbreak', 'gutted']);
-    expect([...stylesOf('cruiser', 'kinetic').keys()].sort()).toEqual(['backbreak', 'magazine']);
-    expect([...stylesOf('dreadnought', 'kinetic').keys()].sort()).toEqual(['breach', 'magazine']);
-    expect([...stylesOf('carrier', 'kinetic').keys()].sort()).toEqual(['breach', 'cookoff']);
+    expect([...stylesOf('frigate', 'kinetic').keys()].sort()).toEqual(['backbreak', 'gutted', 'hulk']);
+    expect([...stylesOf('cruiser', 'kinetic').keys()].sort()).toEqual(['backbreak', 'hulk', 'magazine']);
+    expect([...stylesOf('dreadnought', 'kinetic').keys()].sort()).toEqual(['breach', 'hulk', 'magazine']);
+    expect([...stylesOf('carrier', 'kinetic').keys()].sort()).toEqual(['breach', 'cookoff', 'hulk']);
     // The commonest death of each is the one that is its own.
     const commonest = (role: string): DestructionStyle => [...stylesOf(role, 'kinetic')].sort((a, b) => b[1] - a[1])[0][0];
     expect(commonest('frigate')).toBe('backbreak');
     expect(commonest('cruiser')).toBe('magazine');
-    expect(commonest('dreadnought')).toBe('breach');
     expect(commonest('carrier')).toBe('cookoff');
+  });
+
+  it('a drive core going is kept for few deaths: under a third of dreadnoughts, a fifth of carriers, no smaller hull', () => {
+    // The owner's reference atlas: "Reserve major reactor failure for selected deaths so the battlefield retains
+    // scale and rhythm." It had been seven dreadnoughts in ten and three carriers in ten.
+    const share = (role: string, style: DestructionStyle): number => (stylesOf(role, 'kinetic').get(style) ?? 0) / seeds.length;
+    expect(share('dreadnought', 'breach')).toBeGreaterThan(0.15);
+    expect(share('dreadnought', 'breach')).toBeLessThan(0.36);
+    expect(share('carrier', 'breach')).toBeGreaterThan(0.08);
+    expect(share('carrier', 'breach')).toBeLessThan(0.28);
+    for (const role of ['frigate', 'cruiser']) expect(share(role, 'breach')).toBe(0);
+    for (const role of ['frigate', 'cruiser', 'carrier', 'dreadnought']) {
+      for (const seed of seeds) { const plan = destructionPlan(role, seed); expect(plan.core).toBe(plan.style === 'breach'); }
+    }
+    // What takes its place is the hull simply killed: the commonest end of a dreadnought now.
+    expect(share('dreadnought', 'hulk')).toBeGreaterThan(share('dreadnought', 'breach'));
+  });
+
+  it('a hull killed and not blown apart stays whole, dark and burning, far longer than any section of a broken one', () => {
+    for (const role of ['frigate', 'cruiser', 'carrier', 'dreadnought']) {
+      const blow = { cause: 'kinetic' as const, at: [0.1, 0.02, 0.2] as const, dir: [-0.8, 0, -0.6] as const };
+      const plans = seeds.map((s) => destructionPlan(role, s, blow));
+      const hulk = plans.find((p) => p.style === 'hulk')!;
+      expect(hulk.sections).toHaveLength(1);
+      expect(hulk.sections[0].cuts).toEqual([]);
+      expect(hulk.core).toBe(false);
+      expect(hulk.burn).toBeUndefined();
+      expect(hulk.flash).toBeLessThan(0.2);
+      expect(hulk.sections[0].burning).toBeGreaterThanOrEqual(6);
+      const longestOther = Math.max(...plans.filter((p) => p.style !== 'hulk').flatMap((p) => p.sections.map((x) => x.life)));
+      expect(hulk.sections[0].life).toBeGreaterThan(longestOther * 0.95);
+      // Its fires break out along the blow's own line through the hull, starting where it struck: here, going aft.
+      expect(hulk.bursts.length).toBeGreaterThanOrEqual(3);
+      expect(hulk.bursts[0].along).toBeCloseTo(0.2, 1);
+      expect(hulk.bursts[hulk.bursts.length - 1].along).toBeLessThan(hulk.bursts[0].along - 0.05);
+      for (const b of hulk.bursts) { expect(b.wound).toBeGreaterThan(0); expect(b.t).toBeLessThan(hulk.duration); }
+    }
   });
 
   it('what killed it shows: a beam cuts, a warhead leaves nothing where it went off, a blast shatters', () => {
@@ -239,6 +275,36 @@ describe('damage shown on a hull that is still fighting', () => {
     expect(woundCount(damage)).toBe(MAX_WOUNDS);
   });
 
+  it('a wound is drawn out along the way the blow was going: a furrow, kept through merging and copied to a wreck', () => {
+    const damage = createHullDamage(5), ways = damage.uniforms.uWoundWay.value;
+    // No direction: a plain round hole.
+    addWound(damage, new THREE.Vector3(0, 0, -2), 0.2);
+    expect(ways[0].w).toBe(0);
+    // A blow going down and aft: the direction is kept as a unit vector, the reach as given.
+    const slot = addWound(damage, new THREE.Vector3(0, 0.2, 1), 0.2, 1, new THREE.Vector3(0, -3, -4), 0.5);
+    expect(slot).toBe(1);
+    expect([ways[1].x, ways[1].y, ways[1].z].map((v) => +v.toFixed(3))).toEqual([0, -0.6, -0.8]);
+    expect(ways[1].w).toBe(0.5);
+    // A second round through the same hole with a shorter furrow does not shorten it; a longer one replaces it.
+    addWound(damage, new THREE.Vector3(0.02, 0.2, 1), 0.1, 1, new THREE.Vector3(1, 0, 0), 0.3);
+    expect(ways[1].w).toBe(0.5);
+    addWound(damage, new THREE.Vector3(0.02, 0.2, 1), 0.1, 1, new THREE.Vector3(1, 0, 0), 0.9);
+    expect([ways[1].x, ways[1].w]).toEqual([1, 0.9]);
+    // A furrow is not the ship: it cannot run more than one and a half times the widest wound allowed.
+    const long = addWound(damage, new THREE.Vector3(0, 0, 2), 0.2, 1, new THREE.Vector3(0, 0, 1), 50);
+    expect(ways[long].w).toBeCloseTo(damage.maxWound * 1.5, 6);
+    const wreck = createHullDamage(5);
+    copyHullDamage(damage, wreck);
+    expect(wreck.uniforms.uWoundWay.value[1].toArray()).toEqual(ways[1].toArray());
+    expect(wreck.uniforms.uWoundWay.value[1]).not.toBe(ways[1]);
+    // A place taken over by a plain wound loses the furrow that was there.
+    const fresh = createHullDamage(5);
+    addWound(fresh, new THREE.Vector3(0, 0, 0), 0.1, 1, new THREE.Vector3(0, 1, 0), 0.4);
+    fresh.uniforms.uWounds.value[0].w = 0;
+    addWound(fresh, new THREE.Vector3(3, 0, 0), 0.1);
+    expect(fresh.uniforms.uWoundWay.value[0].w).toBe(0);
+  });
+
   it('wounds cool to the glow of whatever still burns behind them, and no further', () => {
     const damage = createHullDamage(5);
     addWound(damage, new THREE.Vector3(0, 0, 0), 0.2, 1);
@@ -267,7 +333,7 @@ describe('a hull drawn with damage', () => {
       // Not the fleet's material; drawn from both sides (the far plating is seen through a hole).
       expect(before.has(material)).toBe(false);
       expect(material.side).toBe(THREE.DoubleSide);
-      expect(material.customProgramCacheKey()).toMatch(/^hull-damage-1(\|plating-1)?$/);
+      expect(material.customProgramCacheKey()).toMatch(/^hull-damage-2(\|plating-1)?$/);
     });
     // Two programs for every damaged hull in the fleet, whatever their number: plated armour, and the rest.
     expect(new Set(damage.materials.map((m) => m.customProgramCacheKey())).size).toBeLessThanOrEqual(2);
@@ -449,6 +515,8 @@ describe('hull plating', () => {
     own.onBeforeCompile(compiled as unknown as THREE.WebGLProgramParametersWithUniforms, undefined as unknown as THREE.WebGLRenderer);
     expect(compiled.fragmentShader).toContain('plFade');
     expect(compiled.fragmentShader).toContain('uWounds');
+    expect(compiled.fragmentShader).toContain('uWoundWay');
+    expect(compiled.uniforms.uWoundWay).toBe(damage.uniforms.uWoundWay);
     expect(compiled.uniforms.uWounds).toBe(damage.uniforms.uWounds);
     // A material with no plating is drawn with damage alone, under its own program.
     const plain = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
