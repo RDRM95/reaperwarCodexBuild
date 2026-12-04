@@ -1,5 +1,7 @@
 # Alliance carrier, 11 November 2026
 
+> **4 Dec 2026:** the carrier was given the chevron section and flank flashes of the rebuilt cruiser and dreadnought; its plan is unchanged. See `REFERENCE_ATLAS_2026-12-04.md`.
+
 Owner's report: "improve or rework low grade blocky designs for better likeness as per reference pack".
 
 The Alliance dreadnought, cruiser and frigate were rebuilt earlier from the private reference frames (`ALLIANCE_HULLS_QA_2026-11-10.md`; the tests are `tests/alliance-hulls.test.ts`). The carrier was not: it was still a dozen boxes, and the most conspicuous block hull in an Alliance fleet.

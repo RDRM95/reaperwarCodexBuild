@@ -204,6 +204,15 @@ describe('Alliance line hulls', () => {
     // Full beam past amidships, and the prongs still carry most of it well forward.
     expect(halfBeam(ship, -0.2)).toBeCloseTo(0.15, 3);
     expect(halfBeam(ship, 0.35)).toBeGreaterThan(0.12);
+    // The line's chevron section: the flight deck hangs lower at its edge than beside the drives, and the island
+    // stands upright on it.
+    const deck = (from: number, to: number): number => {
+      const p = (ship.group.getObjectByName('hull') as THREE.Mesh<THREE.BufferGeometry>).geometry.getAttribute('position');
+      let top = -Infinity;
+      for (let i = 0; i < p.count; i++) { const x = p.getX(i) / 9, z = p.getZ(i) / 9; if (x <= -from && x > -to && z > -0.2 && z < 0.25) top = Math.max(top, p.getY(i) / 9); }
+      return top;
+    };
+    expect(deck(0.118, 0.13)).toBeLessThan(deck(0, 0.07) - 0.008);
     // The launch channel: forward of the recovery deck no pale armour comes within 5 % of the length of the centre line.
     const hull = (ship.group.getObjectByName('hull') as THREE.Mesh<THREE.BufferGeometry>).geometry.getAttribute('position');
     let innermost = Infinity;

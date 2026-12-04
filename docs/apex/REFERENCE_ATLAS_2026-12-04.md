@@ -47,7 +47,11 @@ The references show one way of building a warship at every size: a narrow spine 
 
 ### A decision reversed
 
-On 10 Nov the dreadnought and cruiser were given flat decks (an arrowhead and a fork) from the fleet cinematic's close shots of one ship (`ALLIANCE_HULLS_QA_2026-11-10.md`). The atlas binds these two classes to the games' models, and the cinematic's own distant ships are those models. The atlas's order of trust puts the games first, so the classes now follow them. The carrier keeps its 10/11 Nov deck: the atlas has no verified carrier hull.
+On 10 Nov the dreadnought and cruiser were given flat decks (an arrowhead and a fork) from the fleet cinematic's close shots of one ship (`ALLIANCE_HULLS_QA_2026-11-10.md`). The atlas binds these two classes to the games' models, and the cinematic's own distant ships are those models. The atlas's order of trust puts the games first, so the classes now follow them.
+
+### Alliance carrier (`alliance.ts`)
+
+The atlas has no verified carrier hull (its one sheet of carriers is a fan's concepts), so the carrier's plan stays the project's own of 11 Nov: two launch prongs either side of an open channel, flight strips, hangar mouths, an island. Left flat beside the new cruiser and dreadnought it was the odd one out, so it was given what marks the line: the shallow chevron section (outboard of the drives each half of the deck hangs lower toward its edge, the island standing upright on it) and the diagonal flashes on the flanks. Plan, length, drives and triangle budget are as they were. Sheet: `alliance_carrier-before-after.jpg`.
 
 ### Cerberus cruiser and dreadnought
 
@@ -81,13 +85,13 @@ On 10 Nov the dreadnought and cruiser were given flat decks (an arrowhead and a 
 
 ## Compared and left alone
 
-Alliance carrier and frigate, asari cruiser and dreadnought, quarian cruiser, heavy cruiser and liveship (the cruiser's ring matches its one picture), turian dreadnought and frigate, salarian cruiser and dreadnought (no pictures), Prothean cruiser and dreadnought (the atlas's Prothean folder holds only Collector cruisers, a ship the game does not have).
+Alliance frigate, asari cruiser and dreadnought, quarian cruiser, heavy cruiser and liveship (the cruiser's ring matches its one picture), turian dreadnought and frigate, salarian cruiser and dreadnought (no pictures), Prothean cruiser and dreadnought (the atlas's Prothean folder holds only Collector cruisers, a ship the game does not have).
 
 ## Measured and verified
 
 All rendering here is software (SwiftShader) in a cloud container. **Nothing was seen on a graphics card.**
 
-- `npx tsc --noEmit -p .` clean. Unit suite: 840 passed in 113 files (835 in 112 before). `tests/alliance-hulls.test.ts` now asserts the references' shapes for the four human hulls; `tests/capital-hulls.test.ts` both geth capitals; `tests/turian-cruiser.test.ts` is new; `tests/destiny-ascension-silhouette.test.ts` the cross.
+- `npx tsc --noEmit -p .` clean. Unit suite: 840 passed in 113 files (835 in 112 before). `tests/alliance-hulls.test.ts` now asserts the references' shapes for the four human hulls and the carrier's chevron; `tests/capital-hulls.test.ts` both geth capitals; `tests/turian-cruiser.test.ts` is new; `tests/destiny-ascension-silhouette.test.ts` the cross.
 - Browser suite: 60 passed, on a build of this tree.
 - Frame benchmark (`scripts/frame-benchmark.mjs`, High, bloom off, an Alliance line of dreadnoughts, cruisers and frigates against Reapers; two runs):
 
@@ -102,5 +106,5 @@ All rendering here is software (SwiftShader) in a cloud container. **Nothing was
 
 - The human hulls' undersides are plain dark structure. The cruiser's sheet shows more there than is drawn.
 - The turian cruiser rests on one photograph of a replica.
-- The Alliance carrier now differs in style from the cruiser and dreadnought beside it (a flat deck against layered hulls). It is the next hull to bring into line, and it needs a decision on what a carrier of this family looks like, since the atlas has no verified one.
+- The Alliance carrier's plan is still the project's own invention; only its section and flashes were brought into line.
 - Alliance fleets carry more triangles than before. If a graphics card shows a cost at thousands of ships, the ports are the first thing to thin.

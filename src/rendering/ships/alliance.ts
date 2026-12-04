@@ -234,7 +234,9 @@ export const buildAllianceAegis = (): BuiltShip => {
  * lines run the length of each prong, long hangar mouths open in both flanks, and the bridge is an island on the
  * starboard deck edge. Original procedural geometry. It replaces a model of a dozen boxes whose hangars were lit
  * slabs a quarter of the hull long. Three drives; the hull is its stated length from prong tips to exhaust (the
- * old model was 9.82 units long for a stated 9).
+ * old model was 9.82 units long for a stated 9). On 4 Dec 2026, when the cruiser and dreadnought became the
+ * references' layered hulls, the carrier was given their chevron section and flank flashes; the owner's atlas has
+ * no verified carrier, so its plan stays the project's own.
  */
 export function buildAllianceCarrier(): BuiltShip {
   const L = 9.0;
@@ -271,13 +273,6 @@ export function buildAllianceCarrier(): BuiltShip {
     parts.hullDark.push(at(new THREE.BoxGeometry(L * 0.0016, L * 0.0016, L * 0.1), side * L * 0.045, L * 0.0304, -L * 0.33));
   }
   for (const z of [-0.3, 0.12]) parts.hullDark.push(at(new THREE.BoxGeometry(L * 0.13, L * 0.0016, L * 0.0016), 0, L * 0.0304, L * z));
-  // Island on the starboard deck edge: two stepped tiers, a bridge window band facing forward and a sensor mast.
-  parts.hull.push(at(taperedBox(L * 0.044, L * 0.03, L * 0.17, 0.75, 0.9), L * 0.128, L * 0.045, -L * 0.2));
-  parts.hull.push(at(taperedBox(L * 0.032, L * 0.02, L * 0.09, 0.75, 0.95), L * 0.128, L * 0.07, -L * 0.21));
-  parts.hullDark.push(at(taperedBox(L * 0.02, L * 0.01, L * 0.04, 0.8, 1), L * 0.128, L * 0.085, -L * 0.215));
-  parts.windows.push(at(new THREE.BoxGeometry(L * 0.02, L * 0.004, L * 0.003), L * 0.128, L * 0.072, -L * 0.1635));
-  parts.hullDark.push(at(new THREE.BoxGeometry(L * 0.003, L * 0.03, L * 0.003), L * 0.128, L * 0.105, -L * 0.235));
-  parts.accent.push(at(new THREE.BoxGeometry(L * 0.03, L * 0.002, L * 0.02), L * 0.128, L * 0.0605, -L * 0.265));
   // Low deck house to port, balancing the island.
   parts.hull.push(at(taperedBox(L * 0.04, L * 0.012, L * 0.14, 0.7, 1), -L * 0.115, L * 0.036, -L * 0.3));
   // Drive block and three drives.
@@ -288,6 +283,31 @@ export function buildAllianceCarrier(): BuiltShip {
     parts.engine.push(at(zCylinder(L * r * 0.86, L * r * 0.75, L * 0.008, 12), L * x, L * y, -L * 0.495));
     engineNodes.push(new THREE.Vector3(L * x, L * y, -L * 0.5));
   }
+  for (const side of [-1, 1]) {
+    // The line's diagonal flashes of colour on the flanks, aft of the hangar and along the prong's taper.
+    parts.accent.push(at(new THREE.BoxGeometry(L * 0.0016, L * 0.012, L * 0.12).rotateX(0.07), side * L * 0.1512, -L * 0.012, -L * 0.33));
+    parts.accent.push(at(new THREE.BoxGeometry(L * 0.0016, L * 0.011, L * 0.15).rotateX(-0.06).rotateY(side * -0.064), side * L * 0.1442, -L * 0.012, L * 0.2));
+  }
+  // The hull's section is the line's shallow chevron (4 Dec 2026): outboard of the drives each half of the deck hangs
+  // lower toward its edge, as the cruiser's and dreadnought's side hulls do. Plan, lengths and drives are untouched.
+  const from = L * 0.075, fall = Math.tan(0.2);
+  for (const layer of Object.values(parts) as THREE.BufferGeometry[][]) {
+    for (const g of layer) {
+      const position = g.getAttribute('position');
+      for (let i = 0; i < position.count; i++) position.setY(i, position.getY(i) - fall * Math.max(0, Math.abs(position.getX(i)) - from));
+      position.needsUpdate = true;
+      g.computeVertexNormals();
+    }
+  }
+  // Island on the starboard deck edge: two stepped tiers, a bridge window band facing forward and a sensor mast.
+  // It stands upright on the tipped deck, lower by the deck's fall where it stands.
+  const drop = fall * (L * 0.128 - from);
+  parts.hull.push(at(taperedBox(L * 0.044, L * 0.03, L * 0.17, 0.75, 0.9), L * 0.128, L * 0.045 - drop, -L * 0.2));
+  parts.hull.push(at(taperedBox(L * 0.032, L * 0.02, L * 0.09, 0.75, 0.95), L * 0.128, L * 0.07 - drop, -L * 0.21));
+  parts.hullDark.push(at(taperedBox(L * 0.02, L * 0.01, L * 0.04, 0.8, 1), L * 0.128, L * 0.085 - drop, -L * 0.215));
+  parts.windows.push(at(new THREE.BoxGeometry(L * 0.02, L * 0.004, L * 0.003), L * 0.128, L * 0.072 - drop, -L * 0.1635));
+  parts.hullDark.push(at(new THREE.BoxGeometry(L * 0.003, L * 0.03, L * 0.003), L * 0.128, L * 0.105 - drop, -L * 0.235));
+  parts.accent.push(at(new THREE.BoxGeometry(L * 0.03, L * 0.002, L * 0.02), L * 0.128, L * 0.0605 - drop, -L * 0.265));
   return assemble(parts, 'alliance', engineNodes, L);
 }
 
