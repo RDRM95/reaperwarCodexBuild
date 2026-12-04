@@ -87,7 +87,17 @@ describe('readable physical weapon mounts and firing cadence', () => {
       for (let i = 0; i < 60 / SIM_DT; i++) sim.step();
       const primary = gunship.weapons[0];
       expectReloadIntervals(fired(sim.events).filter(e => e.shipId === gunship.id && e.weaponIndex === primary.index).map(e => e.t), primary);
-      expect(fired(sim.events).filter(e => e.shipId === gunship.id).every(e => e.weaponIndex === primary.index)).toBe(true);
+      // Bow-on, nothing else bears: except, since 3 Dec 2026, an Omaha's nuclear battery, whose missiles are launched
+      // from cells and need no bearing. Each of its cells keeps its own reload too.
+      const others = fired(sim.events).filter(e => e.shipId === gunship.id && e.weaponIndex !== primary.index);
+      expect(others.every(e => gunship.weapons[e.weaponIndex].def.id === 'nuclear_battery')).toBe(true);
+      expect(others.length > 0).toBe(classId === 'alliance_omaha');
+      for (const index of new Set(others.map(e => e.weaponIndex))) {
+        const times = others.filter(e => e.weaponIndex === index).map(e => e.t), cell = gunship.weapons[index];
+        // Four rounds to a cell: never a fifth, and never two closer together than its reload.
+        expect(times.length).toBeLessThanOrEqual(cell.def.magazine!);
+        for (let i = 1; i < times.length; i++) expect(times[i] - times[i - 1]).toBeGreaterThanOrEqual(cell.def.cooldown * 0.95 - 1e-7);
+      }
     },
   );
 

@@ -5,6 +5,8 @@ import { KM } from './geometry';
 import { HullBarriers } from './barriers';
 import { breakupVelocity } from './breakup';
 import { FragmentBatch, SparkBatch } from './effectBatches';
+import { NuclearDetonations, planDetonation, type DetonationMoment } from './nuclear';
+import { Wrecks } from './wrecks';
 
 /**
  * Pooled visual effects: tracer projectiles, beams, impact flashes, barrier
@@ -51,13 +53,8 @@ interface Fragment {
   life: number;
 }
 
-interface Debris {
-  mesh: THREE.Object3D;
-  vel: THREE.Vector3;
-  spin: THREE.Vector3;
-  life: number;
-  maxLife: number;
-}
+/** Loose plating in flight at once: past this a new piece is not thrown. */
+const MAX_FRAGMENTS = 700;
 
 export class EffectsSystem {
   readonly group = new THREE.Group();
@@ -70,7 +67,6 @@ export class EffectsSystem {
 
   private sparks: Spark[] = [];
   /** Pieces of the destroyed ship's own model. Generic fragments are in `fragments`. */
-  private debris: Debris[] = [];
   private fragments: Fragment[] = [];
   readonly barriers = new HullBarriers();
   /** One batch per spark texture, then one for the HADES core, which shows through hulls. */
@@ -81,6 +77,18 @@ export class EffectsSystem {
   private ringPool: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[] = [];
   private readonly nuclearRingGeometry = new THREE.TorusGeometry(1, 0.025, 5, 64);
   get nuclearRingCount(): number { return this.nuclearRings.length; }
+  /** Nuclear detonations: flash, vapour, light through plating (nuclear.ts). One draw call for all of them, two with light inside hulls. */
+  readonly nuclear = new NuclearDetonations();
+  /** What is left of destroyed hulls: torn sections and whole pieces, drifting, cooling and crumbling (wrecks.ts). */
+  readonly wrecks = new Wrecks({
+    ember: (position, velocity, life, size, colour) => this.spark(position, velocity, life, size, size * 0.15, this.fireTex, colour),
+    shard: (position, velocity, size, life) => this.shard(position, velocity, size, life),
+    fireball: (position, size, drift) => this.secondary(position, size, drift),
+    blast: (position, size, drift, reaper) => this.fireballOf(position, size, reaper, drift, 1),
+    busy: () => this.sparks.length / 900,
+  });
+  /** Told of each detonation at the moment it goes off (a penetrator's is a beat after its strike). */
+  onDetonation?: (moment: DetonationMoment) => void;
 
   // Tracers (instanced).
   private readonly tracerMax = 1024;
@@ -106,12 +114,14 @@ export class EffectsSystem {
   // Missiles (instanced points).
   private readonly missileMesh: THREE.InstancedMesh;
 
-  private readonly debrisGeo = [new THREE.BoxGeometry(1, 0.4, 1.6), new THREE.TetrahedronGeometry(0.8), new THREE.BoxGeometry(0.5, 0.5, 2.5)];
+  /** Loose plating: a plate, a torn shard and a length of frame. Thin: what a hull sheds is its skin and its ribs, not blocks. */
+  private readonly debrisGeo = [new THREE.BoxGeometry(1, 0.07, 1.5), new THREE.TetrahedronGeometry(0.8).scale(1.2, 0.16, 0.9), new THREE.BoxGeometry(0.13, 0.13, 2.6)];
   private readonly pieceBox = new THREE.Box3();
   private readonly pieceCentre = new THREE.Vector3();
-  private readonly debrisMat = new THREE.MeshStandardMaterial({ color: 0x55585f, metalness: 0.7, roughness: 0.5, emissive: 0x401000, emissiveIntensity: 0.6 });
+  private readonly debrisMat = new THREE.MeshStandardMaterial({ color: 0x4a4d54, metalness: 0.7, roughness: 0.5, emissive: 0x5a1a04, emissiveIntensity: 0.8, side: THREE.DoubleSide });
   private readonly fragmentBatches = this.debrisGeo.map(geometry => new FragmentBatch(geometry, this.debrisMat, this.group));
   private readonly fragmentDummy = new THREE.Object3D();
+  private readonly sprayOut = new THREE.Vector3();
 
   /** Point light reused for the biggest explosions. */
   readonly flashLight = new THREE.PointLight(0xffa060, 0, 400 * KM, 1.5);
@@ -143,7 +153,8 @@ export class EffectsSystem {
     this.missileMesh.count = 0;
     this.group.add(this.missileMesh);
 
-    this.group.add(this.flashLight, this.barriers.group);
+    this.group.add(this.flashLight, this.barriers.group, this.nuclear.group, this.wrecks.group);
+    this.nuclear.onDetonation = (moment) => this.detonated(moment);
     for (const batch of this.sparkBatches) this.group.add(batch.mesh);
   }
 
@@ -191,36 +202,162 @@ export class EffectsSystem {
     } else if (total > 0) {
       const tex = damageType === 'reaper_beam' ? this.redTex : this.fireTex;
       this.spark(pos, new THREE.Vector3(), 0.25, size * 0.7, size * 1.6, tex, 0xffffff);
+      // What a round throws off a hull goes away from the hull: a spray out of the wound, not a ball round it.
+      const centre = targetPos();
+      const out = centre ? this.sprayOut.copy(pos).sub(centre) : this.sprayOut.set(0, 0, 0);
+      const aimed = out.lengthSq() > 1e-6;
+      if (aimed) out.normalize();
       const n = impactSparks(hullDamage);
       for (let i = 0; i < n; i++) {
-        const v = new THREE.Vector3(this.rng.gaussian(0, 1), this.rng.gaussian(0, 1), this.rng.gaussian(0, 1)).multiplyScalar(size * 2.5);
-        this.spark(pos, v, 0.5 + this.rng.next() * 0.5, size * 0.25, size * 0.04, this.fireTex, 0xffb060);
+        const v = new THREE.Vector3(this.rng.gaussian(0, 1), this.rng.gaussian(0, 1), this.rng.gaussian(0, 1)).multiplyScalar(size * (aimed ? 1.3 : 2.5));
+        if (aimed) v.addScaledVector(out, size * (2.2 + 2.6 * this.rng.next()));
+        // White-hot as it leaves, orange as it goes.
+        const hot = i % 3 === 0;
+        this.spark(pos, v, 0.5 + this.rng.next() * 0.5, size * (hot ? 0.3 : 0.25), size * 0.04, this.fireTex, hot ? 0xfff0d0 : 0xffb060);
       }
-      if (hullDamage > 400) this.spark(pos, new THREE.Vector3(0, 0.5, 0), 2.5, size * 0.8, size * 2.6, this.smokeTex, 0x888888);
+      if (hullDamage > 400) {
+        // A heavy round: a white core for an instant, plating thrown clear, and what is left burning in the wound.
+        this.spark(pos, new THREE.Vector3(), 0.09, size * 0.9, size * 0.5, this.flashTex, 0xffffff);
+        const plates = Math.min(5, 1 + Math.floor(hullDamage / 900));
+        for (let i = 0; i < plates; i++) {
+          const v = new THREE.Vector3(this.rng.gaussian(0, 1), this.rng.gaussian(0, 1), this.rng.gaussian(0, 1)).multiplyScalar(size * 0.5);
+          if (aimed) v.addScaledVector(out, size * (0.6 + this.rng.next()));
+          this.shard(pos, v, size * (0.03 + 0.04 * this.rng.next()), 3 + this.rng.next() * 4);
+        }
+        this.spark(pos, aimed ? out.clone().multiplyScalar(size * 0.25) : new THREE.Vector3(0, 0.5, 0), 2.5, size * 0.8, size * 2.6, this.smokeTex, 0x888888);
+      }
     }
   }
 
-  /** Confirmed internal HADES burst: white flash, expanding shock ring and
-   * incandescent vent jets. Render work is capped during mass battery salvos. */
+  /** A piece of loose plating, drawn with the other fragments. */
+  private shard(position: THREE.Vector3, velocity: THREE.Vector3, size: number, life: number): void {
+    if (this.fragments.length >= MAX_FRAGMENTS) return;
+    this.fragments.push({ shape: this.fragments.length % this.debrisGeo.length, scale: size, pos: position.clone(), rotation: new THREE.Euler(this.rng.next() * 6, this.rng.next() * 6, 0), vel: velocity.clone(),
+      spin: new THREE.Vector3(this.rng.gaussian(0, 2.5), this.rng.gaussian(0, 2.5), this.rng.gaussian(0, 2.5)), life });
+  }
+
+  /**
+   * A hull parting into sections. Not the fireball a hull used to vanish in (that hid everything): a white flash
+   * where it parts, fire in proportion to `flash`, molten metal thrown from the tear and plating thrown clear, so
+   * that what is left of the ship is there to be seen as it comes apart.
+   */
+  rupture(pos: THREE.Vector3, lengthUnits: number, velocity: THREE.Vector3, flash: number, shards: number, reaper: boolean): void {
+    const size = explosionSize(lengthUnits), big = size > 4;
+    this.spark(pos, velocity.clone(), 0.28, size * 0.5, size * (0.9 + 1.2 * flash), this.flashTex, 0xffffff);
+    const fires = Math.round((big ? 14 : size > 1.5 ? 8 : 4) * flash);
+    for (let i = 0; i < fires; i++) {
+      const off = new THREE.Vector3(this.rng.gaussian(0, 1), this.rng.gaussian(0, 1), this.rng.gaussian(0, 1)).multiplyScalar(size * 0.3);
+      const s = size * (0.14 + this.rng.next() * 0.22);
+      this.spark(pos.clone().add(off), off.clone().multiplyScalar(0.5).add(velocity), 0.5 + this.rng.next() * 0.8, s * 0.3, s * 1.7, reaper && this.rng.chance(0.5) ? this.redTex : this.fireTex, 0xffffff);
+    }
+    // Molten metal, fast and bright, and plating, slower and for longer.
+    const streaks = Math.min(26, Math.round(8 * shards + size));
+    for (let i = 0; i < streaks; i++) {
+      const way = new THREE.Vector3(this.rng.gaussian(0, 1), this.rng.gaussian(0, 1), this.rng.gaussian(0, 1)).normalize();
+      this.spark(pos.clone().addScaledVector(way, size * 0.1), way.multiplyScalar(size * (0.5 + 1.1 * this.rng.next())).add(velocity), 0.6 + this.rng.next() * 1.1,
+        size * 0.11, size * 0.012, this.fireTex, reaper ? 0xff7a48 : i % 2 ? 0xffb060 : 0xfff0d0);
+    }
+    const plates = Math.min(90, Math.floor(8 + size * 5 * shards));
+    for (let i = 0; i < plates; i++) {
+      const way = new THREE.Vector3(this.rng.gaussian(0, 1), this.rng.gaussian(0, 1), this.rng.gaussian(0, 1));
+      this.shard(pos.clone().addScaledVector(way, size * 0.14), way.multiplyScalar(size * 0.22).add(velocity), size * (0.012 + this.rng.next() ** 2 * 0.05), 8 + this.rng.next() * 9);
+    }
+    this.drawFragments();
+    if (big && 40 * size * flash > this.flashLight.intensity) {
+      this.flashLight.position.copy(pos);
+      this.flashLight.color.setHex(reaper ? 0xff6040 : 0xffb070);
+      this.flashLight.intensity = 40 * size * Math.max(0.4, flash);
+      this.flashLightLife = 1;
+    }
+  }
+
+  /**
+   * A drive core breaching as a hull parts: the flash and the cloud of a detonation in the open (nuclear.ts), sized
+   * to the hull and to nothing in the simulation, which has already destroyed the ship.
+   */
+  coreBreach(position: THREE.Vector3, lengthUnits: number, velocity: THREE.Vector3, detail = 1): void {
+    // A cloud three tenths of the hull's length across.
+    const payload = Math.max(60, 40 * (10 ** ((0.3 * lengthUnits - 0.9) / 1.5) - 1));
+    this.nuclear.detonate(planDetonation('external', Math.min(payload, 2900), lengthUnits, 1), position, new THREE.Vector3(0, 1, 0), velocity, undefined, detail);
+  }
+
+  /** A discharge: capacitors or a drive core letting go, in the ship's own drive colour, gone in an instant. */
+  arc(pos: THREE.Vector3, size: number, colour: number, drift = new THREE.Vector3()): void {
+    this.spark(pos, drift.clone(), 0.16, size * 0.9, size * 0.35, this.flashTex, colour);
+    this.spark(pos, drift.clone(), 0.3, size * 0.3, size * 1.5, this.blueTex, colour);
+    for (let i = 0; i < 6; i++) {
+      const v = new THREE.Vector3(this.rng.gaussian(0, 1), this.rng.gaussian(0, 1), this.rng.gaussian(0, 1)).multiplyScalar(size * 1.6).add(drift);
+      this.spark(pos, v, 0.25 + this.rng.next() * 0.3, size * 0.12, size * 0.02, this.flashTex, colour);
+    }
+  }
+
+  /** A wound venting: what is burning inside a hull, blown out through a hole in it. */
+  vent(pos: THREE.Vector3, outward: THREE.Vector3, size: number, drift = new THREE.Vector3()): void {
+    this.spark(pos, outward.clone().multiplyScalar(size * 0.8).add(drift), 0.45, size * 0.35, size * 1.2, this.fireTex, 0xffffff);
+    for (let i = 0; i < 3; i++) {
+      const v = new THREE.Vector3(this.rng.gaussian(0, 1), this.rng.gaussian(0, 1), this.rng.gaussian(0, 1)).multiplyScalar(size * 0.6).addScaledVector(outward, size * (1.5 + 2 * this.rng.next())).add(drift);
+      this.spark(pos, v, 0.5 + this.rng.next() * 0.6, size * 0.14, size * 0.02, this.fireTex, 0xffc080);
+    }
+  }
+
+  /** Fire left behind by a burning craft: it stays where it was shed. */
+  trail(pos: THREE.Vector3, velocity: THREE.Vector3, size: number): void {
+    this.spark(pos, velocity.clone().multiplyScalar(0.25), 0.55 + this.rng.next() * 0.3, size * 0.5, size * 1.5, this.fireTex, 0xffffff);
+    if (this.rng.chance(0.5)) this.spark(pos, new THREE.Vector3(this.rng.gaussian(0, 1), this.rng.gaussian(0, 1), this.rng.gaussian(0, 1)).multiplyScalar(size).addScaledVector(velocity, 0.3), 0.7, size * 0.16, size * 0.02, this.fireTex, 0xffb060);
+  }
+
+  /**
+   * A HADES penetrator's warhead going off inside a hull: only ever called for a detonation the simulation has
+   * confirmed (the round reached the hull). `entry` is where the round struck and `centre` the hull's centre: the
+   * warhead goes off between them, deeper for a heavier round, a beat after the strike. See nuclear.ts for what is
+   * drawn; nothing is drawn outside the hull but the light that gets out of it.
+   */
+  internalDetonation(entry: THREE.Vector3, centre: THREE.Vector3, payloadDamage: number, hullDamage: number, targetLength: number, velocity = new THREE.Vector3(),
+    anchor?: () => THREE.Vector3 | undefined, detail = 1): void {
+    const plan = planDetonation('internal', payloadDamage, targetLength, hullDamage);
+    const outward = entry.clone().sub(centre);
+    if (outward.lengthSq() < 1e-9) outward.set(0, 0, -1);
+    const depth = 0.3 + 0.1 * plan.tier;
+    this.nuclear.detonate(plan, entry.clone().lerp(centre, depth), outward, velocity, anchor, detail);
+  }
+
+  /** The old name and arguments (a burst at a hull's centre, travelling along `heading`), kept for the effects QA script. */
   hadesBurst(position: THREE.Vector3, length: number, payloadDamage: number, heading: THREE.Vector3, velocity = new THREE.Vector3()): void {
-    if (this.sparks.length >= 900) return;
-    const yieldScale = Math.min(1.5, Math.sqrt(Math.max(0, payloadDamage) / 1000));
-    const size = Math.max(0.3, Math.min(6, length * 0.22) * yieldScale);
-    this.addSpark(this.sparkBatches.length - 1, position, velocity.clone(), 0.14, size, size * 0.5, size * 2.5, 0xffffff);
-    if (payloadDamage >= 200 && this.nuclearRings.length < 12) {
-      const mesh = this.ringPool.pop() ?? new THREE.Mesh(this.nuclearRingGeometry, new THREE.MeshBasicMaterial({ color: 0xcfeaff, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-      mesh.visible = true; mesh.position.copy(position); mesh.scale.setScalar(size * 0.4);
-      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), heading.clone().normalize());
-      mesh.material.color.setHex(0xcfeaff);
-      this.group.add(mesh); this.nuclearRings.push({ mesh, life: 0.85, size, span: 0.85 });
-      this.flashLight.position.copy(position); this.flashLight.color.setHex(0xffb070); this.flashLight.intensity = Math.max(this.flashLight.intensity, size * 6); this.flashLightLife = 0.2;
+    this.internalDetonation(position.clone().addScaledVector(heading.clone().normalize(), -length * 0.3), position, payloadDamage, payloadDamage, length, velocity);
+  }
+
+  /**
+   * A nuclear warhead going off against a barrier or a hull (a weapon marked `warhead: 'nuclear'`): the flash and
+   * the cloud of vapour stand off the surface that stopped it. `outward` points from the hull toward where the
+   * warhead came from.
+   */
+  externalDetonation(position: THREE.Vector3, outward: THREE.Vector3, payloadDamage: number, hullDamage: number, targetLength: number, velocity = new THREE.Vector3(),
+    anchor?: () => THREE.Vector3 | undefined, detail = 1): void {
+    this.nuclear.detonate(planDetonation('external', payloadDamage, targetLength, hullDamage), position, outward, velocity, anchor, detail);
+  }
+
+  /** At the moment a detonation goes off: its fragments, and its claim on the pooled light. Then whoever is listening (the camera, the bridge, the sound). */
+  private detonated(moment: DetonationMoment): void {
+    const { plan, position, outward, velocity } = moment;
+    // Fragments are of the hull: white-hot and fast, cooling to orange as they slow. None where no hull was reached.
+    const room = Math.max(0, 900 - this.sparks.length);
+    const count = Math.min(plan.fragments.count, room);
+    for (let i = 0; i < count; i++) {
+      const way = new THREE.Vector3(this.rng.gaussian(), this.rng.gaussian(), this.rng.gaussian()).normalize();
+      // Thrown away from the hull more than into it.
+      if (way.dot(outward) < 0 && i % 3 !== 0) way.negate();
+      const speed = plan.fragments.speed * (0.5 + this.rng.next());
+      const hot = i % 2 === 0;
+      this.spark(position.clone().addScaledVector(way, plan.radius * 0.2), way.multiplyScalar(speed).add(velocity), hot ? 0.45 + this.rng.next() * 0.4 : 1.0 + this.rng.next() * 1.3,
+        plan.radius * (hot ? 0.12 : 0.09), plan.radius * 0.015, this.fireTex, hot ? 0xfff2d6 : 0xffa24a);
     }
-    for (let i = 0; i < (payloadDamage >= 200 ? 10 : 3); i++) {
-      const jet = new THREE.Vector3(this.rng.gaussian(), this.rng.gaussian(), this.rng.gaussian()).normalize();
-      const origin = position.clone().addScaledVector(jet, Math.min(size * 0.5, length * 0.08));
-      this.spark(origin, jet.multiplyScalar(size * 1.8).add(velocity), 1.0 + this.rng.next() * 1.4, size * 0.22, size * 0.04, this.fireTex, 0xffd6a0);
-      if (i < 3) this.spark(origin, velocity.clone().add(new THREE.Vector3(0, size * 0.18, 0)), 2.0 + this.rng.next(), size * 0.4, size * 1.6, this.smokeTex, 0x8f99a6);
+    if (plan.light.intensity > this.flashLight.intensity) {
+      this.flashLight.position.copy(position).addScaledVector(outward, plan.radius * (plan.kind === 'external' ? 0.6 : 1.2));
+      this.flashLight.color.setHex(plan.kind === 'external' ? 0xf4f8ff : 0xffe2b8);
+      this.flashLight.intensity = plan.light.intensity * this.nuclear.flashScale;
+      this.flashLightLife = plan.light.life;
     }
+    this.onDetonation?.(moment);
   }
 
   /** The discharge of a gun whose round carries a blast: a flash in the round's own colour and a ring thrown back off the muzzle. */
@@ -265,11 +402,33 @@ export class EffectsSystem {
     this.group.add(mesh); this.nuclearRings.push({ mesh, life: span, size, span });
   }
 
-  /** Explosion scaled to the ship. Returns duration in seconds. */
-  explosion(pos: THREE.Vector3, lengthUnits: number, reaper: boolean, pieces: THREE.Object3D[] = [], velocity = new THREE.Vector3()): number {
+  /**
+   * A hull gone in its fireball, scaled to the ship: what a fighter ends in, and any hull too far off to be drawn
+   * coming apart. `pieces` are parts that come away whole (a Reaper's limbs): they drift off and crumble
+   * (wrecks.ts). Returns duration in seconds.
+   */
+  explosion(pos: THREE.Vector3, lengthUnits: number, reaper: boolean, pieces: THREE.Object3D[] = [], velocity = new THREE.Vector3(), flash = 1): number {
     const size = explosionSize(lengthUnits);
+    this.fireballOf(pos, size, reaper, velocity, flash);
+    this.throwPieces(pos, size, pieces, velocity, reaper);
+    return size > 4 ? 2.6 : 1.2;
+  }
+
+  /** Parts that come away whole, thrown outward from the centre of the break. */
+  throwPieces(pos: THREE.Vector3, size: number, pieces: THREE.Object3D[], velocity: THREE.Vector3, reaper: boolean): void {
+    pieces.forEach((piece, i) => {
+      const box = this.pieceBox.setFromObject(piece);
+      const offset = box.getCenter(this.pieceCentre).sub(pos);
+      this.wrecks.addPiece(piece, breakupVelocity(offset, size, this.rng).add(velocity),
+        new THREE.Vector3(this.rng.gaussian(0, 0.35), this.rng.gaussian(0, 0.35), this.rng.gaussian(0, 0.35)), 8 + this.rng.next() * 6,
+        Math.max(0.2, box.getSize(new THREE.Vector3()).length()), reaper, `${i}:${Math.round(pos.x * 7 + pos.z * 13)}`);
+    });
+  }
+
+  /** A fireball of the given size (render units): fire, a core flash, a cloud, plating, and the pooled light for a big one. */
+  private fireballOf(pos: THREE.Vector3, size: number, reaper: boolean, velocity: THREE.Vector3, flash: number): void {
     const big = size > 4;
-    const n = big ? 30 : size > 1.5 ? 14 : 6;
+    const n = Math.round((big ? 30 : size > 1.5 ? 14 : 6) * flash);
     for (let i = 0; i < n; i++) {
       const off = new THREE.Vector3(this.rng.gaussian(0, 1), this.rng.gaussian(0, 1), this.rng.gaussian(0, 1)).multiplyScalar(size * 0.45);
       const delay = this.rng.next() * (big ? 1.4 : 0.4);
@@ -284,40 +443,19 @@ export class EffectsSystem {
       const v = new THREE.Vector3(this.rng.gaussian(0, 1), this.rng.gaussian(0, 1), this.rng.gaussian(0, 1)).multiplyScalar(size * 0.5).add(velocity);
       this.spark(pos, v, 4 + this.rng.next() * 4, size * 0.4, size * 2.2, this.smokeTex, 0x9a9a9a);
     }
-    // Debris: fling the ship's own mesh pieces plus generic fragments.
-    const fragments = Math.min(40, Math.floor(size * 3));
+    // Plating thrown clear.
+    const fragments = Math.min(60, Math.floor(size * 5));
     for (let i = 0; i < fragments; i++) {
-      const s = size * (0.04 + this.rng.next() * 0.1);
-      this.fragments.push({
-        shape: i % this.debrisGeo.length,
-        scale: s,
-        pos: pos.clone().add(new THREE.Vector3(this.rng.gaussian(0, 1), this.rng.gaussian(0, 1), this.rng.gaussian(0, 1)).multiplyScalar(size * 0.3)),
-        rotation: new THREE.Euler(),
-        vel: new THREE.Vector3(this.rng.gaussian(0, 1), this.rng.gaussian(0, 1), this.rng.gaussian(0, 1)).multiplyScalar(size * 0.35).add(velocity),
-        spin: new THREE.Vector3(this.rng.gaussian(0, 2), this.rng.gaussian(0, 2), this.rng.gaussian(0, 2)),
-        life: 12 + this.rng.next() * 10,
-      });
+      this.shard(pos.clone().add(new THREE.Vector3(this.rng.gaussian(0, 1), this.rng.gaussian(0, 1), this.rng.gaussian(0, 1)).multiplyScalar(size * 0.3)),
+        new THREE.Vector3(this.rng.gaussian(0, 1), this.rng.gaussian(0, 1), this.rng.gaussian(0, 1)).multiplyScalar(size * 0.35).add(velocity), size * (0.02 + this.rng.next() ** 2 * 0.07), 12 + this.rng.next() * 10);
     }
     if (fragments > 0) this.drawFragments();
-    for (const piece of pieces) {
-      this.group.attach(piece);
-      // Pieces separate outward from the centre of the break.
-      const offset = this.pieceBox.setFromObject(piece).getCenter(this.pieceCentre).sub(pos);
-      this.debris.push({
-        mesh: piece,
-        vel: breakupVelocity(offset, size, this.rng).add(velocity),
-        spin: new THREE.Vector3(this.rng.gaussian(0, 0.6), this.rng.gaussian(0, 0.6), this.rng.gaussian(0, 0.6)),
-        life: 10 + this.rng.next() * 6,
-        maxLife: 16,
-      });
-    }
     if (big) {
       this.flashLight.position.copy(pos);
       this.flashLight.color.setHex(reaper ? 0xff6040 : 0xffb070);
       this.flashLight.intensity = 60 * size;
       this.flashLightLife = 1.2;
     }
-    return big ? 2.6 : 1.2;
   }
 
   /** Secondary explosion along a dying capital ship (pre-destruction sequence). */
@@ -501,33 +639,9 @@ export class EffectsSystem {
     }
     this.fragments = keepF;
     this.drawFragments();
-    // The destroyed ship's own pieces.
-    const keepD: Debris[] = [];
-    for (const d of this.debris) {
-      d.life -= dt;
-      if (d.life <= 0) {
-        this.removeDebris(d.mesh);
-        continue;
-      }
-      d.mesh.position.addScaledVector(d.vel, dt);
-      d.mesh.rotation.x += d.spin.x * dt;
-      d.mesh.rotation.y += d.spin.y * dt;
-      d.mesh.rotation.z += d.spin.z * dt;
-      if (d.life < 2) {
-        const f = d.life / 2;
-        d.mesh.scale.multiplyScalar(Math.max(0.6, 1 - dt * 0.3));
-        d.mesh.traverse((o) => {
-          const m = (o as THREE.Mesh).material as THREE.Material | undefined;
-          if (m && m !== this.debrisMat && 'opacity' in m) {
-            (m as THREE.Material).transparent = true;
-            (m as THREE.Material).opacity = f;
-          }
-        });
-      }
-      keepD.push(d);
-    }
-    this.debris = keepD;
+    this.wrecks.update(dt);
     this.barriers.update(dt);
+    this.nuclear.update(dt);
     if (this.flashLightLife > 0) {
       this.flashLightLife -= dt;
       this.flashLight.intensity *= Math.max(0, 1 - dt * 3);
@@ -549,16 +663,6 @@ export class EffectsSystem {
     for (const batch of this.fragmentBatches) batch.commit();
   }
 
-  private removeDebris(object: THREE.Object3D): void {
-    this.group.remove(object);
-    object.traverse(child => {
-      const mesh = child as THREE.Mesh;
-      if (!mesh.isMesh) return;
-      for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) if (m !== this.debrisMat) m.dispose();
-      // Debris pieces share ship-template or pooled geometry: never dispose it here.
-    });
-  }
-
   /**
    * The scene is drawn into the HDR target (bloom on): barrier shells convert their colours, and layers blend in linear light before tone mapping, so a beam core at 0.95 no longer
    * burns out the way it does when tone-mapped layers add up on the canvas. Give the cores real HDR brightness in the
@@ -566,6 +670,7 @@ export class EffectsSystem {
    */
   setHdrScene(boost: number): void {
     this.barriers.hdr = true;
+    this.nuclear.setHdr(boost);
     this.beamCoreMatReaper.color.setRGB(1.0 * boost, 0.42 * boost, 0.3 * boost);
     this.beamCoreMatThanix.color.setRGB(0.4 * boost, 0.62 * boost, 1.0 * boost);
   }
@@ -594,11 +699,11 @@ export class EffectsSystem {
   clear(): void {
     this.sparks = [];
     for (const batch of this.sparkBatches) { batch.begin(); batch.commit(); }
-    for (const d of this.debris) this.removeDebris(d.mesh);
-    this.debris = [];
+    this.wrecks.clear();
     this.fragments = [];
     this.drawFragments();
     this.barriers.clear();
+    this.nuclear.clear();
     for (const ring of this.nuclearRings) { this.group.remove(ring.mesh); ring.mesh.visible = false; this.ringPool.push(ring.mesh); }
     this.nuclearRings = [];
     this.setBeams([]);

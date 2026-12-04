@@ -2,9 +2,108 @@
 
 Lead engineer's running checkpoint for the handover of 9 November 2026 (priorities P1–P8). Short by design; the evidence lives in the files it names.
 
+## State on 4 Dec 2026 — the atlas, second pass, and a build to play
+
+Read this section first. Everything below it is older.
+
+**The owner's request, in their words:** "update , new build i can play, continue all tasks".
+
+**The playable build.** The live site and `PLAY_LOCAL_GPU.cmd` both build from `codex/apex-combat-overhaul`, which has nothing after 16 Nov. This branch (`claude/beautiful-volta-kq8793`) is the only place the bridge, the combat brief, destruction and the atlas work exist. Running the Pages deploy workflow on this branch was **refused by the session's permission rules**; it was not worked round. Instead `scripts/standalone-build.mjs` writes the whole game into one HTML file that opens from disk (checked by `scripts/standalone-check.mjs`), and that file was sent to the owner. **Open for the owner:** a pull request into `codex/apex-combat-overhaul` and its merge, which is what puts this on the live site and in the launcher. None has been opened; the session's rules need the owner to ask.
+
+**Done** (`docs/apex/REFERENCE_ATLAS_2026-12-04.md`, with provenance per model):
+- `src/rendering/ships/humanLine.ts`: the Alliance cruiser and dreadnought rebuilt as the games' designs (spine, tipped side hulls, gun rails, drives at the side hulls' ends), and the Cerberus cruiser and dreadnought built on the same drawings with dark strakes and fins. The 10 Nov flat-deck dreadnought and cruiser are superseded; the carrier keeps its plan and takes the line's chevron section and flashes.
+- `geth.ts`: the geth cruiser is the dreadnought's carapace design at 520 m, in pale plating.
+- `turian.ts`: the turian cruiser from the one replica picture; `PALETTES.turian_cruiser` adds a red wing flash and shares every other material with the fleet.
+- `asari.ts`: the Destiny Ascension has its upper and lower swept surfaces.
+
+**Worth knowing:**
+- A module worker cannot be started from a page opened over `file://`, even from a Blob; a classic one can. The one-file build rewrites the worker's start for that.
+- Do not `git stash` while a browser-suite run is starting: its web server builds from the working tree.
+
+**Not done, and why:** asari, salarian and quarian capital hulls have no usable pictures; nothing was seen on a graphics card; the scene carries 13.5 % more triangles in an Alliance battle of 2,129 ships (main-thread cost unchanged).
+
+## State on 3 Dec 2026 (later) — the reference atlas
+
+Everything below this line is older than the section above.
+
+**The owner's requests, in their words:** (with the archive `APEX_Ship_Reference_Atlas_v2` attached) "this is the pack, update game when possible, but quality and your tasking choice"; then "same upgrade and refinement to reapers too! continue".
+
+**Rules that came with the pack and hold from now on:** no picture from it is ever committed (it grants no licence to redistribute; only the game's own renders go under `docs/apex/qa/`); each model built from it names its pictures by the pack's image IDs and says what is reconstruction; pack figures do not replace simulator balance; Halo stays inside the crossover rules; no indoctrination mechanic. The pack is not in the repository; a later session needs it sent again.
+
+**Done** (`docs/apex/REFERENCE_ATLAS_2026-12-03.md` has all of it, with provenance per model):
+- `src/rendering/ships/loft.ts`: hulls lofted through stations, round or chamfered. `halo.ts`: the Marathon, the Infinity, the CCS and the CAS rebuilt. `geth.ts`: the geth dreadnought rebuilt as the ship the pictures show (it had been the cruiser enlarged, with a ring).
+- `reaper.ts`: capital ship, Harbinger, Ascendant and destroyer reshaped (broad shallow peaked mantle, twin tail blades, dark ribbed flanks, belly arms, keel lights; the destroyer a kite shield). Limbs, rig, emitter and anchors untouched. The 15 Nov "taller body" is reversed; the breadth is kept.
+- Damage by the pack's guidance: furrowed wounds (`uWoundWay`), a twelfth death (`hulk`), core breach from 70 % of dreadnought deaths by guns to 28 %.
+- `scripts/hull-views.mjs` (a hull from six sides, neutral light) and `scripts/battle-shot.mjs` (a hull in a battle being fought).
+
+**Nothing in the simulation changed.** Lengths, muzzle and engine anchors of the Reapers and Halo hulls are as they were; the geth dreadnought's muzzle and drives moved to where its new model has them (effects only).
+
+**Not done, and why:** undersides and sterns of the Halo hulls and the geth dreadnought are reconstruction (no picture shows them); the other factions' hulls were not surveyed against the pack; none of the pack's ships that the game lacks was added; nothing was seen on a graphics card.
+
+## State on 3 Dec 2026 — hull damage, destruction and plating
+
+Everything below this line is older than the section above.
+
+**The owner's request of 3 Dec, in their words:** "maximum effort ship design and destruction effects, none of the lego frame fall apart bs, satisfying impacts, damage levels and destruction, not asking for impossible physics engine, just good effects and allow unique and varied destruction animation relevant to each ship type". It names a reference pack sent in chat; **none reached the session**, so the repository's own reference notes were used.
+
+**Done** (`docs/apex/DESTRUCTION_2026-12-03.md` has all of it):
+- `src/rendering/hullDamage.ts`: a hull's plating shader can be opened: eight wounds, two toothed cut planes, a burn sphere, crumble, char, the inside lit. One uniforms object per hull; no geometry is cut.
+- `src/rendering/destruction.ts`: a pure, seeded plan for each death by hull type, cause and the fatal blow (eleven styles). Damage levels for living hulls.
+- `src/rendering/wrecks.ts`: wreck sections are the ship's own model drawn with their side of the cuts; 40 at most.
+- `src/rendering/plating.ts`: procedural plating on the fleet's shared hull materials (not Reapers).
+- `battleView.ts`: wounds at real points of impact, the fatal blow, the death, shader pre-warm at battle start. `effects.ts`: the flung model pieces are gone (`Debris`), small debris is thin hot plate.
+- `scripts/destruction-qa.mjs` stages every death for pictures and runs an unstaged battle with frame costs.
+
+**Worth knowing beyond this change:**
+- A material cloned from one patched with `onBeforeCompile` does not carry the patch: patch each copy, and give patched materials a fixed `customProgramCacheKey`. Plating is kept on `material.userData.plating` so that a damaged copy can be given it again.
+- `page.screenshot` can hang once the game's frame loop is stopped and the view is stepped by hand for a long time. Read the canvas in the task that drew it (`toDataURL` after `render()`), as the live part of the QA script does.
+- There is still no ESLint configuration in the repository (ESLint 10 finds none), so lint is not part of any check. `npx tsc --noEmit -p .` is.
+
+**Measured** (software rendering, against the previous commit in the same battle): the same render time within the spread; the view update 0.06 ms dearer in a 134-hull battle; at 2,129 ships the view update and render call are 5 to 9 % dearer (0.1 to 0.3 ms), draw calls the same. No shader is compiled after a battle's first frames.
+
+**Found, older than this change:** in software rendering single frames stall for one to two seconds at moments of a battle, on the previous commit as on this one. A stalled frame drawn again at once takes 1 to 2 ms: the cost is the software renderer building a drawing routine the first time something is drawn in a new state. Worth a look on a graphics card before anything is done about it.
+
+**Not done, and why:** hulls in batched fleets far from the camera still die as fireballs; wrecks are not obstacles in the simulation; the pre-warm does not cover a class that first arrives as a reinforcement; nothing was seen on a graphics card.
+
+## State on 26 Nov 2026 — the fleet combat and weapons brief
+
+Everything below this line is older than the section above.
+
+**The owner's brief of 25/26 Nov, "APEX — Fleet combat and weapons visual overhaul":** long-range engagement for conventional mass accelerators; a coordinated opening volley; nuclear detonation effects for vacuum; an external "nuclear battery" told apart from a "nuclear penetrator"; a weapon power hierarchy; sound, silent vacuum, reduced-flash and shake settings; performance held at thousands of ships; rendered verification.
+
+**Concurrent work found and used:** the owner's own branch `fix/organic-opening-volley-range-20261125` (one data-only commit raising spinal gun ranges, untested). Cherry-picked as it stood; it did not by itself change who fires first.
+
+**Done, sections 1 and 2** (`docs/apex/OPENING_VOLLEY_2026-11-26.md`): the ranges; a conventional fleet that has not yet joined the battle comes on as one formation with its screen drawn in (`openingSlot`, `holdsFormation` in `ai.ts`; `assignOpeningStations` in `battle.ts`); the opening volley by fleet and kind of gun (`OpeningVolleyCoordinator`, `volleys.ts`). The allied line now fires first in every standard battle, from 68 to 73 km, 2.5 to 4.4 s before the first beam. Winners unchanged. Measure with `scripts/opening-engagement.ts`.
+
+**Done, sections 3 to 7** (`docs/apex/NUCLEAR_DETONATIONS_2026-11-26.md`): `src/rendering/nuclear.ts` (staged detonations, two draw calls for all), internal from `hades_detonation` only and a beat after the strike, external for weapons marked `warhead: 'nuclear'`; heavier rounds drawn heavier (`heavyShare`); exposure, shake, interference, the bridge lit; two sounds and Silent vacuum; Flashes and Camera shake settings. Frame costs at 489 and 2,129 ships are those of the previous commit.
+
+**The owner's answer of 3 Dec, and a standing instruction:** "au weapons fit au hades and special ships, or fitted to modified canon ships in apex, you decide best way, **stop asking me stuff unless its really my decision**". Design and balance choices inside the brief are to be made, measured and reported, not asked.
+
+**Done on it:** the nuclear battery (AU), a new weapon on the six AU super-dreadnoughts in place of two broadside mounts a side; no canon hull changed. An external warhead in the simulation as on screen: a barrier that is up stops it and loses twice what it stopped (`barrierOverload`). See the note. Annihilation results unchanged in the trial; canon and Prime/Apex battles with those ships end sooner.
+
+**Left as they are, with the reasons in the notes (the owner can overrule any of them):**
+- **Canon Reapers are hurt more** by guns that out-range them (Battle of Earth: 6 % of their hull lost → 23 %; Final Battle of Earth 34 % → 65 %). Still Reaper victories. If canon should be as lethal as it was, the lever is accuracy at long range.
+- **Prime/Apex cruisers** carry the 26 km Thanix as their main gun and so miss the opening (firing 23 % of a Battle of Earth, 35 to 44 % before).
+- **Large fleets** (a thousand hulls and up) deploy in battle groups 200 km deep: only the leading ranks can bear, so their volley is small and their lead under a second. A wider, shallower deployment is a formations change, not made.
+- Nothing was seen on a graphics card.
+
+**Chaotic, not regressed:** hull grazes in the Prime/Apex Final Battle of Earth over six seeds were 70 pair-ticks in two seeds and are 29 in three; the pinned seed has none.
+
+## State on 25 Nov 2026 — the bridge
+
+Everything below this line is older than the section above.
+
+**Recovered from the two sessions that had no local clone** (their draft PRs #104 and #105): the cockpit's words are cleared when its ship is lost (`cockpitOverlay.ts`, `tests/cockpit-ship-loss.test.ts`), and CI is pinned to `ubuntu-24.04` (Playwright 1.56 has no Chromium for the newer runner image). The reference-model workflow, which installs the same browser, is pinned too. Both PRs can be closed once this branch is merged.
+
+**The owner's request of 25 Nov, in their words:** "Prioritise improvements to spacecraft interiors, first-person views, camera positioning, lighting, materials and instrumentation." And of the interior: "its systems alliance ship not a plane cockpit".
+
+**Done** (`docs/apex/BRIDGE_INTERIOR_2026-11-25.md` has all of it): the Cockpit camera on a warship stands on a modelled bridge (`src/rendering/interior/`), drawn in a pass of its own over the battle, six draw calls, nothing when not in use. The seat's three faults are fixed: its lens, its frame (the hull's own up as drawn, `drawnUp` in `attitude.ts`) and its height (measured on each model, `seatFit.ts`). The arrow keys turn the head. A fighter's canopy and a Reaper's optic are as they were.
+
+**Worth knowing beyond this change:** every hull is drawn by the shortest turn from "ahead" to its heading, so a hull heading away from +z is drawn rolled, up to right over. Any camera that sits in or on a hull must use `drawnUp`, not the battle's level. The chase cameras do not (their tests define them level) and that was left alone.
+
 ## State on 16 Nov 2026, 00:45 UTC — the owner's list of 16 Nov; hyper-dreadnoughts first
 
-Read this section first. The two below it (15 Nov) are merged and deployed. Everything below those is older.
+The two sections below this one (15 Nov) are merged and deployed. Everything below those is older.
 
 **The owner's list of 16 Nov, in their words:** "ship likeness overall, expand halo ship likeness, weapon effects, feel, unique etc, improve map quality, sol system map, drag and select area for fleet movement and attack, optimise and overhaul hud and ui, autonomous improvements authorised, be creative to our scope, more unique au vessels, create hyper dreadnuaghts, ships that are byond super dreadnaughts, and equal to or bigger than reapers with very powerful, capital one shot, barrier deplete, armour destroying teraton yield, using them should be like a nuke, area of effect, the absolute nuclear equiv when it comes to mass round kinetic weapons, also unique colour due to the speed and nature of the weapon, massive railguns and spinal guns, and make some others, what fits in the au, expand on mechanics, improve, fix, full permission to be creative, reapers still look a bit off, although great on their own merit, and check size and scale of ships for canon accuracy, trident fight/oculus fps view, cockpit or unique optic hud, fixed chase cams, auto switch to new gunnary view, main canon view, weapon animation, effects, etc improve everything but mindful of performance costs".
 

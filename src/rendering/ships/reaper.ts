@@ -128,10 +128,14 @@ function mergeTinted(geoms: THREE.BufferGeometry[]): THREE.BufferGeometry {
 // (starboard), π is the ventral line. Each half is a superellipse so the
 // aft blade can carry a sharp dorsal ridge while the hood stays boxy.
 interface Section { z: number; w: number; hTop: number; hBot: number; cy: number; cx: number; nTop: number; nBot: number }
-/** A capital's mantle against the section table: half-width and height above the centre line (see buildReaper). */
+/**
+ * A capital's mantle against its section table: half-width and height above the centre line, in body radii (see
+ * buildReaper). The owner's reference atlas (3 Dec 2026) shows the mantle as a broad, shallow spear: as wide as it
+ * was made on 15 Nov, but a little under half as tall above the centre line, with a peaked back.
+ */
 export const MANTLE = {
   girth: 1.4,
-  crown: 1.3,
+  crown: 0.68,
   /** Limb spread is cut by this, so the knees stay about where they were. */
   spread: 0.64,
   /** Limb reach is cut by this: the limbs were longer than the body they hang from. */
@@ -306,7 +310,9 @@ export function buildReaper(opts: ReaperOpts): BuiltShip {
   // so the emitter, which hangs below it, and everything laid out from it stay put.
   const GIRTH = destroyer ? 1 : MANTLE.girth;
   const CROWN = destroyer ? 1 : MANTLE.crown;
-  const S: Section[] = [
+  // The hull the limbs were laid out on. The limb roots are still taken from it, so every limb, bearing and rig
+  // pivot is where it was; where the new abdomen is narrower than this, the shoulder bearings stand proud of it.
+  const S0: Section[] = [
     sec(-0.500, 0.025, 0.05, 0.02, { nTop: 1.4, nBot: 1.8 }),
     sec(-0.450, 0.09, 0.26, 0.12, { nTop: 1.4, nBot: 2.0 }),
     sec(-0.370, 0.19, 0.48, 0.24, { nTop: 1.5, nBot: 2.1 }),
@@ -321,10 +327,31 @@ export function buildReaper(opts: ReaperOpts): BuiltShip {
     sec(0.268, 0.30, 0.22, 0.34, { nTop: 3.0, nBot: 3.0 }),
     sec(0.272, 0.05, 0.04, 0.06, { nTop: 3.0, nBot: 3.0 }),
   ].map(s => {
-    // A capital's mantle is broad and deep: the blade keeps its edge at the tail and fills out toward the hood.
-    const fill = smooth(-0.5, -0.12, s.z);
-    return { ...s, z: zf(s.z), w: s.w * R * (1 + (GIRTH - 1) * fill), hTop: s.hTop * R * (1 + (CROWN - 1) * fill), hBot: s.hBot * R };
+    const fill = smooth(-0.5, -0.12, s.z), girth = destroyer ? 1 : 1.4;
+    return { ...s, z: zf(s.z), w: s.w * R * (1 + (girth - 1) * fill), hTop: s.hTop * R * (1 + ((destroyer ? 1 : 1.3) - 1) * fill), hBot: s.hBot * R };
   });
+  // The mantle as the references show it. A capital: twin blades at the tail, a long concave flare to angular
+  // shoulders where it is widest, then a narrower, deeper, rounder abdomen down to the limb roots; the back is
+  // peaked along a ridge and shallow, the belly deepens toward the emitter. A destroyer: a kite-shaped shield, flaring
+  // from the tail's point to wing tips over the forward legs. Width and crown are shares of GIRTH and CROWN body
+  // radii; depth below the centre line is in body radii, and under the hood is where it was, so the emitter and
+  // everything laid out from it stay put.
+  const TABLE: [number, number, number, number, number, number][] = destroyer ? [
+    [-0.500, 0.03, 0.06, 0.02, 1.3, 1.8], [-0.440, 0.10, 0.22, 0.10, 1.3, 2.0], [-0.350, 0.26, 0.40, 0.22, 1.3, 2.1],
+    [-0.250, 0.50, 0.56, 0.38, 1.35, 2.2], [-0.150, 0.82, 0.70, 0.56, 1.4, 2.3], [-0.060, 1.18, 0.82, 0.74, 1.45, 2.4],
+    [0.010, 1.45, 0.92, 0.90, 1.5, 2.5], [0.050, 1.26, 0.94, 0.96, 1.8, 2.7], [0.100, 1.02, 0.92, 0.95, 2.3, 2.7],
+    [0.150, 0.96, 0.90, 0.93, 2.7, 2.7], [0.215, 0.84, 0.76, 0.84, 2.7, 2.6], [0.252, 0.62, 0.50, 0.66, 2.8, 2.8],
+    [0.268, 0.30, 0.22, 0.34, 3.0, 3.0], [0.272, 0.05, 0.04, 0.06, 3.0, 3.0],
+  ] : [
+    [-0.500, 0.02, 0.05, 0.03, 1.3, 1.8], [-0.430, 0.06, 0.15, 0.07, 1.3, 2.0], [-0.340, 0.14, 0.33, 0.14, 1.3, 2.1],
+    [-0.250, 0.27, 0.62, 0.24, 1.35, 2.2], [-0.160, 0.52, 0.78, 0.36, 1.4, 2.3], [-0.085, 0.80, 0.90, 0.50, 1.5, 2.4],
+    [-0.025, 0.97, 0.98, 0.66, 1.6, 2.5], [0.015, 1.00, 1.00, 0.80, 1.7, 2.6], [0.060, 0.88, 0.98, 0.92, 2.0, 2.7],
+    [0.110, 0.76, 0.95, 0.95, 2.3, 2.7], [0.160, 0.70, 0.90, 0.93, 2.5, 2.7], [0.215, 0.62, 0.76, 0.84, 2.6, 2.6],
+    [0.252, 0.46, 0.52, 0.66, 2.8, 2.8], [0.268, 0.22, 0.24, 0.34, 3.0, 3.0], [0.272, 0.04, 0.05, 0.06, 3.0, 3.0],
+  ];
+  const S: Section[] = TABLE.map(([z, w, hTop, hBot, nTop, nBot]) => sec(zf(z), w * R * GIRTH, hTop * R * CROWN, hBot * R, { nTop, nBot }));
+  /** Where the mantle is widest: the shoulders. */
+  const shoulderZ = zf(destroyer ? 0.010 : 0.015);
   // Ventral cavity: the hood underside between the limb roots is recessed.
   const recess = (z: number, th: number): number => {
     let d = th - Math.PI; d = Math.atan2(Math.sin(d), Math.cos(d));
@@ -343,26 +370,39 @@ export function buildReaper(opts: ReaperOpts): BuiltShip {
   const seams: THREE.BufferGeometry[] = [];
   const lights: THREE.BufferGeometry[] = [];
 
-  // --- Aft blade: longitudinal overlapping armour bands (clinker-laid, alternate bands proud),
-  // segmented along the blade at a pitch of tens of metres so the 2 km hull reads as plated.
-  const bands = 7;
+  // --- The mantle's armour, laid out as the references show it: a raised spine plate down the back; either side
+  // of it a dark panel crossed by ribs; outside that the pale rim plates, which wrap the mantle's edge and end at
+  // the shoulders in a hard step that overhangs the abdomen; and plain bands under the edge. All are segmented at a
+  // pitch of tens of metres, so the 2 km hull reads as plated.
   const bandPitch = L * (destroyer ? 0.075 : 0.04);
-  const bandZ0 = zf(-0.42), bandZ1 = zf(-0.015);
-  for (let k = 0; k < bands; k++) {
-    const centre = (k + 0.5) * TAU / bands + (rnd(k, 1) - 0.5) * 0.09;
-    const half = TAU / bands * 0.56;
-    const standoff = 1.025 + (k % 2) * 0.03;
-    const pitch = bandPitch * (0.85 + 0.3 * rnd(k, 2));
-    let z = bandZ0 + rnd(k, 3) * pitch * 0.8;
-    let i = 0;
-    while (z < bandZ1) {
-      const z1 = Math.min(bandZ1, z + pitch);
-      if (z1 - z > pitch * 0.3) {
-        carapace.push(tinted(shell(S, z, z1 + pitch * 0.08, centre - half, centre + half, 1, 5, standoff, R * 0.035), 0.94 + 0.12 * rnd(k, 10 + i), 'curved'));
-      }
-      z = z1; i++;
+  // The tail aft of this is the twin blades' (below); the back's plates start where the blades end.
+  const tineZ = zf(destroyer ? -0.36 : -0.3);
+  const bandZ0 = tineZ - L * 0.01, panelZ0 = Math.max(zf(-0.33), bandZ0 + L * 0.01), panelZ1 = shoulderZ - L * 0.012;
+  const run = (z0: number, z1: number, pitch: number, salt: number, each: (a: number, b: number, i: number) => void): void => {
+    let z = z0, i = 0;
+    while (z < z1 - pitch * 0.25) {
+      const next = Math.min(z1, z + pitch * (0.8 + 0.4 * rnd(salt, i)));
+      each(z, next, i);
+      z = next; i++;
     }
+  };
+  // Spine plate.
+  run(bandZ0, shoulderZ, bandPitch * 1.5, 3, (a, b, i) => carapace.push(tinted(shell(S, a, b + bandPitch * 0.1, -0.36, 0.36, 1, 4, 1.05, R * 0.04), 1.02 + 0.08 * rnd(10, i), 'curved')));
+  for (const side of [-1, 1]) {
+    const th = (a: number, b: number): [number, number] => (side > 0 ? [a, b] : [-b, -a]);
+    // Rim plates: the whole flank at the tail, the edge alone once the panel opens.
+    run(bandZ0, panelZ0, bandPitch * 1.3, 4 + side, (a, b, i) => carapace.push(tinted(shell(S, a, b + bandPitch * 0.08, ...th(0.42, 1.9), 1, 5, 1.04 + 0.02 * (i % 2), R * 0.035), 0.96 + 0.1 * rnd(11 + side, i), 'curved')));
+    run(panelZ0, shoulderZ, bandPitch * 1.15, 6 + side, (a, b, i) => carapace.push(tinted(shell(S, a, b + bandPitch * 0.08, ...th(1.04, 1.9), 1, 4, 1.05 + 0.025 * (i % 2), R * 0.04), 0.96 + 0.1 * rnd(13 + side, i), 'curved')));
+    // The shoulder: the last rim plate carried forward at the mantle's full width over the narrowing abdomen.
+    const wide = sectionAt(S, shoulderZ).w;
+    carapace.push(tinted(shell(S, shoulderZ, shoulderZ + L * (destroyer ? 0.05 : 0.07), ...th(1.04, 1.86), 2, 4, (z) => 1.07 * wide / sectionAt(S, z).w * (1 - 0.1 * smooth(shoulderZ, shoulderZ + L * 0.07, z)), R * 0.05), 1.05, 'curved'));
+    // The dark panel and its ribs.
+    dark.push(tinted(shell(S, panelZ0, panelZ1, ...th(0.4, 1.06), 6, 3, 1.012, R * 0.02), 0.96, 'curved'));
+    run(panelZ0 + bandPitch * 0.3, panelZ1, bandPitch * 0.78, 8 + side, (a, b) => carapace.push(tinted(shell(S, a, a + (b - a) * 0.22, ...th(0.4, 1.06), 1, 3, 1.034, R * 0.022), 1.0, 'curved')));
+    // Plain bands under the edge.
+    run(zf(-0.44), zf(-0.015), bandPitch * 1.4, 15 + side, (a, b, i) => carapace.push(tinted(shell(S, a, b + bandPitch * 0.08, ...th(1.98, 2.62), 1, 3, 1.03 + 0.02 * (i % 2), R * 0.035), 0.94 + 0.1 * rnd(16 + side, i), 'curved')));
   }
+  const bands = 7;
   // Dorsal ridge: a raised keel along the spine, embedded into the blade's top edge.
   const ridgePts: THREE.Vector3[] = [];
   for (let i = 0; i <= 16; i++) {
@@ -381,19 +421,47 @@ export function buildReaper(opts: ReaperOpts): BuiltShip {
       carapace.push(tinted(fin, 1.02 - 0.04 * (i % 2)));
     }
   }
-  // Split tail: two tines flanking a dark recessed spinal housing.
-  const tines: Section[] = [
-    sec(aftZ, R * 0.022, R * 0.05, R * 0.02, { nTop: 3, nBot: 3 }),
-    sec(zf(-0.36), R * 0.03, R * 0.30, R * 0.14, { nTop: 3, nBot: 3 }),
-  ];
+  // Split tail: two tall thin blades with a dark slit between them, over the spinal housing.
+  const at0 = sectionAt(S, tineZ), bladeTop = at0.hTop * 1.06;
   for (const side of [-1, 1]) {
-    const tine = tines.map((s, i) => ({ ...s, cx: side * R * (i === 0 ? 0.035 : 0.125) }));
-    carapace.push(tinted(loft(tine, aftZ, zf(-0.36), 2, 8, 1), side > 0 ? 1.03 : 0.99));
+    const tine: Section[] = [
+      sec(aftZ - R * 0.02, R * 0.014, R * 0.06, R * 0.02, { nTop: 3, nBot: 3, cx: side * R * 0.05 }),
+      sec((aftZ + tineZ) / 2, R * 0.04, bladeTop * 0.62, R * 0.07, { nTop: 3, nBot: 3, cx: side * R * 0.11 }),
+      sec(tineZ, R * 0.06, bladeTop, R * 0.1, { nTop: 3, nBot: 3, cx: side * R * 0.19 }),
+    ];
+    carapace.push(tinted(loft(tine, tine[0].z, tineZ, 3, 8, 1), side > 0 ? 1.08 : 1.03));
   }
   dark.push(tinted(loft([
-    sec(aftZ, R * 0.02, R * 0.02, R * 0.02),
-    sec(zf(-0.36), R * 0.11, R * 0.17, R * 0.13, { nTop: 3, nBot: 2.5 }),
-  ], aftZ, zf(-0.35), 2, 8, 1), 0.96));
+    sec(aftZ, R * 0.02, R * 0.03, R * 0.02),
+    sec((aftZ + tineZ) / 2, R * 0.085, bladeTop * 0.44, R * 0.1, { nTop: 3, nBot: 2.5 }),
+    sec(tineZ + L * 0.012, R * 0.15, bladeTop * 0.8, R * 0.13, { nTop: 3, nBot: 2.5 }),
+  ], aftZ, tineZ + L * 0.012, 3, 8, 1), 0.96));
+
+  // Under the mantle: the folded arms along the belly, each from a bearing at the flank, lying forward and inward
+  // with a pale tip; and a chain of lights down the keel.
+  if (!destroyer) {
+    for (const side of [-1, 1]) {
+      for (const [i, frac] of [-0.2, -0.125, -0.05].entries()) {
+        const z = zf(frac), s = sectionAt(S, z), reach = L * (0.1 + 0.012 * i);
+        const root = sectionPoint(s, Math.PI - side * 0.8, 0.96, new THREE.Vector3());
+        const arm = new Sweep(new THREE.CatmullRomCurve3([
+          root,
+          new THREE.Vector3(root.x + side * R * 0.16, root.y - R * 0.2, z + reach * 0.3),
+          new THREE.Vector3(root.x * 0.86, root.y - R * 0.3, z + reach * 0.72),
+          new THREE.Vector3(root.x * 0.6, root.y - R * 0.22, z + reach),
+        ]), 0.9);
+        const girth = (t: number): number => R * (0.15 - 0.07 * t) * (0.7 + 0.3 * s.w / (R * GIRTH));
+        carapace.push(tinted(arm.sleeve(0, 0.8, 4, 6, girth), 0.95 + 0.04 * (i % 2), 'round'));
+        carapace.push(tinted(arm.ring(0.08, 0.26, 6, girth, () => 1.24), 1.04, 'round'));
+        carapace.push(tinted(arm.sleeve(0.78, 1, 2, 6, (t) => girth(t) * 1.12 * (1 - 0.9 * smooth(0.82, 1, t))), 1.16));
+        dark.push(tinted(new THREE.SphereGeometry(girth(0) * 1.25, 6, 4).translate(root.x, root.y, root.z), 0.98, false));
+      }
+    }
+    for (let i = 0; i < 9; i++) {
+      const z = zf(-0.4) + (zf(-0.03) - zf(-0.4)) * i / 9, s = sectionAt(S, z + L * 0.012);
+      seams.push(new THREE.BoxGeometry(R * 0.03, R * 0.02, L * 0.022).translate(0, s.cy - s.hBot * 1.01, z + L * 0.012));
+    }
+  }
 
   // --- Hood: stepped overlapping shells, largest and proudest aft, each split at
   // a different angle on each side so the two flanks are not mirror copies.
@@ -491,7 +559,7 @@ export function buildReaper(opts: ReaperOpts): BuiltShip {
     const st = stations[Math.floor(i / 2)];
     const th = side * st.th;
     const z = st.z * L;
-    const s = sectionAt(S, z);
+    const s = sectionAt(S0, z);
     const root = sectionPoint(s, th, 0.9, new THREE.Vector3());
     const outward = new THREE.Vector3(root.x - s.cx, (root.y - s.cy) * 0.9, 0).normalize();
     const fwd = new THREE.Vector3(0, 0, 1);
@@ -634,6 +702,16 @@ export function buildReaper(opts: ReaperOpts): BuiltShip {
   iris.position.set(0, eyeY, eyeZ + A * 0.1);
   iris.name = 'eye';
   group.add(iris);
+  if (harbinger) {
+    // Harbinger's own face: four lesser eyes in a row above the emitter, two a side.
+    for (const x of [-0.62, -0.34, 0.34, 0.62]) {
+      const lesser = new THREE.SphereGeometry(A * 0.075, 6, 4);
+      lesser.scale(1, 0.7, 0.5);
+      lesser.translate(x * A, eyeY + A * (0.34 - 0.1 * Math.abs(x)), eyeZ + A * (0.16 - 0.14 * Math.abs(x)));
+      lights.push(lesser);
+      dark.push(tinted(zCylinder(A * 0.1, A * 0.12, A * 0.1, 8).translate(x * A, eyeY + A * (0.34 - 0.1 * Math.abs(x)), eyeZ + A * (0.11 - 0.14 * Math.abs(x))), 0.95));
+    }
+  }
   // Armoured shutters expose the emitter as it charges. These never alter
   // weapon timing or the collision model: just hinged plates above the eye.
   for (let i = 0; i < 4; i++) {

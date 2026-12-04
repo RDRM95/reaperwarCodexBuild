@@ -1,20 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { buildAllianceCarrier, buildAllianceCruiser, buildAllianceDreadnought, buildAllianceFrigate, buildAllianceOmaha } from '@/rendering/ships/alliance';
+import { buildAllianceCarrier, buildAllianceFrigate, buildAllianceOmaha } from '@/rendering/ships/alliance';
+import { buildAllianceCruiser, buildAllianceDreadnought, buildCerberusCruiser, buildCerberusDreadnought } from '@/rendering/ships/humanLine';
 import { PALETTES } from '@/rendering/materials';
 import type { BuiltShip } from '@/rendering/ships/types';
 
 /**
- * The line dreadnought and cruiser were one three-rail box at two scales. They now have their own outlines: the
- * dreadnought a broad arrowhead that narrows into a spinal blade with its citadel aft, the cruiser a forked deck
- * either side of its gun spine. What the simulation and the effects read off the model is unchanged: length, the
- * muzzle and the engine nodes are the values measured on the hulls before the rebuild.
+ * The line dreadnought and cruiser. On 10 Nov 2026 they were given outlines of their own (a flat arrowhead deck
+ * and a forked deck). On 4 Dec they were rebuilt from the owner's reference atlas, which shows the ships of the
+ * games: a narrow spine with the main gun, a side hull either side of it tipped so that its outboard edge hangs
+ * low, gun rails running out ahead of the bow, the drives at the side hulls' after ends. Length and muzzle are
+ * as they have always been; the drives have moved to where the references carry them.
  */
 const EXPECTED = {
-  dreadnought: { build: buildAllianceDreadnought, length: 8.88, muzzle: [0, -0.07992, 4.2624],
-    engines: [[-0.43867, 0.21978, -4.44], [0.43867, 0.21978, -4.44], [-0.43867, -0.21978, -4.44], [0.43867, -0.21978, -4.44]], maxTriangles: 2000 },
-  cruiser: { build: buildAllianceCruiser, length: 5.2, muzzle: [0, -0.0468, 2.496],
-    engines: [[-0.247, 0, -2.6], [0.247, 0, -2.6]], maxTriangles: 1500 },
+  dreadnought: { build: buildAllianceDreadnought, length: 8.88, muzzle: [0, -0.07992, 4.2624], drives: 4, maxTriangles: 3200 },
+  cruiser: { build: buildAllianceCruiser, length: 5.2, muzzle: [0, -0.0468, 2.496], drives: 2, maxTriangles: 2500 },
 } as const;
 
 const meshes = (ship: BuiltShip) => ship.group.children.filter(c => (c as THREE.Mesh).isMesh) as THREE.Mesh<THREE.BufferGeometry>[];
@@ -52,13 +52,20 @@ function crownStation(ship: BuiltShip): number {
 }
 
 describe('Alliance line hulls', () => {
-  it.each(Object.entries(EXPECTED))('%s keeps its length, muzzle and engine nodes, in five merged meshes', (_name, expected) => {
-    const ship = expected.build();
-    expect(ship.lengthUnits).toBe(expected.length);
-    expect(size(ship).z).toBeGreaterThan(expected.length * 0.985);
-    expect(size(ship).z).toBeLessThanOrEqual(expected.length + 1e-6);
+  it.each(Object.entries(EXPECTED))('%s keeps its length and muzzle, with its drives in pairs at the stern, in five merged meshes', (_name, expected) => {
+    const ship = expected.build(), L = expected.length;
+    expect(ship.lengthUnits).toBe(L);
+    expect(size(ship).z).toBeGreaterThan(L * 0.985);
+    expect(size(ship).z).toBeLessThanOrEqual(L + 1e-6);
     expect(ship.muzzle!.toArray().map(v => +v.toFixed(5))).toEqual(expected.muzzle);
-    expect(ship.engineNodes.map(p => p.toArray().map(v => +v.toFixed(5)))).toEqual(expected.engines);
+    expect(ship.engineNodes).toHaveLength(expected.drives);
+    const box = new THREE.Box3().setFromObject(ship.group).expandByScalar(L * 0.005);
+    for (const node of ship.engineNodes) {
+      expect(node.z / L).toBeLessThan(-0.44);
+      expect(box.containsPoint(node)).toBe(true);
+      // Each drive has its mirror image on the other side.
+      expect(ship.engineNodes.some(other => Math.abs(other.x + node.x) < 1e-6 && Math.abs(other.y - node.y) < 1e-6 && Math.abs(other.z - node.z) < 1e-6)).toBe(true);
+    }
     expect(meshes(ship).map(m => m.name).sort()).toEqual(['accent', 'engine', 'hull', 'hullDark', 'windows']);
     expect(triangles(ship)).toBeLessThanOrEqual(expected.maxTriangles);
     for (const mesh of meshes(ship)) {
@@ -66,30 +73,90 @@ describe('Alliance line hulls', () => {
     }
   });
 
-  it('stay long, narrow and low', () => {
+  it('stay long, narrow and low, in the references\' proportions', () => {
     for (const { build } of Object.values(EXPECTED)) {
       const s = size(build());
       expect(s.z / s.x).toBeGreaterThan(3);
-      expect(s.z / s.y).toBeGreaterThan(6);
+      expect(s.z / s.x).toBeLessThan(4.2);
+      expect(s.z / s.y).toBeGreaterThan(5);
     }
   });
 
-  it('the dreadnought is an arrowhead narrowing to a spinal blade, with its citadel aft', () => {
-    const ship = buildAllianceDreadnought();
-    expect(halfBeam(ship, -0.25)).toBeCloseTo(0.15, 3);
-    expect(halfBeam(ship, 0.05)).toBeLessThan(0.11);
-    expect(halfBeam(ship, 0.3)).toBeLessThan(0.03);
-    expect(halfBeam(ship, 0.3)).toBeGreaterThan(0.02);
-    expect(crownStation(ship)).toBeLessThan(-0.15);
+  /** The lowest and highest pale armour between two distances off the centre line, and its extent along the hull, in shares of the length. */
+  const armour = (ship: BuiltShip, layer: string, from: number, to: number) => {
+    const position = (ship.group.getObjectByName(layer) as THREE.Mesh<THREE.BufferGeometry>).geometry.getAttribute('position'), L = ship.lengthUnits;
+    let low = Infinity, high = -Infinity, bow = -Infinity, stern = Infinity;
+    for (let i = 0; i < position.count; i++) {
+      const x = Math.abs(position.getX(i)) / L;
+      if (x < from || x >= to) continue;
+      low = Math.min(low, position.getY(i) / L); high = Math.max(high, position.getY(i) / L);
+      bow = Math.max(bow, position.getZ(i) / L); stern = Math.min(stern, position.getZ(i) / L);
+    }
+    return { low, high, bow, stern };
+  };
+
+  it('the cruiser is a dart: a pointed bow, side hulls widening aft and hanging low outboard, two gun rails ahead', () => {
+    const ship = buildAllianceCruiser();
+    expect(halfBeam(ship, 0.39)).toBeLessThan(0.05);
+    expect(halfBeam(ship, 0.25)).toBeLessThan(halfBeam(ship, 0));
+    expect(halfBeam(ship, 0)).toBeLessThan(halfBeam(ship, -0.3));
+    expect(halfBeam(ship, -0.3)).toBeGreaterThan(0.12);
+    // A chevron from ahead: the outboard armour hangs below the spine's.
+    expect(armour(ship, 'hull', 0.11, 1).low).toBeLessThan(armour(ship, 'hull', 0, 0.035).low - 0.004);
+    expect(armour(ship, 'hull', 0.11, 1).high).toBeLessThan(armour(ship, 'hull', 0, 0.035).high - 0.03);
+    // The tail block is the highest part.
+    expect(crownStation(ship)).toBeLessThan(-0.3);
+    // Two rails run out to the bow either side of the muzzle, and nothing on the centre line reaches so far.
+    const rails = armour(ship, 'hullDark', 0.005, 0.02), centre = armour(ship, 'hullDark', 0, 0.004);
+    expect(rails.bow).toBeCloseTo(0.5, 3);
+    expect(centre.bow).toBeLessThan(0.45);
+    expect(ship.muzzle!.z / ship.lengthUnits).toBeLessThan(rails.bow);
   });
 
-  it('the cruiser is its own forked silhouette, not a scaled dreadnought', () => {
+  it('the dreadnought is an upper hull over two keel hulls, with drives high and low', () => {
+    const ship = buildAllianceDreadnought();
+    // Three bodies abreast amidships: pale armour on the centre line and outboard, a dark seam between.
+    expect(halfBeam(ship, 0)).toBeGreaterThan(0.12);
+    const upper = armour(ship, 'hull', 0, 0.04), keels = armour(ship, 'hull', 0.062, 1);
+    expect(upper.low).toBeGreaterThan(0);
+    expect(keels.high).toBeLessThan(upper.low);
+    expect(keels.low).toBeLessThan(-0.05);
+    // The keels run further forward than the upper hull, and end in gun rails at the bow.
+    expect(keels.bow).toBeGreaterThan(0.36);
+    expect(armour(ship, 'hullDark', 0.055, 0.075).bow).toBeGreaterThan(0.49);
+    // The deck's blade runs aft of the upper hull.
+    expect(upper.stern).toBeLessThan(-0.46);
+    const high = ship.engineNodes.filter(n => n.y > 0), low = ship.engineNodes.filter(n => n.y < 0);
+    expect(high).toHaveLength(2);
+    expect(low).toHaveLength(2);
+    expect(Math.abs(low[0].x)).toBeGreaterThan(Math.abs(high[0].x) * 2);
+  });
+
+  it('the two classes are told apart by more than size', () => {
     const cruiser = buildAllianceCruiser(), dreadnought = buildAllianceDreadnought();
-    // Prongs carry the full beam well forward, where the dreadnought is already down to its blade.
-    expect(halfBeam(cruiser, 0.3)).toBeCloseTo(0.135, 3);
-    expect(halfBeam(cruiser, 0.3)).toBeGreaterThan(4 * halfBeam(dreadnought, 0.3));
-    // Ahead of the prongs only the gun spine remains.
-    expect(halfBeam(cruiser, 0.42)).toBeLessThan(0.03);
+    const c = size(cruiser), d = size(dreadnought);
+    // The dreadnought is the deeper hull for its length, and carries its bulk forward where the cruiser is a point.
+    expect(d.y / d.z).toBeGreaterThan(c.y / c.z * 1.15);
+    expect(halfBeam(dreadnought, 0.3)).toBeGreaterThan(halfBeam(cruiser, 0.3) * 1.3);
+    expect(dreadnought.engineNodes.length).toBeGreaterThan(cruiser.engineNodes.length);
+  });
+
+  it('the Cerberus cruiser and dreadnought are the same hulls in Cerberus colours, with dark strakes and fins added', () => {
+    const pairs = [[buildAllianceCruiser(), buildCerberusCruiser(), 5.6], [buildAllianceDreadnought(), buildCerberusDreadnought(), 9]] as const;
+    for (const [alliance, cerberus, length] of pairs) {
+      expect(cerberus.lengthUnits).toBe(length);
+      expect(size(cerberus).z).toBeGreaterThan(length * 0.985);
+      expect(cerberus.engineNodes).toHaveLength(alliance.engineNodes.length);
+      expect(cerberus.muzzle!.z / length).toBeCloseTo(alliance.muzzle!.z / alliance.lengthUnits, 5);
+      expect(meshes(cerberus).map(m => m.name).sort()).toEqual(['accent', 'engine', 'hull', 'hullDark', 'windows']);
+      const dark = (ship: BuiltShip) => (ship.group.getObjectByName('hullDark') as THREE.Mesh<THREE.BufferGeometry>).geometry.getAttribute('position').count;
+      expect(dark(cerberus)).toBeGreaterThan(dark(alliance) * 1.2);
+      // The strakes stand outboard of the Alliance hull's beam.
+      expect(size(cerberus).x / length).toBeGreaterThan(size(alliance).x / alliance.lengthUnits);
+      const hue = (ship: BuiltShip) => ((ship.group.getObjectByName('accent') as THREE.Mesh).material as THREE.MeshStandardMaterial).color.getHSL({ h: 0, s: 0, l: 0 }).h;
+      expect(hue(alliance)).toBeGreaterThan(0.5);
+      expect(hue(cerberus)).toBeLessThan(0.15);
+    }
   });
 
   it('the frigate is a swept-wing dart: same length, muzzle and four engine nodes, low chisel bow', () => {
@@ -120,7 +187,7 @@ describe('Alliance line hulls', () => {
   });
 
   it('the carrier is a twin-prong flight deck with an island, in the armour of the line hulls', () => {
-    const ship = buildAllianceCarrier(), dreadnought = buildAllianceDreadnought();
+    const ship = buildAllianceCarrier();
     expect(ship.lengthUnits).toBe(9);
     // Prong tips to exhaust is the stated length; the old model was 9.82 units long for a stated 9.
     const box = new THREE.Box3().setFromObject(ship.group);
@@ -129,15 +196,23 @@ describe('Alliance line hulls', () => {
     expect(box.min.z).toBeLessThan(-4.45);
     expect(ship.engineNodes.map(p => p.toArray().map(v => +v.toFixed(5)))).toEqual([[0.603, 0.18, -4.5], [-0.603, 0.18, -4.5], [0, -0.27, -4.5]]);
     expect(meshes(ship).map(m => m.name).sort()).toEqual(['accent', 'engine', 'hull', 'hullDark', 'windows']);
-    // Measured 1,976 (the box model was 432; the dreadnought is 1,660). A fleet carries one to four carriers.
+    // Measured 1,976 (the box model was 432). A fleet carries one to four carriers.
     expect(triangles(ship)).toBeLessThanOrEqual(2100);
     const s = size(ship);
     expect(s.z / s.x).toBeGreaterThan(3);
     expect(s.z / s.y).toBeGreaterThan(5);
-    // Full beam past amidships, and the prongs still carry most of it where the dreadnought is down to its blade.
+    // Full beam past amidships, and the prongs still carry most of it well forward.
     expect(halfBeam(ship, -0.2)).toBeCloseTo(0.15, 3);
     expect(halfBeam(ship, 0.35)).toBeGreaterThan(0.12);
-    expect(halfBeam(ship, 0.35)).toBeGreaterThan(4 * halfBeam(dreadnought, 0.35));
+    // The line's chevron section: the flight deck hangs lower at its edge than beside the drives, and the island
+    // stands upright on it.
+    const deck = (from: number, to: number): number => {
+      const p = (ship.group.getObjectByName('hull') as THREE.Mesh<THREE.BufferGeometry>).geometry.getAttribute('position');
+      let top = -Infinity;
+      for (let i = 0; i < p.count; i++) { const x = p.getX(i) / 9, z = p.getZ(i) / 9; if (x <= -from && x > -to && z > -0.2 && z < 0.25) top = Math.max(top, p.getY(i) / 9); }
+      return top;
+    };
+    expect(deck(0.118, 0.13)).toBeLessThan(deck(0, 0.07) - 0.008);
     // The launch channel: forward of the recovery deck no pale armour comes within 5 % of the length of the centre line.
     const hull = (ship.group.getObjectByName('hull') as THREE.Mesh<THREE.BufferGeometry>).geometry.getAttribute('position');
     let innermost = Infinity;

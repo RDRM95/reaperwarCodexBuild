@@ -8,22 +8,27 @@ import type { BattleEvent, ShipState } from '@/simulation/types';
 import { getFaction } from '@/data/factions';
 import { CameraRig, type CameraSubject, type CinematicFrame, type ShotMove } from './cameras';
 import { EffectsSystem } from './effects';
+import type { DetonationMoment } from './nuclear';
 import { buildEnvironment, disposeEnvironment, type EnvironmentBuild } from './environment';
 import { KM } from './geometry';
 import { instantiateShip, getShipTemplate, type BuiltShip } from './ships';
 import { InstancedFleet } from './instancedFleet';
 import { DETAIL_MESH_NAMES, lodLevelSquared, type LodLevel } from './lod';
 import { detailReach } from '@/core/hardwareProfile';
-import { engineGlowSize, farPointBrightness, muzzleFlashSize, tracerColour } from './visualWeight';
+import { engineGlowSize, explosionSize, farPointBrightness, muzzleFlashSize, tracerColour } from './visualWeight';
 import { pointOnLevel, rectContains, type ScreenRect } from '@/ui/areaOrders';
-import { seatFor } from './cockpit';
+import { cockpitStyle, seatFor, type Seat } from './cockpit';
+import { fitBridgeSeat, readHull } from './seatFit';
+import { InteriorView } from './interior/interiorView';
 import { weaponBeamOrigin, weaponFlashPose } from './weaponFlash';
 import { weaponWorldOffset } from '@/simulation/fireControl';
 import { primaryGunneryMount,isMainGunShot,gunneryFrame } from './gunnery';
-import { attitudeOffset } from './attitude';
+import { attitudeOffset, drawnUp, turnBank } from './attitude';
 import { animateReaperRig, captureReaperRig, isArticulatedReaper, selectReaperRigDetail, type ReaperRig } from './reaperMotion';
-import { collectBreakupPieces } from './breakup';
-import { deathLight, deathList, deathPlan, isStagedDeath, type DeathPlan } from './deathSequence';
+import { collectLimbs } from './breakup';
+import { deathLight, deathList, isStagedDeath } from './deathSequence';
+import { DAMAGE_LEVELS, WOUND_THRESHOLD, damageLook, destructionPlan, woundWidth, type DeathCause, type DestructionBurst, type DestructionPlan, type FatalBlow, type HullBox } from './destruction';
+import { MAX_WOUNDS, addWound, coolWounds, createHullDamage, damageHull, disposeHullDamage, isPlating, woundCount, type HullDamage } from './hullDamage';
 import { DAMAGE_ONSET, REAPER_ARMOUR_MESHES, REAPER_SEAM_MESHES, reaperDamageGlow, type ReaperDamageGlow } from './damageGlow';
 import { EmitterLightPool, easeEmitterCharge, emitterTarget } from './emitterLights';
 import { bloomFor, createBloomPipeline, type BloomPipeline } from './bloom';
@@ -39,12 +44,24 @@ export interface ShipVisual {
   ship: ShipState;
   built: BuiltShip;
   glows: THREE.Sprite[];
-  dying?: { timer: number; plan: DeathPlan; next: number; seamBase?: number[]; glowBase?: number[] };
+  dying?: { timer: number; plan: DestructionPlan; next: number; shown: boolean; seamBase?: number[]; glowBase?: number[] };
   removed: boolean;
-  /** Unique materials for damage tinting (cloned lazily on first damage). */
+  /** Whether the hull has its own materials (made the first time it is hurt). */
   tinted: boolean;
-  /** Cached unique hull materials: no whole-ship traversal each frame. */
-  tintedMats?: THREE.MeshStandardMaterial[];
+  /** The damage this hull is drawn with (hullDamage.ts): wounds, scorching, fire inside. Its own materials share it. */
+  damage?: HullDamage;
+  /** Its lights and its drive, with the brightness each had intact: they flicker and fail as the hull does. */
+  lightMats?: { mat: THREE.MeshStandardMaterial; base: number }[];
+  driveMats?: { mat: THREE.MeshStandardMaterial; base: number }[];
+  /** Its plating, for finding the place on it a blow fell. */
+  plating?: THREE.Mesh[];
+  /** The last blow that reached the hull: if it dies of it, how it dies (destruction.ts). */
+  blow?: FatalBlow & { t: number };
+  /** Light inside the hull from a warhead that has just gone off in it; it dies away. */
+  innerFlash?: number;
+  nextVent?: number;
+  /** Wounds given to a hull that came into view already hurt (each tried once, wherever it fell). */
+  scars?: number;
   /** Reaper damage response: unique seam and armour materials (cloned with the tint). */
   seamMats?: THREE.MeshStandardMaterial[];
   emberMats?: THREE.MeshStandardMaterial[];
@@ -64,12 +81,27 @@ export interface GraphicsSettings {
   bloom?: boolean;
   /** Distance-based level of detail (default on). */
   lod?: boolean;
+  /** A modelled bridge round the cockpit camera on a warship (default on). Off: the flat window frame. */
+  interiors?: boolean;
+  /** Accessibility: detonation flashes at three tenths of their brightness and exposure that barely moves. */
+  reducedFlash?: boolean;
+  /** Accessibility: how much the camera is shaken by blasts, 0 (not at all) to 1 (default). */
+  cameraShake?: number;
 }
 
 const INITIAL_FAR_POINTS = 2048;
+const INTERIOR_KEEP_SECONDS = 30;
+/** A detonation smaller than this in the picture (its size over its distance) is drawn as its flash alone. */
+export const DETONATION_DETAIL_ANGLE = 0.0016;
+/** With the reduced-flash setting: this much of every flash's brightness and of every dip in exposure. */
+export const REDUCED_FLASH = 0.3;
 
 /** How wide the gun camera's own beam is drawn, as a share of its width from any other camera. */
 export const OWN_BEAM_IN_SIGHT = 0.4;
+/** Places found on hulls by ray in one frame (a wound is put where the plating is): past this a blow is marked where the simulation put it. */
+const SURFACE_CASTS_A_FRAME = 4;
+/** A blow counts as what killed a hull if it fell this many seconds or fewer before the hull died. */
+const FATAL_BLOW_SECONDS = 1.2;
 
 export class BattleView {
   readonly renderer: THREE.WebGLRenderer;
@@ -105,6 +137,27 @@ export class BattleView {
   private cineShot = 0;
   private projectileTrack?: { id: number };
   private nextBeamShieldAt = new Map<string, number>();
+  private nextBeamWoundAt = new Map<string, number>();
+  /** Blasts of the last moments (render units): a hull that dies inside one was shattered by it. */
+  private blasts: { t: number; at: THREE.Vector3; radius: number }[] = [];
+  /**
+   * The damage shaders, compiled before they are wanted: one damaged hull of each class in the battle is drawn for
+   * a few frames at the start, too small to see, so that the first hull to be hurt does not stop the picture
+   * while its shader is built. The materials are kept (a program is dropped when nothing uses it).
+   */
+  private prewarm?: { groups: THREE.Group[]; damage: HullDamage[]; frames: number };
+  /** How the hulls drawn as themselves have died in this battle, by kind of death (destruction.ts): for QA. */
+  readonly deaths: Record<string, number> = {};
+  private surfaceCasts = 0;
+  private readonly surfaceRay = new THREE.Raycaster();
+  private readonly surfaceHits: THREE.Intersection[] = [];
+  private readonly hullBoxes = new Map<string, HullBox>();
+  /** Render-side chance (where a wound vents, which wound): never the simulation's. */
+  private readonly fxRng = new Rng('view-fx');
+  private readonly tmpC = new THREE.Vector3();
+  private readonly tmpD = new THREE.Vector3();
+  private readonly tmpM = new THREE.Matrix4();
+  private readonly unitScale = new THREE.Vector3(1, 1, 1);
   private readonly glowTex: THREE.Texture;
   private sunLight: THREE.DirectionalLight;
   private fillLight: THREE.DirectionalLight;
@@ -127,11 +180,25 @@ export class BattleView {
   drawCalls = 0;
   /** Triangles of the scene pass in the last frame. */
   triangles = 0;
+  /** Called when a nuclear detonation goes off (a penetrator's is a beat after its strike): `distance` from the camera in render units. */
+  onDetonation?: (moment: DetonationMoment, distance: number) => void;
+  /** How far the exposure is pulled down by the last flash (0 to 1 of it), and the seconds it takes to come back. */
+  exposureDip = 0;
+  private exposureRecovery = 1;
   /** Called when a staged death reaches its breakup (render units), so the explosion is heard when it is seen. */
   onBreakup?: (role: string, position: THREE.Vector3) => void;
   /** Post-processing chain when bloom is on; the scene renders straight to the canvas otherwise. */
   private bloom?: BloomPipeline;
   lodCounts = { full: 0, reduced: 0, point: 0 };
+  /** The bridge the cockpit camera stands on: made the first time it is wanted. */
+  private interior?: InteriorView;
+  private interiorIdle = Infinity;
+  /** Where each class's bridge stands, measured on its model (seatFit.ts). */
+  private readonly bridgeSeats = new Map<string, Seat>();
+  /** Whether a modelled bridge is being drawn round the camera. */
+  get interiorActive(): boolean { return this.interior?.active ?? false; }
+  /** On a modelled bridge: its windows in a picture of this size, as a CSS `clip-path`. Empty otherwise. */
+  windowClip(width: number, height: number): string { return this.interior?.active ? this.interior.windowClip(width, height) : ''; }
 
   constructor(canvas: HTMLCanvasElement, sim: BattleLike, settings: GraphicsSettings) {
     this.settings = settings;
@@ -183,17 +250,23 @@ export class BattleView {
       this.bloom = createBloomPipeline(this.renderer, this.scene, this.rig.camera, bloom);
       this.effects.setHdrScene(bloom.beamBoost);
     }
+    this.effects.onDetonation = (moment) => this.detonationSeen(moment);
+    this.effects.nuclear.flashScale = settings.reducedFlash ? REDUCED_FLASH : 1;
+    this.rig.shakeScale = Math.min(1, Math.max(0, settings.cameraShake ?? 1));
     this.bind(sim);
   }
 
   /** Attach to a (new) simulation, rebuilding the scene content. */
   bind(sim: BattleLike): void {
     this.sim = sim;
-    for (const v of this.visuals.values()) this.scene.remove(v.built.group);
+    for (const v of this.visuals.values()) { this.scene.remove(v.built.group); if (v.damage) disposeHullDamage(v.damage); }
     this.visuals.clear();
     this.instances.dispose();
     this.effects.clear();
     this.nextBeamShieldAt.clear();
+    this.nextBeamWoundAt.clear();
+    this.blasts = [];
+    this.endPrewarm(true);
     if (this.env) { this.scene.remove(this.env.group); disposeEnvironment(this.env); }
     this.env = buildEnvironment(sim.config.environment, this.bloom !== undefined);
     this.scene.add(this.env.group);
@@ -286,12 +359,7 @@ export class BattleView {
 
     // Controlled ME-style turns: fighter banking, mild escort corrections,
     // and heavy Reapers/dreadnoughts staying essentially level.
-    const turn=s.prevHeading.x*s.heading.z-s.prevHeading.z*s.heading.x;
-    const right=this.tmpB.set(this.tmpA.z,0,-this.tmpA.x);
-    const lateral=s.vel.x*right.x+s.vel.z*right.z;
-    const factor=s.role==='fighter'?.36:s.role==='frigate'?.12:
-      s.role==='cruiser'?.025:s.role==='reaper_destroyer'?.015:0;
-    const bank=THREE.MathUtils.clamp(turn*3.5+lateral*factor*.12,-factor,factor);
+    const bank=turnBank(s,this.tmpA.x,this.tmpA.z);
     // A Reaper holds its own roll and trim (attitude.ts): the same ones its batched copy is drawn at.
     const offset=attitudeOffset(s,this.sim.time,bank);
     if(offset)g.quaternion.multiply(offset);
@@ -323,6 +391,8 @@ export class BattleView {
 
   update(dt: number, alpha: number): void {
     this.alpha = alpha;
+    this.surfaceCasts = 0;
+    this.warmDamageShaders();
     this.processEvents();
     const sim = this.sim;
     const cam = this.rig.camera.position;
@@ -434,19 +504,13 @@ export class BattleView {
       if (level === 'full') for (const gl of v.glows)
         (gl.material as THREE.SpriteMaterial).opacity = .35 + .6 * speedFrac * ship.subsystems.engines;
       const hullFrac = ship.hull / ship.maxHull;
-      if (hullFrac < DAMAGE_ONSET && !v.tinted) this.tintDamage(v);
-      if (v.seamMats && v.emberMats && v.reaperRig) {
+      if (!v.damage && hullFrac < DAMAGE_LEVELS[0] && ship.role !== 'fighter') this.ensureDamage(v);
+      if (v.damage) this.showDamage(v, hullFrac, dt, level === 'full');
+      if (v.seamMats && v.emberMats && v.reaperRig && hullFrac < DAMAGE_ONSET) {
         // Reapers: the seams run hot and flicker; the armour keeps its graphite with a faint ember.
         const glow = reaperDamageGlow(hullFrac, sim.time, v.reaperRig.phase, this.damageGlow);
         for (const mat of v.seamMats) { mat.color.copy(glow.seam); mat.emissive.copy(glow.seam); mat.emissiveIntensity = glow.seamIntensity; }
         for (const mat of v.emberMats) { mat.emissive.setRGB(glow.ember, glow.ember * 0.12, 0); mat.emissiveIntensity = 1; }
-      } else if (v.tintedMats) {
-        const t = 1 - hullFrac;
-        const red = .25 * t * (.6 + .4 * Math.sin(sim.time * 7 + ship.id.length));
-        for (const mat of v.tintedMats) {
-          mat.emissive.setRGB(red, .05 * t, 0);
-          mat.emissiveIntensity = 1;
-        }
       }
     }
     this.instances.end();
@@ -483,6 +547,16 @@ export class BattleView {
               this.nextBeamShieldAt.set(t.id, sim.time + 0.25);
             }
           }
+          if (w.beamHit && t && t.barriers <= 0 && sim.time >= (this.nextBeamWoundAt.get(t.id) ?? 0)) {
+            // A beam on bare plating cuts it: a wound where it rests, widening while it stays, and a line of them where it is walked.
+            const victim = this.visuals.get(t.id);
+            if (victim && !victim.removed && victim.built.group.visible) {
+              this.nextBeamWoundAt.set(t.id, sim.time + 0.35);
+              // A beam bores in along its own line.
+              this.woundAt(victim, end, w.def.damage * 0.35, 1, this.tmpD.copy(end).sub(start), 2.6);
+              this.noteBlow(victim, 'beam', end, this.tmpD.copy(end).sub(start));
+            }
+          }
           const intensity = w.def.id === 'oculus_beam' ? 0.055 :
             kind === 'reaper_beam' ? (ship.role === 'reaper_capital' ? 1.3 : 0.7) : 0.9;
           // Seen from its own gun camera a beam starts a few tenths of a unit from the lens: at full width it is a
@@ -495,6 +569,12 @@ export class BattleView {
     this.effects.setBeams(beams);
     this.effects.setPointDefence(sim.flashes, KM);
     this.effects.update(dt);
+    // The exposure comes back by itself after a flash has pulled it down: quickly at first, as an iris opens.
+    if (this.exposureDip > 0) {
+      this.exposureDip *= Math.exp(-dt * 3 / Math.max(0.2, this.exposureRecovery));
+      if (this.exposureDip < 0.004) this.exposureDip = 0;
+    }
+    this.renderer.toneMappingExposure = TONE_EXPOSURE * (1 - this.exposureDip);
 
     // Camera.
     this.cine.age += dt;
@@ -507,70 +587,262 @@ export class BattleView {
     this.env.group.getObjectByName('sun')?.position.copy(this.rig.camera.position).addScaledVector(this.env.sunDirection, 150_000);
   }
 
-  private tintDamage(v: ShipVisual): void {
-    if (v.reaperRig) {
-      // One clone per distinct shared material, so this ship's seams and armour can change without touching the fleet's.
-      const clones = new Map<THREE.Material, THREE.MeshStandardMaterial>();
-      const seamMats: THREE.MeshStandardMaterial[] = [], emberMats: THREE.MeshStandardMaterial[] = [];
-      v.built.group.traverse((o) => {
-        const mesh = o as THREE.Mesh;
-        if (!mesh.isMesh || Array.isArray(mesh.material)) return;
-        const seam = REAPER_SEAM_MESHES.has(mesh.name);
-        if (!seam && !REAPER_ARMOUR_MESHES.has(mesh.name)) return;
-        let clone = clones.get(mesh.material);
-        if (!clone) {
-          clone = (mesh.material as THREE.MeshStandardMaterial).clone();
-          clones.set(mesh.material, clone);
-          (seam ? seamMats : emberMats).push(clone);
-        }
-        mesh.material = clone;
-      });
-      v.seamMats = seamMats;
-      v.emberMats = emberMats;
-      v.tinted = true;
-      return;
-    }
-    const tintedMats: THREE.MeshStandardMaterial[] = [];
-    v.built.group.traverse((o) => {
-      const mesh = o as THREE.Mesh;
-      if (mesh.isMesh && mesh.name === 'hull') {
-        mesh.material = (mesh.material as THREE.MeshStandardMaterial).clone();
-        tintedMats.push(mesh.material as THREE.MeshStandardMaterial);
+  /**
+   * Give a hull its own materials, drawn with damage (hullDamage.ts): from here on it can be wounded, scorched,
+   * lit from inside, torn and burnt through. Made the first time the hull is hurt, so an unmarked fleet shares its
+   * materials as it always did.
+   */
+  private ensureDamage(v: ShipVisual): HullDamage {
+    if (v.damage) return v.damage;
+    const damage = createHullDamage(v.built.lengthUnits);
+    const seamMats: THREE.MeshStandardMaterial[] = [], emberMats: THREE.MeshStandardMaterial[] = [];
+    const lightMats: { mat: THREE.MeshStandardMaterial; base: number }[] = [], driveMats: { mat: THREE.MeshStandardMaterial; base: number }[] = [];
+    const seen = new Set<THREE.Material>();
+    damageHull(v.built.group, damage, (mesh, copy) => {
+      if (seen.has(copy)) return;
+      seen.add(copy);
+      const mat = copy as THREE.MeshStandardMaterial;
+      if (v.reaperRig) {
+        // A Reaper's seams run hot and its armour keeps a faint ember (damageGlow.ts): its own copies of both.
+        if (REAPER_SEAM_MESHES.has(mesh.name)) seamMats.push(mat);
+        else if (REAPER_ARMOUR_MESHES.has(mesh.name)) emberMats.push(mat);
+        return;
       }
+      if (mesh.name === 'windows' || mesh.name === 'lights') lightMats.push({ mat, base: mat.emissiveIntensity });
+      else if (mesh.name === 'engine') driveMats.push({ mat, base: mat.emissiveIntensity });
     });
-    v.tintedMats = tintedMats;
+    if (v.reaperRig) { v.seamMats = seamMats; v.emberMats = emberMats; }
+    v.lightMats = lightMats; v.driveMats = driveMats;
+    v.damage = damage;
     v.tinted = true;
+    this.followDamage(v);
+    return damage;
+  }
+
+  /** Draw one damaged hull of each class in the battle, far too small to see: see `prewarm`. */
+  private warmDamageShaders(): void {
+    if (!this.prewarm) {
+      const groups: THREE.Group[] = [], damage: HullDamage[] = [], classes = new Set<string>();
+      // One of each class: classes differ in what their materials ask of the shader, and each difference is a
+      // program. Those that ask the same share one, so this compiles only what the battle can need.
+      for (const ship of this.sim.ships) {
+        if (ship.role === 'fighter' || classes.has(ship.classId)) continue;
+        classes.add(ship.classId);
+        const built = instantiateShip(ship.classId), own = createHullDamage(built.lengthUnits);
+        damageHull(built.group, own);
+        built.group.scale.setScalar(1e-5);
+        this.scene.add(built.group);
+        groups.push(built.group); damage.push(own);
+      }
+      this.prewarm = { groups, damage, frames: 0 };
+    }
+    const warm = this.prewarm;
+    if (!warm.groups.length) return;
+    if (warm.frames++ >= 3) { for (const group of warm.groups) this.scene.remove(group); warm.groups = []; return; }
+    // In front of the camera, so that it is in the picture (and so drawn), a hundredth of a millimetre long.
+    const ahead = this.rig.camera.getWorldDirection(this.tmpC).multiplyScalar(5).add(this.rig.camera.position);
+    for (const group of warm.groups) group.position.copy(ahead);
+  }
+
+  private endPrewarm(forget: boolean): void {
+    if (!this.prewarm) return;
+    for (const group of this.prewarm.groups) this.scene.remove(group);
+    for (const damage of this.prewarm.damage) disposeHullDamage(damage);
+    this.prewarm = forget ? undefined : { groups: [], damage: [], frames: 99 };
+  }
+
+  /** A hull's frame for its damage, from where it is drawn now. */
+  private followDamage(v: ShipVisual): void {
+    const g = v.built.group;
+    v.damage!.uniforms.uHullInverse.value.copy(this.tmpM.compose(g.position, g.quaternion, this.unitScale)).invert();
+  }
+
+  /**
+   * The place on a hull's plating met by a ray, in the hull's own frame: from `origin` along `way` (both in that
+   * frame). Undefined where the ray meets nothing, or when this frame has found enough places already.
+   */
+  private castHull(v: ShipVisual, origin: THREE.Vector3, way: THREE.Vector3): THREE.Vector3 | undefined {
+    if (this.surfaceCasts >= SURFACE_CASTS_A_FRAME) return undefined;
+    this.surfaceCasts++;
+    const g = v.built.group;
+    g.updateMatrixWorld(true);
+    if (!v.plating) {
+      v.plating = [];
+      g.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (mesh.isMesh && !Array.isArray(mesh.material) && isPlating(mesh.material) && mesh.geometry?.getAttribute('position')) v.plating!.push(mesh);
+      });
+    }
+    this.surfaceRay.set(origin.clone().applyMatrix4(g.matrixWorld), way.clone().transformDirection(g.matrixWorld));
+    const hits = this.surfaceHits;
+    hits.length = 0;
+    for (const mesh of v.plating) {
+      // A part that is not shown (a stand-in behind the part it stands in for) is not plating.
+      let shown = true;
+      for (let o: THREE.Object3D | null = mesh; o && o !== g; o = o.parent) if (!o.visible && !DETAIL_MESH_NAMES.has(o.name)) { shown = false; break; }
+      if (shown) mesh.raycast(this.surfaceRay, hits);
+    }
+    if (!hits.length) return undefined;
+    let nearest = hits[0];
+    for (const hit of hits) if (hit.distance < nearest.distance) nearest = hit;
+    return g.worldToLocal(nearest.point.clone());
+  }
+
+  /**
+   * Where the plating is at a station along the hull, looking in from one side: `along` in hull lengths, and
+   * (`across`, `up`) the direction out from the hull's axis to look in from. In the hull's frame.
+   */
+  private surfaceAt(v: ShipVisual, along: number, across: number, up: number): THREE.Vector3 | undefined {
+    const length = v.built.lengthUnits, n = Math.hypot(across, up);
+    if (n < 1e-6) return undefined;
+    return this.castHull(v, new THREE.Vector3(across / n * length, up / n * length, along * length), new THREE.Vector3(-across / n, -up / n, 0));
+  }
+
+  /**
+   * A blow has reached a hull's plating at `world`, doing `hullDamage`: it leaves a wound there, as wide as the blow
+   * was heavy. `way` (in the world) is the way it was going: the wound is drawn out along it, `furrow` widths long, so
+   * a hull's scars point back at what made them.
+   */
+  private woundAt(v: ShipVisual, world: THREE.Vector3, hullDamage: number, heat = 1, way?: THREE.Vector3, furrow = 1.8): void {
+    const ship = v.ship;
+    if (ship.role === 'fighter' || hullDamage / ship.maxHull < WOUND_THRESHOLD || !v.built.group.visible) return;
+    const damage = this.ensureDamage(v), length = v.built.lengthUnits, g = v.built.group;
+    g.updateMatrixWorld(true);
+    const local = g.worldToLocal(this.tmpC.copy(world)).clone();
+    // The simulation's contact is on its own measure of the hull: put the wound where the model's plating is, on
+    // the line from there to the hull's axis.
+    const axis = new THREE.Vector3(0, 0, THREE.MathUtils.clamp(local.z, -0.45 * length, 0.45 * length));
+    const out = local.clone().sub(axis);
+    const on = out.lengthSq() > 1e-8 ? this.castHull(v, axis.clone().addScaledVector(out.normalize(), length * 0.8), out.clone().negate()) : undefined;
+    const width = woundWidth(hullDamage, ship.maxHull) * length;
+    const along = way && way.lengthSq() > 1e-10 ? way.clone().applyQuaternion(this.tmpQ.copy(g.quaternion).invert()).normalize() : undefined;
+    addWound(damage, on ?? local, width, heat, along, width * furrow);
+  }
+
+  /** Remember the blow that has just reached a hull: what kind, where, and which way it was going (`way`, in the world). */
+  private noteBlow(v: ShipVisual, cause: DeathCause, world: THREE.Vector3, way: THREE.Vector3): void {
+    const g = v.built.group, length = v.built.lengthUnits;
+    g.updateMatrixWorld(true);
+    const at = g.worldToLocal(this.tmpC.copy(world));
+    const dir = this.tmpA.copy(way).applyQuaternion(this.tmpQ.copy(g.quaternion).invert()).normalize();
+    v.blow = { cause, at: [at.x / length, at.y / length, at.z / length], dir: [dir.x, dir.y, dir.z], t: this.sim.time };
+  }
+
+  /**
+   * A living hull's damage, each frame: its frame kept, its wounds cooling, as many wounds as its state calls for
+   * (a hull that comes into view already hurt is given them), its plating scorched, fires inside, lights and drive
+   * faltering, wounds venting. See `damageLook`.
+   */
+  private showDamage(v: ShipVisual, hullFrac: number, dt: number, close: boolean): void {
+    const damage = v.damage!, u = damage.uniforms, ship = v.ship, length = v.built.lengthUnits;
+    this.followDamage(v);
+    const phase = Rng.hashString(ship.id) % 628 / 100;
+    const look = damageLook(hullFrac, this.sim.time, phase);
+    u.uChar.value = Math.max(u.uChar.value, look.char);
+    v.innerFlash = (v.innerFlash ?? 0) * Math.exp(-dt * 2.2);
+    u.uInner.value = look.inner + v.innerFlash;
+    coolWounds(damage, dt, look.level >= 2 ? 0.16 : 0.03);
+    for (const { mat, base } of v.lightMats ?? []) mat.emissiveIntensity = base * look.lights;
+    for (const { mat, base } of v.driveMats ?? []) mat.emissiveIntensity = base * look.drive;
+    if (look.drive < 1) for (const gl of v.glows) (gl.material as THREE.SpriteMaterial).opacity *= look.drive;
+    if (ship.role === 'fighter') return;
+    const wounds = woundCount(damage);
+    if (wounds < look.wounds && (v.scars ?? 0) < look.wounds + 4 && this.surfaceCasts < SURFACE_CASTS_A_FRAME) {
+      // The same hull is always marked in the same places. Each place is tried once: one that falls on a wound
+      // already there widens it, and the next is somewhere else.
+      v.scars = (v.scars ?? 0) + 1;
+      const rng = new Rng(`scar:${ship.id}:${v.scars}`);
+      const along = rng.range(-0.4, 0.4), round = rng.range(0, Math.PI * 2);
+      const at = this.surfaceAt(v, along, Math.cos(round), Math.sin(round));
+      // Old scars are furrows too, each from its own quarter: a hull is not pocked evenly.
+      const width = length * (at ? rng.range(0.028, 0.05) : 0.09);
+      const way = new THREE.Vector3(-Math.cos(round) * rng.range(0.2, 1), -Math.sin(round) * rng.range(0.2, 1), rng.range(-1.4, 1.4));
+      addWound(damage, at ?? new THREE.Vector3(0, 0, along * length), width, 0.25, way, width * rng.range(0.6, 3));
+    }
+    if (close && look.venting > 0 && wounds > 0 && this.sim.time >= (v.nextVent ?? 0)) {
+      v.nextVent = this.sim.time + (0.5 + this.fxRng.next()) / look.venting;
+      // What burns inside is blown out through one of the holes.
+      const w = u.uWounds.value[this.fxRng.int(0, MAX_WOUNDS)];
+      if (w.w > 0) {
+        const g = v.built.group;
+        const out = this.tmpC.set(w.x, w.y, 0);
+        if (out.lengthSq() < 1e-8) out.set(0, 1, 0);
+        out.normalize().applyQuaternion(g.quaternion);
+        const at = new THREE.Vector3(w.x, w.y, w.z).applyQuaternion(g.quaternion).add(g.position);
+        this.effects.vent(at, out, Math.max(w.w * 1.6, length * 0.04), this.tmpD.set(ship.vel.x, ship.vel.y, ship.vel.z).multiplyScalar(KM));
+        u.uWoundHeat.value[u.uWounds.value.indexOf(w)] = 1;
+      }
+    }
+  }
+
+  /** A hull's extent in its own frame (render units), read once from its class's model. */
+  private hullBox(classId: string): HullBox {
+    let box = this.hullBoxes.get(classId);
+    if (!box) {
+      const b = new THREE.Box3().setFromObject(getShipTemplate(classId).group);
+      box = { min: [b.min.x, b.min.y, b.min.z], max: [b.max.x, b.max.y, b.max.z] };
+      this.hullBoxes.set(classId, box);
+    }
+    return box;
+  }
+
+  /** What killed a hull, as far as it is known: the last blow, if it was recent; a blast it was inside. */
+  private fatalBlow(v: ShipVisual): FatalBlow | undefined {
+    const ship = v.ship, now = this.sim.time, g = v.built.group;
+    for (const blast of this.blasts) {
+      if (now - blast.t > 0.4 || g.position.distanceTo(blast.at) > blast.radius) continue;
+      // Thrown the way the blast was going: out from where it went off.
+      const way = this.tmpA.copy(g.position).sub(blast.at).applyQuaternion(this.tmpQ.copy(g.quaternion).invert()).normalize();
+      if (v.blow?.cause === 'nuclear' && now - v.blow.t <= FATAL_BLOW_SECONDS) break;
+      return { cause: 'blast', dir: [way.x, way.y, way.z] };
+    }
+    return v.blow && now - v.blow.t <= FATAL_BLOW_SECONDS ? v.blow : ship.role === 'fighter' ? undefined : { cause: 'kinetic' };
+  }
+
+  /** A burst on a dying hull: fire (or a discharge) breaking out through the plating, and the hole it leaves. */
+  private deathBurst(v: ShipVisual, burst: DestructionBurst, drift: THREE.Vector3, quiet = false): void {
+    const group = v.built.group, length = v.built.lengthUnits;
+    const on = v.damage ? this.surfaceAt(v, burst.along, burst.across, burst.up) : undefined;
+    // Where no plating is found (open space between a Reaper's limbs), the burst is on the hull's axis, as it was.
+    const local = on ?? new THREE.Vector3(burst.across * length * 0.05, burst.up * length * 0.04, burst.along * length);
+    if (burst.wound > 0 && v.damage) addWound(v.damage, local, burst.wound * length, 1);
+    if (quiet) return;
+    const at = local.clone().applyQuaternion(group.quaternion).add(group.position);
+    if (burst.arc) this.effects.arc(at, length * burst.scale * 0.45, v.ship.faction === 'reaper' ? v.built.glowColor : getFaction(v.ship.faction).engineColourHex, drift);
+    else this.effects.secondary(at, length * burst.scale, drift);
   }
 
   private updateDying(v: ShipVisual, dt: number): void {
     const ship = v.ship;
+    const group = v.built.group;
     if (!v.dying) {
-      const plan = deathPlan(ship.role, ship.id);
-      v.dying = { timer: 0, plan, next: 0 };
-      if (plan.duration < 0.2) {
+      // A hull that is not being drawn as itself (too far, out of the picture) dies in its fireball.
+      const shown = group.visible && v.lod !== 'point';
+      const plan = destructionPlan(ship.role, ship.id, shown ? this.fatalBlow(v) : undefined);
+      v.dying = { timer: 0, plan, next: 0, shown };
+      if (shown) this.deaths[plan.style] = (this.deaths[plan.style] ?? 0) + 1;
+      if (!shown || (plan.duration < 0.2 && !plan.sections.length)) {
         this.finishDeath(v);
         return;
       }
-      if (plan.staged) {
-        // A Reaper killed outright never passed through the damage tint: give it its own seam materials now, hot.
-        if (v.reaperRig && !v.tinted) this.tintDamage(v);
-        if (v.seamMats && v.emberMats && v.reaperRig) {
-          const glow = reaperDamageGlow(0, this.sim.time, v.reaperRig.phase, this.damageGlow);
-          for (const mat of v.seamMats) { mat.color.copy(glow.seam); mat.emissive.copy(glow.seam); mat.emissiveIntensity = glow.seamIntensity; }
-          for (const mat of v.emberMats) { mat.emissive.setRGB(glow.ember, glow.ember * 0.12, 0); mat.emissiveIntensity = 1; }
-        }
-        v.dying.seamBase = (v.seamMats ?? []).map(mat => mat.emissiveIntensity);
-        v.dying.glowBase = v.glows.map(gl => (gl.material as THREE.SpriteMaterial).opacity);
+      this.ensureDamage(v);
+      if (plan.staged && v.seamMats && v.emberMats && v.reaperRig) {
+        // A Reaper killed outright never passed through the damage glow: its seams are hot now.
+        const glow = reaperDamageGlow(0, this.sim.time, v.reaperRig.phase, this.damageGlow);
+        for (const mat of v.seamMats) { mat.color.copy(glow.seam); mat.emissive.copy(glow.seam); mat.emissiveIntensity = glow.seamIntensity; }
+        for (const mat of v.emberMats) { mat.emissive.setRGB(glow.ember, glow.ember * 0.12, 0); mat.emissiveIntensity = 1; }
       }
+      v.dying.seamBase = (v.seamMats ?? []).map(mat => mat.emissiveIntensity);
+      v.dying.glowBase = v.glows.map(gl => (gl.material as THREE.SpriteMaterial).opacity);
     }
-    const d = v.dying;
+    const d = v.dying, plan = d.plan;
     d.timer += dt;
-    const f = Math.min(1, d.timer / d.plan.duration);
-    const group = v.built.group;
+    const f = Math.min(1, d.timer / plan.duration);
     // Keep drifting on the last velocity.
     const drift = this.tmpA.set(ship.vel.x, ship.vel.y, ship.vel.z).multiplyScalar(KM * 0.6).clone();
     group.position.addScaledVector(drift, dt);
-    if (d.plan.staged) {
+    const length = v.built.lengthUnits;
+    if (plan.staged) {
       // The hull lists, slowly and then faster; the lights surge and fail; the limbs curl in.
       const list = deathList(f);
       group.rotateZ(dt * list.roll);
@@ -580,37 +852,78 @@ export class BattleView {
       v.glows.forEach((gl, i) => { (gl.material as THREE.SpriteMaterial).opacity = (d.glowBase?.[i] ?? 0) * Math.min(1, light); });
       if (v.reaperRig && isArticulatedReaper(ship)) animateReaperRig(v.reaperRig, ship, this.sim.time, dt * 1.8, false);
     } else {
-      group.rotateX(dt * 0.05);
+      // The hull turns as the blow left it; its lights stutter out and its drive dies.
+      group.rotateZ(dt * plan.list.roll);
+      group.rotateX(dt * plan.list.pitch);
+      group.rotateY(dt * plan.list.yaw);
+      const stutter = Math.sin(this.sim.time * 31 + length) * Math.sin(this.sim.time * 7.3) > -0.2 ? 1 : 0.15;
+      const fail = (1 - f) * (1 - f) * stutter;
+      for (const { mat, base } of v.lightMats ?? []) mat.emissiveIntensity = base * fail;
+      for (const { mat, base } of v.driveMats ?? []) mat.emissiveIntensity = base * fail;
+      v.glows.forEach((gl, i) => { (gl.material as THREE.SpriteMaterial).opacity = (d.glowBase?.[i] ?? 0) * fail; });
+      // A craft out of control leaves its fire behind it.
+      if (plan.style === 'spiral') this.effects.trail(this.tmpC.set(0, 0, -length * 0.45).applyQuaternion(group.quaternion).add(group.position).clone(), drift, Math.max(0.12, length * 0.55));
     }
-    // Secondary explosions on the hull itself, in the ship's own axes.
-    const length = v.built.lengthUnits;
-    while (d.next < d.plan.bursts.length && d.plan.bursts[d.next].t <= d.timer) {
-      const burst = d.plan.bursts[d.next++];
-      const p = this.tmpB.set(burst.across * length, burst.up * length, burst.along * length).applyQuaternion(group.quaternion).add(group.position);
-      this.effects.secondary(p.clone(), length * burst.scale, drift);
+    if (v.damage) {
+      const u = v.damage.uniforms;
+      this.followDamage(v);
+      // What burns inside grows until the hull parts; the plating scorches.
+      u.uInner.value = Math.max(u.uInner.value, plan.inner * (0.25 + 0.75 * f));
+      u.uChar.value = Math.max(u.uChar.value, 0.2 + 0.35 * f);
+      coolWounds(v.damage, dt, 0.35);
+      if (plan.burn && d.timer >= plan.burn.start) {
+        const b = plan.burn;
+        u.uBurn.value.set(b.centre[0] * length, b.centre[1] * length, b.centre[2] * length, Math.min(1, (d.timer - b.start) / b.seconds) * b.radius * length);
+        u.uBurnHeat.value = 1;
+      }
     }
-    if (d.timer >= d.plan.duration) this.finishDeath(v);
+    // Fires breaking out of the hull itself, in the ship's own axes.
+    while (d.next < plan.bursts.length && plan.bursts[d.next].t <= d.timer) this.deathBurst(v, plan.bursts[d.next++], drift);
+    if (d.timer >= plan.duration) this.finishDeath(v);
   }
 
+  /**
+   * The break. A hull that is being drawn as itself is torn into the sections of its plan, which drift off as
+   * wrecks (wrecks.ts); a Reaper's limbs come away whole first. Anything else (a fighter, a hull too far off, a
+   * plan that leaves nothing) goes in its fireball.
+   */
   private finishDeath(v: ShipVisual): void {
-    const ship = v.ship;
-    const pos = v.built.group.position.clone();
-    let pieces: THREE.Object3D[] = [];
-    // Break the model apart: each merged part, and each limb of a Reaper, becomes a debris chunk.
-    if (ship.role !== 'fighter') {
-      pieces = collectBreakupPieces(v.built.group);
-      // The pieces carry their own clones (taken from the damaged look), so the per-ship damage materials are done.
-      for (const mat of [...(v.tintedMats ?? []), ...(v.seamMats ?? []), ...(v.emberMats ?? [])]) mat.dispose();
-      v.tintedMats = v.seamMats = v.emberMats = undefined;
-    }
+    const ship = v.ship, group = v.built.group, length = v.built.lengthUnits, d = v.dying!, plan = d.plan;
+    const reaper = ship.faction === 'reaper';
+    const pos = group.position.clone();
     const vel = new THREE.Vector3(ship.vel.x, ship.vel.y, ship.vel.z).multiplyScalar(KM * 0.5);
-    this.effects.explosion(pos, v.built.lengthUnits, ship.faction === 'reaper', pieces, vel);
-    if (v.dying?.plan.staged) this.onBreakup?.(ship.role, pos);
     for (const gl of v.glows) gl.visible = false;
-    this.scene.remove(v.built.group);
+    let sections = 0;
+    if (d.shown && plan.sections.length && group.visible) {
+      const damage = this.ensureDamage(v);
+      this.followDamage(v);
+      // A hull that parts at once still shows where it was hit.
+      while (d.next < plan.bursts.length) this.deathBurst(v, plan.bursts[d.next++], vel, d.next > 2);
+      if (plan.burn && damage.uniforms.uBurn.value.w <= 0) {
+        damage.uniforms.uBurn.value.set(plan.burn.centre[0] * length, plan.burn.centre[1] * length, plan.burn.centre[2] * length, 0.001);
+        damage.uniforms.uBurnHeat.value = 1;
+      }
+      damage.uniforms.uInner.value = Math.max(damage.uniforms.uInner.value, plan.inner);
+      // A Reaper's limbs come away whole, outward from the break; its body is what is torn.
+      if (v.reaperRig) this.effects.throwPieces(pos, explosionSize(length), collectLimbs(group), vel, true);
+      this.effects.rupture(pos, length, vel, plan.flash, plan.shards, reaper);
+      if (plan.core) {
+        const core = plan.burn ? new THREE.Vector3(plan.burn.centre[0], plan.burn.centre[1], plan.burn.centre[2]).multiplyScalar(length).applyQuaternion(group.quaternion).add(pos) : pos;
+        this.effects.coreBreach(core, length, vel, this.detonationDetail(core, 600));
+      }
+      sections = this.effects.wrecks.breakUp(group, damage, plan, length, this.hullBox(ship.classId), vel, reaper, ship.id);
+      // The wreck has the hull's materials now, and ends them when it is gone.
+      if (sections) v.damage = v.seamMats = v.emberMats = v.lightMats = v.driveMats = undefined;
+    }
+    if (!sections) {
+      this.effects.explosion(pos, length, reaper, [], vel);
+      this.scene.remove(group);
+      if (v.damage) { disposeHullDamage(v.damage); v.damage = v.seamMats = v.emberMats = v.lightMats = v.driveMats = undefined; }
+    }
+    if (plan.staged) this.onBreakup?.(ship.role, pos);
     v.removed = true;
     const camDist = this.rig.camera.position.distanceTo(pos);
-    this.rig.addShake(Math.min(1, (v.built.lengthUnits * 30) / Math.max(50, camDist)));
+    this.rig.addShake(Math.min(1, (length * 30) / Math.max(50, camDist)));
     if (this.followId === ship.id && this.rig.mode !== 'gunnery') this.followId = undefined;
     this.selectedIds.delete(ship.id);
   }
@@ -669,7 +982,34 @@ export class BattleView {
           const t = this.sim.getShip(e.targetId);
           const v = t ? this.visuals.get(t.id) : undefined;
           const pos = new THREE.Vector3(e.pos.x * KM, e.pos.y * KM, e.pos.z * KM);
+          // A nuclear warhead goes off against whatever stopped it: the barrier where one held, the plating where none did.
+          const shooter = e.weaponId ? this.sim.getShip(e.shipId) : undefined;
+          if (t && shooter?.weapons.some((w) => w.def.id === e.weaponId && w.def.warhead === 'nuclear')) {
+            const centre = this.tmpB.set(t.pos.x * KM, t.pos.y * KM, t.pos.z * KM);
+            const outward = pos.clone().sub(centre);
+            if (outward.lengthSq() < 1e-6) outward.set(shooter.pos.x * KM, shooter.pos.y * KM, shooter.pos.z * KM).sub(centre);
+            const length = v?.built.lengthUnits ?? getShipTemplate(t.classId).lengthUnits;
+            // A missile is reported at its own place, a kilometre off; the warhead is drawn at the surface it met.
+            const surface = centre.clone().addScaledVector(outward.clone().normalize(), Math.min(outward.length(), length * 0.5));
+            if (v && e.barrierDamage > 3) this.effects.barriers.hit(t.id, t.classId, v.built.group, surface, e.barrierDamage * 3);
+            if (v && !v.removed && e.hullDamage > 0) {
+              this.woundAt(v, surface, e.hullDamage);
+              this.noteBlow(v, 'nuclear', surface, this.tmpD.copy(outward).negate());
+              if (v.damage) v.innerFlash = Math.max(v.innerFlash ?? 0, 1.5);
+            }
+            this.effects.externalDetonation(surface, outward, e.damage, e.hullDamage, length, new THREE.Vector3(t.vel.x, t.vel.y, t.vel.z).multiplyScalar(KM),
+              this.hullAnchor(t.id), this.detonationDetail(surface, e.damage));
+            break;
+          }
           if (v && e.barrierDamage > 3) this.effects.barriers.hit(t!.id, t!.classId, v.built.group, pos, e.barrierDamage);
+          if (v && !v.removed && e.hullDamage > 0 && !e.glancing) {
+            // The round has reached the plating: it leaves its mark, and if the hull dies of it, this is how.
+            const from = this.sim.getShip(e.shipId);
+            const beam = e.damageType === 'reaper_beam' || e.damageType === 'thanix_stream' || e.damageType === 'laser';
+            const way = from ? this.tmpD.set(e.pos.x - from.pos.x, e.pos.y - from.pos.y, e.pos.z - from.pos.z) : undefined;
+            this.woundAt(v, pos, e.hullDamage, 1, way, beam ? 2.6 : 1.8);
+            this.noteBlow(v, beam ? 'beam' : 'kinetic', pos, way ?? this.tmpD.set(0, 0, 1));
+          }
           this.effects.impact(pos, e.barrierDamage, e.hullDamage, v ? v.built.lengthUnits * 0.55 : 2, () => (v && !v.removed ? v.built.group.position : undefined), e.damageType, e.glancing);
           break;
         }
@@ -678,6 +1018,8 @@ export class BattleView {
           const weapon = shooter?.weapons.find((w) => w.def.id === e.weaponId)?.def;
           const from = shooter ? new THREE.Vector3(e.pos.x - shooter.pos.x, e.pos.y - shooter.pos.y, e.pos.z - shooter.pos.z) : new THREE.Vector3(0, 0, 1);
           this.effects.kineticBlast(new THREE.Vector3(e.pos.x * KM, e.pos.y * KM, e.pos.z * KM), e.radius * KM, tracerColour(weapon), from);
+          this.blasts.push({ t: e.t, at: new THREE.Vector3(e.pos.x * KM, e.pos.y * KM, e.pos.z * KM), radius: e.radius * KM });
+          if (this.blasts.length > 8) this.blasts.shift();
           this.rig.addShake(0.16);
           break;
         }
@@ -685,9 +1027,19 @@ export class BattleView {
           const ship = this.sim.getShip(e.targetId);
           const visual = ship ? this.visuals.get(ship.id) : undefined;
           if (!ship || visual?.removed) break;
-          this.effects.hadesBurst(new THREE.Vector3(e.pos.x * KM, e.pos.y * KM, e.pos.z * KM),
-            visual?.built.lengthUnits ?? getShipTemplate(ship.classId).lengthUnits,
-            e.payloadDamage, new THREE.Vector3(ship.heading.x, ship.heading.y, ship.heading.z), new THREE.Vector3(ship.vel.x, ship.vel.y, ship.vel.z).multiplyScalar(KM));
+          // The simulation has confirmed it: the round reached the hull and its warhead went off inside.
+          const centre = new THREE.Vector3(e.pos.x * KM, e.pos.y * KM, e.pos.z * KM);
+          const length = visual?.built.lengthUnits ?? getShipTemplate(ship.classId).lengthUnits;
+          const entry = e.entry ? new THREE.Vector3(e.entry.x * KM, e.entry.y * KM, e.entry.z * KM)
+            : centre.clone().addScaledVector(this.tmpA.set(ship.heading.x, ship.heading.y, ship.heading.z), -length * 0.3);
+          this.effects.internalDetonation(entry, centre, e.payloadDamage, e.internalDamage, length, new THREE.Vector3(ship.vel.x, ship.vel.y, ship.vel.z).multiplyScalar(KM),
+            this.hullAnchor(ship.id), this.detonationDetail(centre, e.payloadDamage));
+          if (visual && visual.built.group.visible) {
+            // Where the round went in, and the light of its warhead inside the hull, seen through every hole in it.
+            this.woundAt(visual, entry, Math.max(e.internalDamage, ship.maxHull * 0.02));
+            this.noteBlow(visual, 'nuclear', entry, this.tmpD.copy(centre).sub(entry));
+            if (visual.damage) visual.innerFlash = Math.max(visual.innerFlash ?? 0, 2.5);
+          }
           break;
         }
         case 'barriers_down': {
@@ -727,12 +1079,51 @@ export class BattleView {
     }
   }
 
+  /** Where a hull's centre is drawn now, for an effect that stays with it; undefined once the hull is gone. */
+  private hullAnchor(shipId: string): () => THREE.Vector3 | undefined {
+    const at = new THREE.Vector3();
+    return () => {
+      const visual = this.visuals.get(shipId);
+      if (visual && !visual.removed && visual.built.group.visible) return visual.built.group.position;
+      const ship = this.sim.getShip(shipId);
+      return ship?.alive && !ship.escaped ? at.set(ship.pos.x * KM, ship.pos.y * KM, ship.pos.z * KM) : undefined;
+    };
+  }
+
+  /** How much of a detonation is worth drawing from where the camera is: all of it, or (a few pixels across) its flash alone. */
+  private detonationDetail(position: THREE.Vector3, payload: number): number {
+    const size = 0.8 + 0.8 * Math.log10(1 + Math.max(0, payload) / 40);
+    return size / Math.max(1, position.distanceTo(this.rig.camera.position)) < DETONATION_DETAIL_ANGLE ? 0 : 1;
+  }
+
+  /**
+   * A detonation has gone off. The camera's exposure is pulled down by as much as it fills the picture and comes
+   * back by itself; the camera is knocked if it is close; the bridge's windows are lit; and whoever plays the sound
+   * is told. A detonation behind the camera is still light on everything in front of it, at a third.
+   */
+  private detonationSeen(moment: DetonationMoment): void {
+    const { plan, position } = moment, camera = this.rig.camera;
+    const away = this.tmpA.copy(position).sub(camera.position), distance = Math.max(1, away.length());
+    const apparent = plan.flash.radius / distance;
+    const ahead = away.multiplyScalar(1 / distance).dot(this.tmpB.set(0, 0, -1).applyQuaternion(camera.quaternion)) > 0.2 ? 1 : 0.33;
+    const fill = Math.min(1, apparent * 7) * ahead, reduced = this.settings.reducedFlash ? REDUCED_FLASH : 1;
+    const dip = plan.exposure.dip * fill * reduced;
+    if (dip > this.exposureDip) { this.exposureDip = dip; this.exposureRecovery = plan.exposure.recovery; }
+    if (plan.shake > 0) this.rig.addShake(plan.shake * Math.min(1, (plan.radius * 60) / distance));
+    this.interior?.flash(Math.min(2.4, apparent * 60 * (1 + plan.tier)) * reduced, plan.kind === 'external' ? 0xeaf2ff : 0xffe0b0);
+    this.onDetonation?.(moment, distance);
+  }
+
   // ------------------------------------------------------------- cameras
 
   private subjectFor(ship: ShipState | undefined): CameraSubject | undefined {
     if (!ship) return undefined;
     const v = this.visuals.get(ship.id);
     const a = this.alpha;
+    // The heading between simulation steps, as the hull itself is drawn: taken at the steps, a turning hull
+    // swung the chase camera round it twenty times a second.
+    const heading = new THREE.Vector3(ship.prevHeading.x + (ship.heading.x - ship.prevHeading.x) * a, ship.prevHeading.y + (ship.heading.y - ship.prevHeading.y) * a,
+      ship.prevHeading.z + (ship.heading.z - ship.prevHeading.z) * a).normalize();
     return {
       id: ship.id,
       position: new THREE.Vector3(
@@ -741,13 +1132,49 @@ export class BattleView {
         (ship.prevPos.z + (ship.pos.z - ship.prevPos.z) * a) * KM
       ),
       velocity: new THREE.Vector3(ship.vel.x, ship.vel.y, ship.vel.z).multiplyScalar(KM),
-      // The heading between simulation steps, as the hull itself is drawn: taken at the steps, a turning hull
-      // swung the chase camera round it twenty times a second.
-      heading: new THREE.Vector3(ship.prevHeading.x + (ship.heading.x - ship.prevHeading.x) * a, ship.prevHeading.y + (ship.heading.y - ship.prevHeading.y) * a,
-        ship.prevHeading.z + (ship.heading.z - ship.prevHeading.z) * a).normalize(),
+      heading,
       size: v?.built.lengthUnits ?? getShipTemplate(ship.classId).lengthUnits,
-      seat: seatFor(ship.role, ship.faction),
+      seat: this.rig.mode === 'cockpit' ? this.seatOf(ship) : seatFor(ship.role, ship.faction),
+      up: drawnUp(ship, heading, this.sim.time, new THREE.Vector3()),
     };
+  }
+
+  /** The cockpit camera's seat in this ship: a warship's bridge stands on its hull's back, measured once for its class. */
+  private seatOf(ship: ShipState): Seat {
+    const table = seatFor(ship.role, ship.faction);
+    if (cockpitStyle(ship.role, ship.faction) !== 'bridge') return table;
+    let seat = this.bridgeSeats.get(ship.classId);
+    if (!seat) {
+      const template = getShipTemplate(ship.classId);
+      seat = fitBridgeSeat(readHull(template.group, template.lengthUnits), template.lengthUnits, table);
+      this.bridgeSeats.set(ship.classId, seat);
+    }
+    return seat;
+  }
+
+  /** The bridge round the cockpit camera: shown on a warship, lit and its instruments read each frame; gone otherwise. */
+  private syncInterior(dt: number, subject: CameraSubject | undefined): void {
+    const ship = this.rig.mode === 'cockpit' && subject?.id ? this.sim.getShip(subject.id) : undefined;
+    if (this.settings.interiors === false || !subject || !ship?.alive || ship.escaped || cockpitStyle(ship.role, ship.faction) !== 'bridge') {
+      if (this.interior?.active) { this.interior.hide(); this.bloom?.setOverlay(null); this.interiorIdle = 0; }
+      // The bridge's own picture is as large as the battle's: kept through a cut to the gun camera and back, let
+      // go once the camera has been elsewhere for half a minute.
+      else if (this.interior && this.interiorIdle < INTERIOR_KEEP_SECONDS && (this.interiorIdle += dt) >= INTERIOR_KEEP_SECONDS) this.bloom?.releaseOverlay();
+      return;
+    }
+    if (!this.interior) { this.interior = new InteriorView(); this.interior.setEnvironment(this.scene.environment); }
+    const room = this.interior;
+    room.show(ship);
+    // The sun, in the seat's own frame: x to starboard, y up, the bow at −z.
+    const up = this.rig.seatUp, right = this.tmpA.crossVectors(subject.heading, up).normalize(), sun = this.env.sunDirection;
+    const target = ship.targetId ? this.sim.getShip(ship.targetId) : undefined;
+    room.update(dt, {
+      ship, target: target?.alive && !target.escaped ? target : undefined, ships: this.sim.ships,
+      sun: this.tmpB.set(sun.dot(right), sun.dot(up), -sun.dot(subject.heading)),
+      glanceYaw: this.rig.glanceYaw, glancePitch: this.rig.glancePitch,
+      fov: this.rig.camera.fov, aspect: this.rig.camera.aspect, seconds: performance.now() / 1000,
+    });
+    this.bloom?.setOverlay(room);
   }
 
   sideCentre(side: 'A' | 'B'): THREE.Vector3 {
@@ -867,6 +1294,7 @@ export class BattleView {
       this.rig.freeReach = Number.isFinite(nearest) ? Math.sqrt(nearest) : 600;
     }
     this.rig.update(dt, { subject, cinematic, projectile, gunnery, fleetCentre });
+    this.syncInterior(dt, subject);
   }
 
   private pickCinematicShot(): void {
@@ -967,23 +1395,28 @@ export class BattleView {
     this.renderer.render(this.scene, this.rig.camera);
     this.drawCalls = this.renderer.info.render.calls;
     this.triangles = this.renderer.info.render.triangles;
+    if (this.interior?.active) {
+      // The bridge, over the battle: a fresh depth buffer, so the ship's own hull cannot come through its deck.
+      const auto = this.renderer.autoClear;
+      this.renderer.autoClear = false;
+      this.renderer.clearDepth();
+      this.renderer.render(this.interior.scene, this.interior.camera);
+      this.renderer.autoClear = auto;
+    }
   }
 
   dispose(): void {
     this.bloom?.dispose();
+    this.interior?.dispose();
     this.effects.dispose();
+    this.endPrewarm(false);
     this.instances.dispose();
     this.glowTex.dispose();
     disposeEnvironment(this.env);
     this.scene.environment?.dispose();
     for (const v of this.visuals.values()) {
       for (const glow of v.glows) glow.material.dispose();
-      for (const mat of v.seamMats ?? []) mat.dispose();
-      for (const mat of v.emberMats ?? []) mat.dispose();
-      if (v.tinted && !v.removed) v.built.group.traverse(object => {
-        const mesh = object as THREE.Mesh;
-        if (mesh.isMesh && mesh.name === 'hull') (mesh.material as THREE.Material).dispose();
-      });
+      if (v.damage) disposeHullDamage(v.damage);
     }
     this.farPoints.geometry.dispose();
     (this.farPoints.material as THREE.Material).dispose();

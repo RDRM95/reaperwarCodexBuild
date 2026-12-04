@@ -46,6 +46,87 @@ describe('original crossover hull stand-ins', () => {
     expect(shape('imperium_retribution').engines).toBeGreaterThan(imperial.engines);
   });
 
+  /**
+   * The four Halo hulls were rebuilt on 3 Dec 2026 from the owner's reference atlas (docs/apex/REFERENCE_ATLAS_2026-12-03.md).
+   * What is checked is what the references show of each plan and profile, in shares of the hull's length.
+   */
+  const profile = (id: string) => {
+    const ship = getShipTemplate(id), L = ship.lengthUnits;
+    ship.group.updateMatrixWorld(true);
+    const points: THREE.Vector3[] = [], layers: Record<string, THREE.Vector3[]> = {};
+    let triangles = 0;
+    ship.group.traverse(object => {
+      const mesh = object as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const p = mesh.geometry.attributes.position;
+      triangles += (mesh.geometry.index ? mesh.geometry.index.count : p.count) / 3;
+      for (let i = 0; i < p.count; i++) {
+        const v = new THREE.Vector3().fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld).divideScalar(L);
+        points.push(v); (layers[mesh.name] ??= []).push(v);
+      }
+    });
+    /** Greatest half-width and height, and least height, of everything between two stations. */
+    const slice = (from: number, to: number, of = points) => {
+      let half = 0, top = -Infinity, bottom = Infinity;
+      for (const v of of) if (v.z >= from && v.z < to) { half = Math.max(half, Math.abs(v.x)); top = Math.max(top, v.y); bottom = Math.min(bottom, v.y); }
+      return { half, top, bottom };
+    };
+    return { ship, L, triangles, slice, layers };
+  };
+
+  it('the Covenant cruiser is a bulbous head on a narrow neck, ahead of a broad shield and a squarer stern', () => {
+    const { ship, L, triangles, slice } = profile('covenant_ccs');
+    const head = slice(0.3, 0.5), neck = slice(0.14, 0.2), shield = slice(-0.15, 0.05), stern = slice(-0.5, -0.3);
+    expect(neck.half).toBeLessThan(head.half * 0.75);
+    expect(shield.half).toBeGreaterThan(head.half * 2.5);
+    expect(shield.half).toBeGreaterThan(0.22);
+    expect(stern.half).toBeLessThan(shield.half * 0.75);
+    expect(stern.half).toBeGreaterThan(head.half * 1.5);
+    // A shallow ship: nowhere a fifth as deep as it is long.
+    expect(slice(-0.5, 0.5).top - slice(-0.5, 0.5).bottom).toBeLessThan(0.2);
+    // The projector is under the shield, not at the bow.
+    expect(ship.muzzle!.z / L).toBeLessThan(0.25);
+    expect(ship.muzzle!.y).toBeLessThan(0);
+    expect(triangles).toBeLessThan(7500);
+  });
+
+  it('the Covenant carrier is a long hooked fore body with its wings abaft amidships and a thin tail', () => {
+    const { ship, L, triangles, slice } = profile('covenant_cas');
+    const fore = slice(0.15, 0.45), wings = slice(-0.2, 0), tail = slice(-0.5, -0.35);
+    expect(fore.half).toBeLessThan(0.08);
+    expect(wings.half).toBeGreaterThan(fore.half * 2);
+    expect(tail.half).toBeLessThan(wings.half * 0.4);
+    // The jaw hangs below the fore body, and the hull behind it is shallower.
+    expect(slice(0.25, 0.35).bottom).toBeLessThan(slice(-0.1, 0.05).bottom - 0.02);
+    // Flat-backed: the back varies by little from wing to bow.
+    expect(Math.abs(slice(0.2, 0.3).top - slice(-0.1, 0).top)).toBeLessThan(0.02);
+    expect(ship.muzzle!.z / L).toBeGreaterThan(0.25);
+    expect(ship.muzzle!.y).toBeLessThan(0);
+    expect(triangles).toBeLessThan(9000);
+  });
+
+  it('the UNSC cruiser is slab-sided blocks, deeper than broad, with a stepped bow and a raised bridge aft', () => {
+    const { ship, L, triangles, slice } = profile('unsc_marathon');
+    const size = new THREE.Box3().setFromObject(ship.group).getSize(new THREE.Vector3());
+    expect(size.y).toBeGreaterThan(size.x);
+    const bow = slice(0.35, 0.5), waist = slice(-0.2, 0.1), stern = slice(-0.5, -0.3);
+    expect(bow.half).toBeLessThan(waist.half * 0.6);
+    expect(stern.top).toBeGreaterThan(bow.top + 0.05);
+    expect(ship.engineNodes).toHaveLength(4);
+    expect(ship.muzzle!.z / L).toBeGreaterThan(0.45);
+    expect(triangles).toBeLessThan(2500);
+  });
+
+  it('the Infinity is a long narrow slab, far finer than the cruiser, on nine drives', () => {
+    const { ship, triangles, slice } = profile('unsc_infinity');
+    const marathon = profile('unsc_marathon');
+    const size = (s: typeof ship) => new THREE.Box3().setFromObject(s.group).getSize(new THREE.Vector3());
+    expect(size(ship).x / size(ship).z).toBeLessThan(size(marathon.ship).x / size(marathon.ship).z * 0.75);
+    expect(slice(0.4, 0.5).half).toBeLessThan(slice(-0.4, -0.2).half * 0.6);
+    expect(ship.engineNodes).toHaveLength(9);
+    expect(triangles).toBeLessThan(3000);
+  });
+
   it('instances share cached geometry while keeping transforms and marker vectors independent', () => {
     const a = instantiateShip('covenant_cas'), b = instantiateShip('covenant_cas');
     expect(a.group).not.toBe(b.group);

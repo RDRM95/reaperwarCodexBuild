@@ -2,10 +2,11 @@ import * as THREE from 'three';
 import { SHIP_CLASSES } from '@/data/ships';
 import { buildNormandySR1 } from './normandySR1';
 import { buildAxiomAncient, buildAxiomWarden, buildExileArk, buildExileRaider, buildCompactSiege, buildCompactGunship } from './expansion';
-import { buildAllianceCarrier, buildAllianceCruiser, buildAllianceDreadnought, buildAllianceFighter, buildAllianceFrigate, buildAllianceAegis, buildAllianceOmaha, buildAllianceValkyrie } from './alliance';
+import { buildAllianceCruiser, buildAllianceDreadnought, buildCerberusCruiser, buildCerberusDreadnought } from './humanLine';
+import { buildAllianceCarrier, buildAllianceFighter, buildAllianceFrigate, buildAllianceAegis, buildAllianceOmaha, buildAllianceValkyrie } from './alliance';
 import { buildAsariCruiser, buildAsariDreadnought, buildDestinyAscension } from './asari';
 import { buildCerberusOmaha } from './cerberusOmaha';
-import { buildCerberusCruiser, buildCerberusDreadnought, buildCerberusFighter, buildCerberusFrigate } from './cerberus';
+import { buildCerberusFighter, buildCerberusFrigate } from './cerberus';
 import { buildGethCruiser, buildGethDreadnought, buildGethFighter, buildGethFrigate } from './geth';
 import { buildQuarianCruiser, buildQuarianFighter, buildQuarianHeavy, buildQuarianLiveship } from './quarian';
 import { buildHarbinger, buildReaperAscendant, buildReaperCapital, buildReaperDestroyer } from './reaper';
@@ -14,7 +15,9 @@ import { buildSalarianCruiser, buildSalarianDreadnought, buildSalarianFighter, b
 import { buildTurianCruiser, buildTurianDreadnought, buildTurianFighter, buildTurianFrigate } from './turian';
 import { buildAllianceTitan, buildTurianImperator } from './hyperDreadnought';
 import type { BuiltShip } from './types';
-import { buildChaosDesolator, buildChaosMurder, buildCovenantCas, buildCovenantCcs, buildImperiumLunar, buildImperiumRetribution, buildUnscInfinity, buildUnscMarathon } from './crossover';
+import { plateHull } from '../plating';
+import { buildChaosDesolator, buildChaosMurder, buildImperiumLunar, buildImperiumRetribution } from './crossover';
+import { buildCovenantCas, buildCovenantCcs, buildUnscInfinity, buildUnscMarathon } from './halo';
 import { buildPastCycleCruiser, buildPastCycleDreadnought, buildPlayerCivCruiser, buildPlayerCivDreadnought, buildProtheanCruiser, buildProtheanDreadnought, buildSkynetHarvester, buildSkynetHunter } from './auHumanity';
 
 export type { BuiltShip } from './types';
@@ -126,6 +129,9 @@ export function getShipTemplate(classId: string): BuiltShip {
     // A piloted fighter's exhaust discs stand a metre proud of a thirty-metre craft, and its own tests hold it to that.
     const cls = SHIP_CLASSES[classId];
     t = cls?.role === 'fighter' && cls.faction !== 'reaper' ? builder() : fitToLength(builder());
+    // Armour is laid in plates (plating.ts). A Reaper's carapace is not plating, nor is a Covenant hull's smooth
+    // shell: they keep their own surfaces.
+    if (cls?.faction !== 'reaper' && cls?.faction !== 'covenant') plateHull(t.group);
     templates.set(classId, t);
   }
   return t;

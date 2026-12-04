@@ -151,70 +151,6 @@ function portRow(parts: Parts, from: readonly [number, number, number], to: read
   }
 }
 
-/** Drive block shared by the line hulls: nozzles and engine nodes exactly where the previous models had them. */
-function lineDrives(parts: Parts, L: number, nozzles: 2 | 4, beam: number, height: number, r: number): THREE.Vector3[] {
-  const nodes: THREE.Vector3[] = [];
-  for (let i = 0; i < nozzles; i++) {
-    const columns = nozzles === 2 ? 2 : nozzles / 2;
-    const x = (i % columns - (columns - 1) / 2) * beam * 0.38;
-    const y = nozzles > 2 ? (i < columns ? 1 : -1) * height * 0.33 : 0;
-    parts.hullDark.push(at(zCylinder(r * 1.25, r, L * 0.055, 12, true), x, y, -L * 0.465));
-    parts.engine.push(at(zCylinder(r * 0.86, r * 0.75, L * 0.008, 12), x, y, -L * 0.495));
-    nodes.push(new THREE.Vector3(x, y, -L * 0.50));
-  }
-  return nodes;
-}
-
-/**
- * Alliance dreadnought. A broad, flat arrowhead of layered deck armour that narrows into a long spinal blade around
- * the main gun; a stepped command citadel over the aft third with raised slab fins beside it; a dark ventral tier
- * and keel; blue deck inlays; long rows of lit ports along the deck edge. Original procedural geometry: the shapes
- * are outlines and boxes written here, in the proportions of the Alliance capital silhouette (beam under a third
- * of the length, height under a sixth). Length, muzzle and engine nodes are those of the model it replaces.
- */
-export function buildAllianceDreadnought(): BuiltShip {
-  const L = 8.88;
-  const parts = newParts();
-  const beam = L * 0.26, height = L * 0.075;
-  // Main deck: arrowhead into the spinal blade.
-  parts.hull.push(deckPlate([[0.105, -0.44], [0.15, -0.40], [0.15, -0.08], [0.075, 0.14], [0.034, 0.20], [0.012, 0.47], [0, 0.5]], 0.018, 0.04, L));
-  // Raised second tier of deck armour.
-  parts.hull.push(deckPlate([[0.085, -0.42], [0.115, -0.38], [0.115, -0.10], [0.05, 0.10], [0.02, 0.16], [0, 0.17]], 0.03, 0.014, L));
-  // Dark ventral tier and keel under the pale deck.
-  parts.hullDark.push(deckPlate([[0.12, -0.47], [0.16, -0.43], [0.16, -0.18], [0.09, 0.02], [0.03, 0.12], [0.018, 0.44], [0, 0.46]], -0.022, 0.022, L));
-  parts.hullDark.push(at(taperedBox(L * 0.05, L * 0.014, L * 0.86, 0.45, 1), 0, -L * 0.051, -L * 0.03));
-  // Main gun housing at the tip of the blade.
-  parts.hullDark.push(at(zCylinder(L * 0.017, L * 0.021, L * 0.12, 12), 0, -height * 0.12, L * 0.43));
-  // Stepped command citadel over the aft third.
-  parts.hull.push(at(taperedBox(L * 0.12, L * 0.032, L * 0.24, 0.7, 0.9), 0, L * 0.046, -L * 0.25));
-  parts.hull.push(at(taperedBox(L * 0.085, L * 0.022, L * 0.15, 0.7, 0.95), 0, L * 0.073, -L * 0.27));
-  parts.hullDark.push(at(taperedBox(L * 0.05, L * 0.012, L * 0.07, 0.8, 1), 0, L * 0.090, -L * 0.25));
-  parts.windows.push(at(new THREE.BoxGeometry(L * 0.036, L * 0.004, L * 0.003), 0, L * 0.090, -L * 0.2145));
-  parts.accent.push(at(new THREE.BoxGeometry(L * 0.07, L * 0.002, L * 0.03), 0, L * 0.0848, -L * 0.325));
-  for (const side of [-1, 1]) {
-    parts.hullDark.push(at(new THREE.BoxGeometry(L * 0.004, L * 0.009, L * 0.004), side * L * 0.02, L * 0.1005, -L * 0.29));
-    // Raised slab fin beside the citadel, on a short pylon.
-    parts.hull.push(at(taperedBox(L * 0.05, L * 0.012, L * 0.2, 0.7, 1), side * L * 0.125, L * 0.046, -L * 0.33));
-    parts.hullDark.push(at(new THREE.BoxGeometry(L * 0.012, L * 0.024, L * 0.08), side * L * 0.118, L * 0.03, -L * 0.34));
-    // Blue deck inlay on the second tier.
-    const inlay = new THREE.Shape();
-    inlay.moveTo(side * 0.03 * L, -0.08 * L); inlay.lineTo(side * 0.095 * L, -0.08 * L); inlay.lineTo(side * 0.05 * L, 0.07 * L); inlay.lineTo(side * 0.03 * L, 0.07 * L); inlay.closePath();
-    const panel = new THREE.ExtrudeGeometry(inlay, { depth: 0.002 * L, bevelEnabled: false, curveSegments: 1 });
-    panel.rotateX(Math.PI / 2); panel.translate(0, 0.0315 * L, 0);
-    parts.accent.push(panel);
-    // Panel lines in the deck armour, and broadside casemates along its edge.
-    parts.hullDark.push(at(new THREE.BoxGeometry(L * 0.0016, L * 0.0016, L * 0.3), side * L * 0.07, L * 0.0304, -L * 0.25));
-    for (let i = 0; i < 4; i++) parts.hullDark.push(at(new THREE.BoxGeometry(L * 0.014, L * 0.007, L * 0.022), side * L * 0.134, L * 0.0215, -L * (0.36 - i * 0.075)));
-    // Long rows of lit ports along the deck edge, straight run and taper.
-    portRow(parts, [side * 0.1508, -0.002, -0.395], [side * 0.1508, -0.002, -0.085], 22, L);
-    portRow(parts, [side * 0.1488, -0.002, -0.075], [side * 0.0778, -0.002, 0.135], 14, L);
-  }
-  for (const z of [-0.38, -0.18]) parts.hullDark.push(at(new THREE.BoxGeometry(L * 0.22, L * 0.0016, L * 0.0016), 0, L * 0.0304, L * z));
-  // Drive block.
-  parts.hullDark.push(at(taperedBox(L * 0.2, L * 0.05, L * 0.08, 1, 0.9), 0, -L * 0.004, -L * 0.455));
-  const engineNodes = lineDrives(parts, L, 4, beam, height, L * 0.024);
-  return assemble(parts, 'alliance', engineNodes, L, new THREE.Vector3(0, -height * 0.12, L * 0.48));
-}
 /** Alliance-fitted APEX Omaha. Retains Alliance spine engineering but has
  * its own broad gun-cradle and angular weapon sponsons; the Cerberus Omaha is
  * a separate class with an entirely independent model builder.
@@ -298,7 +234,9 @@ export const buildAllianceAegis = (): BuiltShip => {
  * lines run the length of each prong, long hangar mouths open in both flanks, and the bridge is an island on the
  * starboard deck edge. Original procedural geometry. It replaces a model of a dozen boxes whose hangars were lit
  * slabs a quarter of the hull long. Three drives; the hull is its stated length from prong tips to exhaust (the
- * old model was 9.82 units long for a stated 9).
+ * old model was 9.82 units long for a stated 9). On 4 Dec 2026, when the cruiser and dreadnought became the
+ * references' layered hulls, the carrier was given their chevron section and flank flashes; the owner's atlas has
+ * no verified carrier, so its plan stays the project's own.
  */
 export function buildAllianceCarrier(): BuiltShip {
   const L = 9.0;
@@ -335,13 +273,6 @@ export function buildAllianceCarrier(): BuiltShip {
     parts.hullDark.push(at(new THREE.BoxGeometry(L * 0.0016, L * 0.0016, L * 0.1), side * L * 0.045, L * 0.0304, -L * 0.33));
   }
   for (const z of [-0.3, 0.12]) parts.hullDark.push(at(new THREE.BoxGeometry(L * 0.13, L * 0.0016, L * 0.0016), 0, L * 0.0304, L * z));
-  // Island on the starboard deck edge: two stepped tiers, a bridge window band facing forward and a sensor mast.
-  parts.hull.push(at(taperedBox(L * 0.044, L * 0.03, L * 0.17, 0.75, 0.9), L * 0.128, L * 0.045, -L * 0.2));
-  parts.hull.push(at(taperedBox(L * 0.032, L * 0.02, L * 0.09, 0.75, 0.95), L * 0.128, L * 0.07, -L * 0.21));
-  parts.hullDark.push(at(taperedBox(L * 0.02, L * 0.01, L * 0.04, 0.8, 1), L * 0.128, L * 0.085, -L * 0.215));
-  parts.windows.push(at(new THREE.BoxGeometry(L * 0.02, L * 0.004, L * 0.003), L * 0.128, L * 0.072, -L * 0.1635));
-  parts.hullDark.push(at(new THREE.BoxGeometry(L * 0.003, L * 0.03, L * 0.003), L * 0.128, L * 0.105, -L * 0.235));
-  parts.accent.push(at(new THREE.BoxGeometry(L * 0.03, L * 0.002, L * 0.02), L * 0.128, L * 0.0605, -L * 0.265));
   // Low deck house to port, balancing the island.
   parts.hull.push(at(taperedBox(L * 0.04, L * 0.012, L * 0.14, 0.7, 1), -L * 0.115, L * 0.036, -L * 0.3));
   // Drive block and three drives.
@@ -352,40 +283,32 @@ export function buildAllianceCarrier(): BuiltShip {
     parts.engine.push(at(zCylinder(L * r * 0.86, L * r * 0.75, L * 0.008, 12), L * x, L * y, -L * 0.495));
     engineNodes.push(new THREE.Vector3(L * x, L * y, -L * 0.5));
   }
-  return assemble(parts, 'alliance', engineNodes, L);
-}
-
-/**
- * Alliance cruiser. Its own silhouette, not a small dreadnought: the deck forks into two forward prongs either side
- * of the gun spine, with a low bridge aft and two drives. Original procedural geometry; length, muzzle and engine
- * nodes are those of the model it replaces.
- */
-export function buildAllianceCruiser(): BuiltShip {
-  const L = 5.2;
-  const parts = newParts();
-  const beam = L * 0.25, height = L * 0.075;
-  // Forked main deck: outer prongs, the notch, then the gun spine to the bow.
-  parts.hull.push(deckPlate([[0.10, -0.45], [0.135, -0.41], [0.135, 0.30], [0.115, 0.37], [0.095, 0.37], [0.085, 0.30], [0.085, 0.06], [0.032, 0.06], [0.014, 0.46], [0, 0.5]], 0.02, 0.042, L));
-  parts.hull.push(deckPlate([[0.08, -0.42], [0.105, -0.38], [0.105, 0.02], [0.03, 0.02], [0.02, 0.2], [0, 0.22]], 0.031, 0.011, L));
-  parts.hullDark.push(deckPlate([[0.11, -0.46], [0.125, -0.40], [0.125, 0.26], [0.09, 0.30], [0.09, 0.04], [0.026, 0.04], [0.018, 0.42], [0, 0.46]], -0.022, 0.02, L));
-  parts.hullDark.push(at(taperedBox(L * 0.045, L * 0.012, L * 0.84, 0.45, 1), 0, -L * 0.048, -L * 0.03));
-  parts.hullDark.push(at(zCylinder(L * 0.017, L * 0.021, L * 0.12, 12), 0, -height * 0.12, L * 0.43));
-  // Low bridge aft.
-  parts.hull.push(at(taperedBox(L * 0.11, L * 0.026, L * 0.2, 0.7, 0.9), 0, L * 0.044, -L * 0.24));
-  parts.hullDark.push(at(taperedBox(L * 0.066, L * 0.016, L * 0.1, 0.75, 1), 0, L * 0.065, -L * 0.25));
-  parts.windows.push(at(new THREE.BoxGeometry(L * 0.046, L * 0.004, L * 0.003), 0, L * 0.066, -L * 0.199));
   for (const side of [-1, 1]) {
-    parts.hullDark.push(at(new THREE.BoxGeometry(L * 0.004, L * 0.01, L * 0.004), side * L * 0.022, L * 0.078, -L * 0.28));
-    // Blue stripe along each prong, panel line inboard of it, casemates and ports along the edge.
-    parts.accent.push(at(new THREE.BoxGeometry(L * 0.02, L * 0.002, L * 0.26), side * L * 0.11, L * 0.0212, L * 0.17));
-    parts.hullDark.push(at(new THREE.BoxGeometry(L * 0.0018, L * 0.0018, L * 0.36), side * L * 0.07, L * 0.0314, -L * 0.2));
-    for (let i = 0; i < 2; i++) parts.hullDark.push(at(new THREE.BoxGeometry(L * 0.016, L * 0.008, L * 0.026), side * L * 0.118, L * 0.024, -L * (0.3 - i * 0.16)));
-    portRow(parts, [side * 0.1358, -0.002, -0.40], [side * 0.1358, -0.002, 0.29], 26, L);
+    // The line's diagonal flashes of colour on the flanks, aft of the hangar and along the prong's taper.
+    parts.accent.push(at(new THREE.BoxGeometry(L * 0.0016, L * 0.012, L * 0.12).rotateX(0.07), side * L * 0.1512, -L * 0.012, -L * 0.33));
+    parts.accent.push(at(new THREE.BoxGeometry(L * 0.0016, L * 0.011, L * 0.15).rotateX(-0.06).rotateY(side * -0.064), side * L * 0.1442, -L * 0.012, L * 0.2));
   }
-  parts.hullDark.push(at(new THREE.BoxGeometry(L * 0.2, L * 0.0018, L * 0.0018), 0, L * 0.0314, -L * 0.36));
-  parts.hullDark.push(at(taperedBox(L * 0.18, L * 0.05, L * 0.08, 1, 0.9), 0, -L * 0.004, -L * 0.455));
-  const engineNodes = lineDrives(parts, L, 2, beam, height, L * 0.026);
-  return assemble(parts, 'alliance', engineNodes, L, new THREE.Vector3(0, -height * 0.12, L * 0.48));
+  // The hull's section is the line's shallow chevron (4 Dec 2026): outboard of the drives each half of the deck hangs
+  // lower toward its edge, as the cruiser's and dreadnought's side hulls do. Plan, lengths and drives are untouched.
+  const from = L * 0.075, fall = Math.tan(0.2);
+  for (const layer of Object.values(parts) as THREE.BufferGeometry[][]) {
+    for (const g of layer) {
+      const position = g.getAttribute('position');
+      for (let i = 0; i < position.count; i++) position.setY(i, position.getY(i) - fall * Math.max(0, Math.abs(position.getX(i)) - from));
+      position.needsUpdate = true;
+      g.computeVertexNormals();
+    }
+  }
+  // Island on the starboard deck edge: two stepped tiers, a bridge window band facing forward and a sensor mast.
+  // It stands upright on the tipped deck, lower by the deck's fall where it stands.
+  const drop = fall * (L * 0.128 - from);
+  parts.hull.push(at(taperedBox(L * 0.044, L * 0.03, L * 0.17, 0.75, 0.9), L * 0.128, L * 0.045 - drop, -L * 0.2));
+  parts.hull.push(at(taperedBox(L * 0.032, L * 0.02, L * 0.09, 0.75, 0.95), L * 0.128, L * 0.07 - drop, -L * 0.21));
+  parts.hullDark.push(at(taperedBox(L * 0.02, L * 0.01, L * 0.04, 0.8, 1), L * 0.128, L * 0.085 - drop, -L * 0.215));
+  parts.windows.push(at(new THREE.BoxGeometry(L * 0.02, L * 0.004, L * 0.003), L * 0.128, L * 0.072 - drop, -L * 0.1635));
+  parts.hullDark.push(at(new THREE.BoxGeometry(L * 0.003, L * 0.03, L * 0.003), L * 0.128, L * 0.105 - drop, -L * 0.235));
+  parts.accent.push(at(new THREE.BoxGeometry(L * 0.03, L * 0.002, L * 0.02), L * 0.128, L * 0.0605 - drop, -L * 0.265));
+  return assemble(parts, 'alliance', engineNodes, L);
 }
 
 /** Reference-informed Normandy SR-2. Unlike the ordinary Alliance frigate,

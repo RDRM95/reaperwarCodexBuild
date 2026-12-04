@@ -45,7 +45,10 @@ test('fleet database distinguishes per-mount rates, beam cycles, lore anchors an
   const omaha = page.locator('[data-weapon="omaha_spinal"] [data-stat="mount-cycle"]');
   await expect(omaha).toContainText('7.27 s reload');
   await expect(omaha).toContainText('rate estimate');
-  await expect(page.locator('[data-weapon="alliance_broadside"][data-facing="90"]')).toContainText('6 × starboard');
+  // Four a side since 3 Dec 2026: two mounts a side gave way to the nuclear battery's cells, which the database lists too.
+  await expect(page.locator('[data-weapon="alliance_broadside"][data-facing="90"]')).toContainText('4 × starboard');
+  await expect(page.locator('[data-weapon="nuclear_battery"]')).toContainText('Nuclear battery (AU)');
+  await expect(page.locator('[data-weapon="nuclear_battery"]')).toContainText('4 ×');
   await expect(page.locator('.codex-body thead').first()).not.toContainText('Canon ME3 value');
   expect(errors).toEqual([]);
 });

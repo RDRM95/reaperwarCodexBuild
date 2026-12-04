@@ -191,6 +191,8 @@ export interface ShipState {
   subsystems: Subsystems;
   alive: boolean;
   destroyedAt?: number;
+  /** The hull's place in its formation while its fleet has not yet joined the battle, where that is not `slot` (ai.ts, `openingSlot`). */
+  openingSlot?: Vec3;
   targetId?: string;
   /** Earliest automatic target change; invalid targets and player commands bypass it. */
   targetLockUntil?: number;
@@ -282,6 +284,19 @@ export interface FleetState {
   commsCooldown: number;
   /** Coordination penalty (Reaper command vulnerability). */
   coordinationPenalty: number;
+  /**
+   * Whether the fleet has joined the battle: one of its warships has fired on a ship or been hit, or its line has
+   * reached its station. Until then a conventional fleet advances as one formation (ai.ts, `openingSlot`).
+   */
+  opened?: boolean;
+  /** When it did (battle seconds). */
+  openedAt?: number;
+  /** Whether one of the fleet's warships has been hit: such a fleet does not hold its fire for a volley. */
+  underFire?: boolean;
+  /** While the fleet comes on as one formation beyond its guns: the sprint its anchor and every hull in formation share (1: none). */
+  approachSprint?: number;
+  /** How fast the fleet's anchor moved along its heading in the last decision (units a second): a hull in formation aims that far ahead of its place. */
+  advanceSpeed?: number;
 }
 
 // -------------------------------------------------------------------- Events
@@ -290,12 +305,13 @@ export type BattleEvent =
   | { t: number; type: 'battle_start'; name: string }
   | { t: number; type: 'ship_deployed'; shipId: string; classId: string; faction: FactionId; side: Side; name: string }
   | { t: number; type: 'fleet_arrived'; fleetId: string }
-  | { t: number; type: 'hades_detonation'; shipId: string; targetId: string; weaponId: string; internalDamage: number; payloadDamage: number; pos: Vec3 }
+  /** A penetrator's warhead went off inside `targetId`, which the round had reached. `pos` is the hull's centre, `entry` where the round struck. */
+  | { t: number; type: 'hades_detonation'; shipId: string; targetId: string; weaponId: string; internalDamage: number; payloadDamage: number; pos: Vec3; entry?: Vec3 }
   /** A round with a blast went off at `pos`: `caught` enemy hulls besides the one struck were inside `radius`, `destroyed` of them were destroyed. */
   | { t: number; type: 'blast'; shipId: string; weaponId: string; pos: Vec3; radius: number; caught: number; destroyed: number }
   | { t: number; type: 'primary_volley_issued'; fleetId: string; side: Side }
   | { t: number; type: 'weapon_fired'; shipId: string; weaponId: string; targetId: string; weaponIndex: number; kind: string }
-  | { t: number; type: 'projectile_impact'; shipId: string; targetId: string; damage: number; damageType: DamageType; barrierDamage: number; hullDamage: number; pos: Vec3; glancing?: boolean }
+  | { t: number; type: 'projectile_impact'; shipId: string; targetId: string; damage: number; damageType: DamageType; barrierDamage: number; hullDamage: number; pos: Vec3; glancing?: boolean; weaponId?: string }
   | { t: number; type: 'barrier_damaged'; shipId: string; remaining: number }
   | { t: number; type: 'barriers_down'; shipId: string }
   | { t: number; type: 'subsystem_disabled'; shipId: string; subsystem: keyof Subsystems; level: number }

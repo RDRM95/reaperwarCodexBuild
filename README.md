@@ -87,6 +87,15 @@ Large fleets deploy in staggered mixed battlegroups with varied organic spacing 
 
 Open **AU Worlds & Civilizations** from the main menu to choose a branch, build a fleet or found a civilization. **Overlay labels** offers Auto, individual ships or fleet names/counts in Settings and the pause menu; Auto switches to fleets at 80 living deployed ships and returns to ships below 64. Fleet HUD rows can expand with **Show ships**. See [AU Worlds and civilization notes](docs/AU_WORLDS_AND_CIVILIZATIONS.md) for persistence, politics and scope.
 
+## One-file build (any system, no install)
+
+`node scripts/standalone-build.mjs` writes `dist-standalone/reaperwar-standalone.html`: the whole game in one
+HTML file of about 1.8 MB. Double-click it, or drag it onto a browser window; it needs no server, no Node, no
+Git and no network, and it draws on the machine's own graphics card. The simulation worker is carried in the
+page. Saves belong to that file's location in that browser: export them before moving or replacing the file.
+`node --import tsx/esm scripts/standalone-check.mjs` opens the file from disk in headless Chromium and starts a
+battle on both simulation threads.
+
 ## One-click local GPU edition (Windows)
 
 Download and extract this repository, then double-click **`PLAY_LOCAL_GPU.cmd`**.

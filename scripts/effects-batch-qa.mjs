@@ -51,7 +51,7 @@ for (const bloom of [false, true]) {
       const b = window.reaperwar.battle, cam = b.view.rig.camera, o = window.__o;
       cam.position.set(o.x + 6, o.y + 4, o.z + 34); cam.lookAt(o.x, o.y, o.z); cam.updateMatrixWorld(true);
       b.view.render();
-      return { drawCalls: b.view.drawCalls, sparks: b.view.effects.sparks.length, debris: b.view.effects.debris.length + (b.view.effects.fragments?.length ?? 0) };
+      return { drawCalls: b.view.drawCalls, sparks: b.view.effects.sparks.length, debris: b.view.effects.wrecks.count + (b.view.effects.fragments?.length ?? 0) };
     });
     await page.screenshot({ path: `${outDir}/${label}-${name}.png` });
   };

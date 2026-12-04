@@ -1,5 +1,7 @@
 # Alliance line hulls: dreadnought and cruiser rebuilt, matt paint (10 November 2026)
 
+> **4 Dec 2026:** the dreadnought and cruiser described here were replaced by the games' own designs, from the owner's reference atlas: see `REFERENCE_ATLAS_2026-12-04.md`. The frigate, the carrier and the paint are as described.
+
 Rendering only. Simulation, catalogue, weapons, lengths, muzzle and engine nodes are unchanged.
 
 ## Source and limits

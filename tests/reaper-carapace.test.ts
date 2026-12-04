@@ -16,10 +16,16 @@ import { getShipTemplate } from '@/rendering/ships';
  * capital muzzle (0, −1.223, −0.219), engine (0, 0, −9.928); Harbinger muzzle (0, −1.678, −0.224), engine
  * (0, 0, −11.85). The beam, the muzzle flash and the glow sprites all read these points from the model, so they moved
  * with it. The destroyer is unchanged.
+ *
+ * On 3 Dec 2026 the mantles were reshaped against the owner's reference atlas (docs/apex/REFERENCE_ATLAS_2026-12-03.md):
+ * a capital's is as broad as before but shallow and peaked, widest at angular shoulders abaft the abdomen, with twin
+ * blades at the tail; a destroyer's is a kite-shaped shield. The limbs, the emitter and every attachment point are
+ * where they were. The mantle had been made a third taller on 15 Nov to give the limbs a body; the references show
+ * that body broad, not tall, so the height asked for here came down and a breadth-to-height ratio was added.
  */
 const EXPECTED: Record<string, { length: number; muzzle: [number, number, number]; engine: [number, number, number]; maxTriangles: number }> = {
   reaper_capital: { length: 20, muzzle: [0, -1.478, 1.821], engine: [0, 0, -9.913], maxTriangles: 14_000 },
-  harbinger: { length: 24, muzzle: [0, -2.026, 2.217], engine: [0, 0, -11.819], maxTriangles: 15_000 },
+  harbinger: { length: 24, muzzle: [0, -2.026, 2.217], engine: [0, 0, -11.819], maxTriangles: 15_500 },
   reaper_destroyer: { length: 1.6, muzzle: [0, -0.196, 0.028], engine: [0, 0, -0.765], maxTriangles: 11_500 },
 };
 
@@ -68,17 +74,48 @@ describe('a capital Reaper is a body with limbs, not limbs with a body', () => {
     expect(limbs.length).toBeLessThan(body.length);
     expect(body.width / limbs.width).toBeGreaterThan(0.5);
     expect(body.width / overall).toBeGreaterThan(0.2);
-    expect(body.height / overall).toBeGreaterThan(0.18);
+    // Broad and shallow, as the references show it: a spear seen from above, a blade seen from the side.
+    expect(body.height / overall).toBeGreaterThan(0.12);
+    expect(body.height / overall).toBeLessThan(0.17);
+    expect(body.width / body.height).toBeGreaterThan(1.35);
     // The limbs still reach well beyond the hood, and still spread wider than it.
     expect(limbs.to - body.to).toBeGreaterThan(overall * 0.3);
     expect(limbs.width).toBeGreaterThan(body.width * 1.4);
   });
 
-  it('the destroyer keeps its build: four heavy legs under a compact body', () => {
+  it('the destroyer is a kite-shaped shield over four heavy legs', () => {
     const body = extent('reaper_destroyer', isBody), limbs = extent('reaper_destroyer', isLimb);
-    expect(body.width / limbs.width).toBeCloseTo(0.32, 1);
+    // The shield's wing tips reach nearly half the spread of the legs (the cone it replaced reached a third).
+    expect(body.width / limbs.width).toBeCloseTo(0.46, 1);
     expect(body.length / 1.6).toBeCloseTo(0.55, 1);
+    expect(limbs.width).toBeGreaterThan(body.width * 1.8);
   });
+
+  it.each(['reaper_capital', 'harbinger', 'reaper_destroyer'])('%s: the mantle is widest at its shoulders, abaft the abdomen, and flares to them from a needle tail', (classId) => {
+    const template = getShipTemplate(classId);
+    template.group.updateMatrixWorld(true);
+    const hull = template.group.getObjectByName('hull') as THREE.Mesh<THREE.BufferGeometry>;
+    const p = hull.geometry.getAttribute('position'), v = new THREE.Vector3();
+    let from = Infinity, to = -Infinity;
+    const points: THREE.Vector3[] = [];
+    for (let i = 0; i < p.count; i++) { points.push(v.fromBufferAttribute(p, i).applyMatrix4(hull.matrixWorld).clone()); from = Math.min(from, v.z); to = Math.max(to, v.z); }
+    const halfWidthAt = (share: number): number => {
+      const z = from + (to - from) * share, slice = (to - from) * 0.03;
+      return Math.max(...points.filter((q) => Math.abs(q.z - z) < slice).map((q) => Math.abs(q.x)));
+    };
+    let widest = 0, widestAt = 0;
+    for (let share = 0.05; share <= 0.95; share += 0.02) { const w = halfWidthAt(share); if (w > widest) { widest = w; widestAt = share; } }
+    // The tail is at 0, the hood's face at 1.
+    expect(widestAt).toBeGreaterThan(0.55);
+    expect(widestAt).toBeLessThan(0.8);
+    expect(halfWidthAt(0.2) / widest).toBeLessThan(0.28);
+    expect(halfWidthAt(0.92) / widest).toBeLessThan(0.9);
+    // The dark panels either side of the spine are part of the structure, not detail.
+    const dark = template.group.getObjectByName('hullDark') as THREE.Mesh<THREE.BufferGeometry>;
+    expect(dark.geometry.getAttribute('position').count / 3).toBeGreaterThan(400);
+    expect(DETAIL_MESH_NAMES.has('hullDark')).toBe(false);
+  });
+
 });
 
 describe('rebuilt Reaper hulls', () => {

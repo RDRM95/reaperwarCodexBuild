@@ -214,8 +214,10 @@ export const SHIP_CLASSES: Record<string, ShipClassDef> = {
     crewQuality: 1.05,
     hardpoints: [
       { weaponId: 'omaha_spinal', offset: [0, 0, 850], facing: 0, count: 1 },
-      { weaponId: 'alliance_broadside', offset: [60, 12, 200], facing: 90, count: 6 },
-      { weaponId: 'alliance_broadside', offset: [-60, 12, 200], facing: -90, count: 6 },
+      { weaponId: 'alliance_broadside', offset: [60, 12, 200], facing: 90, count: 4 },
+      { weaponId: 'alliance_broadside', offset: [-60, 12, 200], facing: -90, count: 4 },
+      // Nuclear battery (AU): missile cells on the hull's back, where 2 broadside mounts a side stood.
+      { weaponId: 'nuclear_battery', offset: [0, 52, 120], facing: 0, count: 4 },
       { weaponId: 'gardian', offset: [0, 48, 300], facing: 0, count: 12 },
     ],
     pointValue: 850,
@@ -246,8 +248,10 @@ export const SHIP_CLASSES: Record<string, ShipClassDef> = {
     crewQuality: 1.18,
     hardpoints: [
       { weaponId: 'aegis_nova_command', offset: [0, -38, 760], facing: 0, count: 1 },
-      { weaponId: 'alliance_broadside', offset: [51, 9, 145], facing: 90, count: 6 },
-      { weaponId: 'alliance_broadside', offset: [-51, 9, 145], facing: -90, count: 6 },
+      { weaponId: 'alliance_broadside', offset: [51, 9, 145], facing: 90, count: 4 },
+      { weaponId: 'alliance_broadside', offset: [-51, 9, 145], facing: -90, count: 4 },
+      // Nuclear battery (AU): missile cells on the hull's back, where 2 broadside mounts a side stood.
+      { weaponId: 'nuclear_battery', offset: [0, 40, 90], facing: 0, count: 4 },
       { weaponId: 'gardian', offset: [0, 38, 250], facing: 0, count: 10 },
     ],
     pointValue: 2750,
@@ -278,8 +282,10 @@ export const SHIP_CLASSES: Record<string, ShipClassDef> = {
     crewQuality: 1.35,
     hardpoints: [
       { weaponId: 'valkyrie_nova', offset: [0, 0, 920], facing: 0, count: 1 },
-      { weaponId: 'alliance_broadside', offset: [65, 12, 180], facing: 90, count: 8 },
-      { weaponId: 'alliance_broadside', offset: [-65, 12, 180], facing: -90, count: 8 },
+      { weaponId: 'alliance_broadside', offset: [65, 12, 180], facing: 90, count: 6 },
+      { weaponId: 'alliance_broadside', offset: [-65, 12, 180], facing: -90, count: 6 },
+      // Nuclear battery (AU): missile cells on the hull's back, where 2 broadside mounts a side stood.
+      { weaponId: 'nuclear_battery', offset: [0, 54, 110], facing: 0, count: 6 },
       { weaponId: 'gardian', offset: [0, 50, 290], facing: 0, count: 12 },
     ],
     pointValue: 6400,
@@ -312,8 +318,10 @@ export const SHIP_CLASSES: Record<string, ShipClassDef> = {
       { weaponId: 'kronos_lance', offset: [0, -60, 2450], facing: 0, count: 1 },
       { weaponId: 'hyper_railgun', offset: [0, 210, 900], facing: 0, count: 2 },
       { weaponId: 'hyper_railgun', offset: [0, -190, 500], facing: 0, count: 2 },
-      { weaponId: 'alliance_broadside', offset: [330, 30, 300], facing: 90, count: 12 },
-      { weaponId: 'alliance_broadside', offset: [-330, 30, 300], facing: -90, count: 12 },
+      { weaponId: 'alliance_broadside', offset: [330, 30, 300], facing: 90, count: 10 },
+      { weaponId: 'alliance_broadside', offset: [-330, 30, 300], facing: -90, count: 10 },
+      // Nuclear battery (AU): missile cells on the hull's back, where 2 broadside mounts a side stood.
+      { weaponId: 'nuclear_battery', offset: [0, 130, 200], facing: 0, count: 8 },
       { weaponId: 'gardian', offset: [0, 120, 600], facing: 0, count: 24 },
     ],
     pointValue: 16000,
@@ -488,8 +496,10 @@ export const SHIP_CLASSES: Record<string, ShipClassDef> = {
       { weaponId: 'imperator_siege_rail', offset: [150, 0, 2050], facing: 0, count: 1 },
       { weaponId: 'imperator_siege_rail', offset: [-150, 0, 2050], facing: 0, count: 1 },
       { weaponId: 'hyper_railgun', offset: [0, 240, 700], facing: 0, count: 2 },
-      { weaponId: 'alliance_broadside', offset: [260, 30, 200], facing: 90, count: 10 },
-      { weaponId: 'alliance_broadside', offset: [-260, 30, 200], facing: -90, count: 10 },
+      { weaponId: 'alliance_broadside', offset: [260, 30, 200], facing: 90, count: 8 },
+      { weaponId: 'alliance_broadside', offset: [-260, 30, 200], facing: -90, count: 8 },
+      // Nuclear battery (AU): missile cells on the hull's back, where 2 broadside mounts a side stood.
+      { weaponId: 'nuclear_battery', offset: [0, 150, 120], facing: 0, count: 6 },
       { weaponId: 'gardian', offset: [0, 140, 500], facing: 0, count: 20 },
     ],
     pointValue: 13000,
@@ -802,8 +812,10 @@ export const SHIP_CLASSES: Record<string, ShipClassDef> = {
     crewQuality: 1.17,
     hardpoints: [
       { weaponId: 'cerberus_hades_spinal', offset: [0, -24, 850], facing: 0, count: 1 },
-      { weaponId: 'cerberus_omega_battery', offset: [68, 18, 135], facing: 90, count: 8 },
-      { weaponId: 'cerberus_omega_battery', offset: [-68, 18, 135], facing: -90, count: 8 },
+      { weaponId: 'cerberus_omega_battery', offset: [68, 18, 135], facing: 90, count: 6 },
+      { weaponId: 'cerberus_omega_battery', offset: [-68, 18, 135], facing: -90, count: 6 },
+      // Nuclear battery (AU): missile cells on the hull's back, where 2 broadside mounts a side stood.
+      { weaponId: 'nuclear_battery', offset: [0, 50, 60], facing: 0, count: 4 },
       { weaponId: 'gardian', offset: [0, 47, 300], facing: 0, count: 16 },
     ],
     pointValue: 1450,

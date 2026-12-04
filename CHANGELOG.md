@@ -1,5 +1,47 @@
 # Changelog
 
+## Unreleased — the human line, more hulls from the references, a one-file build
+
+- The Alliance cruiser and dreadnought are rebuilt as the games' designs: a narrow spine with the main gun, a side hull either side tipped low outboard, gun rails running out ahead of the bow, drives at the side hulls' ends, blue flashes on the flanks. The dreadnought is an upper hull over two keel hulls with drives high and low.
+- The Cerberus cruiser and dreadnought are those hulls in white, black and orange, with dark strakes and fins.
+- The geth cruiser is the dreadnought's humped design at half the size, in pale plating.
+- The turian cruiser has its long two-rail bow and its cluster of swept wings aft, the great pair flashed in red.
+- The Destiny Ascension has four swept surfaces, a cross from ahead.
+- New: `node scripts/standalone-build.mjs` writes the whole game into one HTML file that opens from disk by double-click, with no server or install.
+- Nothing in the simulation is changed. See `docs/apex/REFERENCE_ATLAS_2026-12-04.md`.
+
+## Unreleased — hulls from the reference atlas
+
+- Rebuilt from the owner's reference pictures: the UNSC Marathon cruiser and Infinity (armour blocks, stepped bows, raised bridges), the Covenant CCS battlecruiser (head, neck, broad shield, stern block) and CAS assault carrier (hooked fore body, wings aft, thin tail), and the geth dreadnought, which is now the humped dark carapace with a gun pod slung below its bow, not the cruiser enlarged.
+- Reapers reshaped: the body is broad, shallow and peaked, widest at the shoulders and drawn out to twin tail blades, with dark ribbed flank panels, folded belly arms and keel lights. Harbinger has its four lesser eyes. The destroyer is a kite-shaped shield over its legs. Limbs, emitter and behaviour are unchanged.
+- Wounds are drawn out along the way the blow was going. A ship killed by guns may now be left a whole, dark, burning hulk; a drive core going is kept for about a quarter of dreadnought deaths (it was most of them).
+- Nothing in the simulation is changed, and no reference picture is in the repository. See `docs/apex/REFERENCE_ATLAS_2026-12-03.md`.
+
+## Unreleased — hull damage, destruction and plating
+
+- A destroyed ship is torn, not taken apart. Its hull parts along ragged, glowing tears into sections of itself, which drift, tumble, burn, cook off, cool and crumble. How it dies depends on what it is and what killed it: a frigate's back is broken or it is gutted by fire; a cruiser's magazines go one after another; a carrier's hangar cooks off down one flank and it splits along its length; a dreadnought's core breaches and leaves its bow and stern adrift; a fighter bursts or spirals off its line trailing fire; a beam slices a hull along the beam's own line; a warhead inside leaves the ends and no middle; a blast shatters it. A Reaper's staged death is kept, and its body is now opened and parted with its limbs coming away whole. The pieces of ship model that used to be flung apart are gone.
+- Ships near the camera show how badly they are hurt, in five levels: holes where they were hit, scorching, fire seen inside, failing lights and drive, venting.
+- Heavier hits throw plating and leave their hole; sparks leave the hull, not the shot.
+- Hull plating: every non-Reaper hull's armour is drawn in plates 25 m by 12 m, in the shader of materials the fleets already share. No geometry, texture or draw call is added, and models and colours are unchanged.
+- Nothing in the simulation is changed. See `docs/apex/DESTRUCTION_2026-12-03.md`.
+
+## Unreleased — long range, the opening volley, nuclear detonations
+
+- Conventional spinal guns out-range the Reaper beam (a dreadnought's 74 km, a cruiser's 60, against 54) and a fleet opens with them together: each kind of forward spinal gun in a fleet holds until most bear, then fires within 0.7 s, each gun at its own moment. A fleet that has not yet joined the battle comes on as one formation with its screen drawn in to its gun line. Reapers are unchanged. Measured: the allied line fires first in every standard battle (it never did); canon battles are still Reaper victories, with the Reapers hurt more. See `docs/apex/OPENING_VOLLEY_2026-11-26.md`.
+- Nuclear detonations have their own picture in vacuum: a flash, luminous vapour that cools in a second or two, fragments where hull was struck, the camera's exposure answering. A HADES penetrator's warhead goes off a beat after the strike, inside the hull, as light through the plating, in five tiers that differ in kind; an external warhead (the two missiles that carry one) stands off the surface that stopped it. Two draw calls for all of them. See `docs/apex/NUCLEAR_DETONATIONS_2026-11-26.md`.
+- The guns built to kill capital ships are drawn heavier in flight and at the muzzle (HADES gun, Aegis, NOVA Array, KRONOS Lance).
+- New AU weapon, the nuclear battery: guided missiles with external nuclear warheads on the six AU super-dreadnoughts (Omaha, Cerberus Omaha, Aegis, Valkyrie, Imperator, Titan), in place of two broadside mounts a side. A barrier that is up stops a strike and loses twice what it stopped; point defence can shoot the missiles down. No canon hull is changed.
+- New sounds for nuclear detonations. Settings → Audio → Sound in space: Observer or Silent vacuum.
+- Settings → Graphics → Flashes (Full or Reduced) and Camera shake (Full, Half, Off).
+
+## Unreleased — the bridge
+
+- The Cockpit camera on a warship stands on a modelled bridge: a commanding officer's deck and rail, a helm pit, crew stations, windows round the bow, in three sizes and seven navies' fittings. Its displays and tactical plot read the ship; its lamps answer damage and the ship's own guns. Six draw calls while in use, none otherwise. Settings → Graphics → Bridge interiors turns it off. See `docs/apex/BRIDGE_INTERIOR_2026-11-25.md`.
+- The arrow keys turn the head in the Cockpit camera; it looks ahead again when they are let go.
+- Fixed: the Cockpit camera's wider lens lasted a third of a second; its seat (and the Reaper view's brow) were placed by the battle's level instead of the hull's own, so they were off a hull drawn rolled; a warship's seat was inside four hull models and far above most others.
+- Fixed: the cockpit's words stayed on screen after its ship was lost.
+- The tactical overlay is cut to the bridge's windows while on a bridge.
+
 ## 0.14.0 — AU Worlds, persistent civilizations and fleet summaries
 
 - Added a separate AU Worlds hub with aligned Alliance/Cerberus, First Contact victors, the Prothean warning of 1800, independent FTL, Prothean victory, past cycles and an explicitly labelled HFY branch. Existing timelines remain available; ordinary new branches leave Reaper technology unchanged and use declared tradeoffs.

@@ -10,6 +10,9 @@ describe('Destiny Ascension swept fan geometry', () => {
     const bounds = new THREE.Box3().setFromObject(ship.group).getSize(new THREE.Vector3());
     expect(bounds.x).toBeGreaterThan(9);
     expect(bounds.z).toBeGreaterThan(12);
+    // Four swept surfaces, not two: a cross from ahead. The upper and lower pair are the shorter.
+    expect(bounds.y).toBeGreaterThan(5.5);
+    expect(bounds.y).toBeLessThan(bounds.x * 0.7);
     expect(ship.lengthUnits).toBe(16);
     expect(ship.engineNodes).toHaveLength(1);
     expect(ship.muzzle?.z).toBeGreaterThan(7);

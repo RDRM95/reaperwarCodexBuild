@@ -81,6 +81,15 @@ export const PALETTES: Record<string, FactionPalette> = {
     windows: new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xd8e8ff, emissiveIntensity: 2.2 }),
     glow: new THREE.MeshBasicMaterial({ color: 0xe8f0ff, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }),
   },
+  // The dreadnought alone among geth hulls is dark: gunmetal carapace plates over black structure, blue lights.
+  geth_dreadnought: {
+    hull: std(0x474c57, { metalness: 0.55, roughness: 0.5 }),
+    hullDark: std(0x23272f, { metalness: 0.65, roughness: 0.55 }),
+    accent: std(0x5f6572, { metalness: 0.55, roughness: 0.46 }),
+    engine: new THREE.MeshStandardMaterial({ color: 0xc8dcff, emissive: 0x8fb4ff, emissiveIntensity: 3, roughness: 0.3, metalness: 0 }),
+    windows: new THREE.MeshStandardMaterial({ color: 0xbcd0ff, emissive: 0x5f8cff, emissiveIntensity: 2.4 }),
+    glow: new THREE.MeshBasicMaterial({ color: 0xa8c4ff, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }),
+  },
   quarian: {
     hull: std(0xb59d78, { metalness: 0.4, roughness: 0.6 }),
     hullDark: std(0x4a3f33, { metalness: 0.5, roughness: 0.6 }),
@@ -98,6 +107,10 @@ export const PALETTES: Record<string, FactionPalette> = {
     glow: new THREE.MeshBasicMaterial({ color: 0x9fe0ff, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }),
   },
 };
+
+// The turian cruiser carries the red wing flash the references show; everything else is the fleet's own material,
+// so the cruiser batches with the other turian hulls.
+PALETTES.turian_cruiser = { ...PALETTES.turian, accent: std(0xb23a2c, { metalness: 0.3, roughness: 0.5 }) };
 
 export const paletteFor = (faction: string): FactionPalette => PALETTES[faction] ?? PALETTES.alliance;
 
