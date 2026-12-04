@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased — the human line, more hulls from the references, a one-file build
+
+- The Alliance cruiser and dreadnought are rebuilt as the games' designs: a narrow spine with the main gun, a side hull either side tipped low outboard, gun rails running out ahead of the bow, drives at the side hulls' ends, blue flashes on the flanks. The dreadnought is an upper hull over two keel hulls with drives high and low.
+- The Cerberus cruiser and dreadnought are those hulls in white, black and orange, with dark strakes and fins.
+- The geth cruiser is the dreadnought's humped design at half the size, in pale plating.
+- The turian cruiser has its long two-rail bow and its cluster of swept wings aft, the great pair flashed in red.
+- The Destiny Ascension has four swept surfaces, a cross from ahead.
+- New: `node scripts/standalone-build.mjs` writes the whole game into one HTML file that opens from disk by double-click, with no server or install.
+- Nothing in the simulation is changed. See `docs/apex/REFERENCE_ATLAS_2026-12-04.md`.
+
 ## Unreleased — hulls from the reference atlas
 
 - Rebuilt from the owner's reference pictures: the UNSC Marathon cruiser and Infinity (armour blocks, stepped bows, raised bridges), the Covenant CCS battlecruiser (head, neck, broad shield, stern block) and CAS assault carrier (hooked fore body, wings aft, thin tail), and the geth dreadnought, which is now the humped dark carapace with a gun pod slung below its bow, not the cruiser enlarged.

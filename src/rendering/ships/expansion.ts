@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { BuiltShip } from './types';
 import { buildReaperCapital, buildReaperDestroyer } from './reaper';
 import { buildPastCycleCruiser, buildPastCycleDreadnought } from './auHumanity';
-import { buildAllianceCruiser, buildAllianceDreadnought } from './alliance';
+import { buildAllianceCruiser, buildAllianceDreadnought } from './humanLine';
 
 interface Style { hull:number; trim:number; engine:number; lengthM:number; family:'axiom'|'exile'|'compact' }
 

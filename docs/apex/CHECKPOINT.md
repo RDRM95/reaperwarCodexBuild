@@ -2,9 +2,29 @@
 
 Lead engineer's running checkpoint for the handover of 9 November 2026 (priorities P1–P8). Short by design; the evidence lives in the files it names.
 
-## State on 3 Dec 2026 (later) — the reference atlas
+## State on 4 Dec 2026 — the atlas, second pass, and a build to play
 
 Read this section first. Everything below it is older.
+
+**The owner's request, in their words:** "update , new build i can play, continue all tasks".
+
+**The playable build.** The live site and `PLAY_LOCAL_GPU.cmd` both build from `codex/apex-combat-overhaul`, which has nothing after 16 Nov. This branch (`claude/beautiful-volta-kq8793`) is the only place the bridge, the combat brief, destruction and the atlas work exist. Running the Pages deploy workflow on this branch was **refused by the session's permission rules**; it was not worked round. Instead `scripts/standalone-build.mjs` writes the whole game into one HTML file that opens from disk (checked by `scripts/standalone-check.mjs`), and that file was sent to the owner. **Open for the owner:** a pull request into `codex/apex-combat-overhaul` and its merge, which is what puts this on the live site and in the launcher. None has been opened; the session's rules need the owner to ask.
+
+**Done** (`docs/apex/REFERENCE_ATLAS_2026-12-04.md`, with provenance per model):
+- `src/rendering/ships/humanLine.ts`: the Alliance cruiser and dreadnought rebuilt as the games' designs (spine, tipped side hulls, gun rails, drives at the side hulls' ends), and the Cerberus cruiser and dreadnought built on the same drawings with dark strakes and fins. The 10 Nov flat-deck dreadnought and cruiser are superseded; the carrier keeps its deck.
+- `geth.ts`: the geth cruiser is the dreadnought's carapace design at 520 m, in pale plating.
+- `turian.ts`: the turian cruiser from the one replica picture; `PALETTES.turian_cruiser` adds a red wing flash and shares every other material with the fleet.
+- `asari.ts`: the Destiny Ascension has its upper and lower swept surfaces.
+
+**Worth knowing:**
+- A module worker cannot be started from a page opened over `file://`, even from a Blob; a classic one can. The one-file build rewrites the worker's start for that.
+- Do not `git stash` while a browser-suite run is starting: its web server builds from the working tree.
+
+**Not done, and why:** the Alliance carrier is now the odd one out among Alliance capital ships and needs a design decision (the atlas has no verified carrier); asari, salarian and quarian capital hulls have no usable pictures; nothing was seen on a graphics card; the scene carries 13.5 % more triangles in an Alliance battle of 2,129 ships (main-thread cost unchanged).
+
+## State on 3 Dec 2026 (later) — the reference atlas
+
+Everything below this line is older than the section above.
 
 **The owner's requests, in their words:** (with the archive `APEX_Ship_Reference_Atlas_v2` attached) "this is the pack, update game when possible, but quality and your tasking choice"; then "same upgrade and refinement to reapers too! continue".
 

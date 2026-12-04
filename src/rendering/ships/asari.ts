@@ -81,7 +81,8 @@ export function buildAsariDreadnought(): BuiltShip {
  * Destiny Ascension: broad asymmetric-looking-at-angle swept fan, not an
  * enlarged Asari cruiser with four detached claws. The original procedural
  * interpretation is guided by the user-supplied Destiny Ascension comparison
- * (fan concept), NOT by an extracted/approved game mesh.
+ * (fan concept), NOT by an extracted/approved game mesh. That sheet's front and side views show four swept
+ * surfaces, not two: the upper and lower pair were added on 4 Dec 2026.
  * Geometry is folded into five existing materials for fleet scalability.
  */
 export function buildDestinyAscension(): BuiltShip {
@@ -128,6 +129,25 @@ export function buildDestinyAscension(): BuiltShip {
       const x = side * (1.30 + i * 0.14);
       parts.hullDark.push(at(taperedBox(0.28, 0.07, 0.75, 0.45, 0.95), x, 0.25, z));
     }
+  }
+
+  // The same swept surfaces stood on end, above and below: from ahead the ship is a cross about its collar, as the
+  // owner's reference sheet draws it (4 Dec 2026). They are shorter than the lateral pair.
+  for (const up of [1, -1]) {
+    const outline = new THREE.Shape();
+    const points: Array<[number, number]> = [[0.24, 4.5], [0.84, 4.0], [1.92, 2.7], [3.45, -1.3], [5.05, -5.95], [4.10, -6.25], [1.45, -5.10], [0.16, -4.40]];
+    outline.moveTo(...points[0]);
+    for (let i = 1; i < points.length; i++) outline.lineTo(...points[i]);
+    outline.closePath();
+    const fin = new THREE.ExtrudeGeometry(outline, { depth: 0.16, bevelEnabled: false, steps: 1, curveSegments: 3 });
+    fin.rotateX(Math.PI / 2);
+    fin.translate(0, 0.08, 0);
+    fin.scale(0.62, 1, 1);
+    fin.rotateZ(up * Math.PI / 2);
+    parts.hull.push(fin);
+    const edge = new THREE.CatmullRomCurve3([[0.24, 4.5], [0.84, 4.0], [1.92, 2.7], [3.45, -1.3], [5.05, -5.95]].map(([x, z]) => new THREE.Vector3(0, up * x * 0.62, z)));
+    parts.accent.push(taperedTube(edge, t => 0.16 * (1 - 0.72 * t), 30, 7, 0.76));
+    for (let i = 0; i < 4; i++) parts.windows.push(at(new THREE.BoxGeometry(0.2, 0.05, 0.4), 0, up * (0.95 + i * 0.1), -3.6 + i * 1.3));
   }
 
   // Central command hull and coaxial cannon run between the swept surfaces.

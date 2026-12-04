@@ -11,7 +11,8 @@ import type { BuiltShip } from '@/rendering/ships/types';
  * modules) on a rounded hull. What the simulation and the effects read off each model is unchanged.
  *
  * The geth dreadnought was rebuilt again on 3 Dec 2026 from the owner's reference atlas, which shows a different
- * ship from the ringed tube it had been: its own case is at the end.
+ * ship from the ringed tube it had been, and the cruiser on 4 Dec, which the references show as the same design
+ * at half the size. Their case is after the quarian's.
  */
 const meshes = (ship: BuiltShip) => ship.group.children.filter((c): c is THREE.Mesh<THREE.BufferGeometry> => (c as THREE.Mesh).isMesh);
 const points = (mesh: THREE.Mesh<THREE.BufferGeometry>) => (mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry).getAttribute('position');
@@ -26,7 +27,6 @@ const round = (values: number[]) => values.map(v => +v.toFixed(4));
 
 // Length, muzzle and engine nodes as measured on the box models; triangles before and after.
 const EXPECTED = [
-  { name: 'geth cruiser', build: buildGethCruiser, length: 5.2, muzzle: [0, 0, 2.76], engines: [[0.26, 0, -2.72], [-0.26, 0, -2.72]], before: 676, after: 944 },
   { name: 'quarian heavy cruiser', build: buildQuarianHeavy, length: 8.2, muzzle: [0, 0.1, 4.264], engines: [[0.45, 0.25, -4.32], [-0.45, 0.25, -4.32], [0, -0.3, -4.32]], before: 720, after: 928 },
 ] as const;
 
@@ -54,25 +54,12 @@ describe('geth and quarian capital hulls', () => {
     expect(reach).toBeCloseTo(expected.muzzle[2], 3);
   });
 
-  it('the geth cruiser keeps the head and optic, between forward-swept mandibles, and has no ring', () => {
-    const ship = buildGethCruiser(), L = ship.lengthUnits;
-    // One optic on the centre line at the head, ahead of every flank light.
-    const lit = part(ship, 'windows');
-    let optic = -Infinity;
-    for (let i = 0; i < lit.count; i++) if (Math.hypot(lit.getX(i), lit.getY(i)) < L * 0.05) optic = Math.max(optic, lit.getZ(i));
-    expect(optic).toBeGreaterThan(L * 0.3);
-    // Mandible tips: dark, well off the centre line, as far forward as the muzzle.
-    const dark = part(ship, 'hullDark');
-    let tip = 0;
-    for (let i = 0; i < dark.count; i++) if (dark.getZ(i) > ship.muzzle!.z - L * 0.02) tip = Math.max(tip, Math.abs(dark.getX(i)));
-    expect(tip).toBeGreaterThan(L * 0.15);
-    const noRing = new THREE.Box3().setFromBufferAttribute(part(ship, 'accent') as THREE.BufferAttribute);
-    expect(noRing.max.x).toBeLessThan(0.5);
-  });
-
-  it('the geth dreadnought is the humped carapace of the references: gun pod slung below the bow, wells in a flat tail', () => {
-    const ship = buildGethDreadnought(), L = ship.lengthUnits;
-    expect(L).toBe(11);
+  it.each([
+    { name: 'dreadnought', build: buildGethDreadnought, length: 11, ceiling: 9000 },
+    { name: 'cruiser', build: buildGethCruiser, length: 5.2, ceiling: 3200 },
+  ])('the geth $name is the humped carapace of the references: gun pod slung below the bow, wells in a flat tail', ({ build, length, ceiling }) => {
+    const ship = build(), L = ship.lengthUnits;
+    expect(L).toBe(length);
     expect(meshes(ship).map(m => m.name).sort()).toEqual(['accent', 'engine', 'hull', 'hullDark', 'windows']);
     let triangles = 0;
     for (const mesh of meshes(ship)) {
@@ -80,7 +67,7 @@ describe('geth and quarian capital hulls', () => {
       expect(volume(mesh), mesh.name).toBeGreaterThan(0);
       expect(Array.from(points(mesh).array).every(Number.isFinite)).toBe(true);
     }
-    expect(triangles).toBeLessThan(9000);
+    expect(triangles).toBeLessThan(ceiling);
     const box = new THREE.Box3().setFromObject(ship.group), size = box.getSize(new THREE.Vector3());
     expect(size.z).toBeCloseTo(L, 1);
     expect(size.x / L).toBeGreaterThan(0.24);
@@ -110,7 +97,7 @@ describe('geth and quarian capital hulls', () => {
     expect(muzzle.y / L).toBeLessThan(-0.05);
     const dark = part(ship, 'hullDark');
     let reach = -Infinity;
-    for (let i = 0; i < dark.count; i++) if (Math.hypot(dark.getX(i), dark.getY(i) - muzzle.y) < 0.12) reach = Math.max(reach, dark.getZ(i));
+    for (let i = 0; i < dark.count; i++) if (Math.hypot(dark.getX(i), dark.getY(i) - muzzle.y) < L * 0.011) reach = Math.max(reach, dark.getZ(i));
     expect(reach).toBeCloseTo(muzzle.z, 3);
     // Three wells in the tail's back, each with a light at its centre, and three drives under the tail.
     const lit = part(ship, 'windows'), wells = new Set<string>();
@@ -121,6 +108,17 @@ describe('geth and quarian capital hulls', () => {
       expect(node.z / L).toBeLessThan(-0.3);
       expect(box.containsPoint(node)).toBe(true);
     }
+  });
+
+  it('the two geth capitals are one design, told apart by size, by colour and by how finely they are drawn', () => {
+    const cruiser = buildGethCruiser(), dreadnought = buildGethDreadnought();
+    const size = (ship: BuiltShip) => new THREE.Box3().setFromObject(ship.group).getSize(new THREE.Vector3()).divideScalar(ship.lengthUnits);
+    expect(size(cruiser).x).toBeCloseTo(size(dreadnought).x, 2);
+    expect(size(cruiser).y).toBeCloseTo(size(dreadnought).y, 1);
+    const count = (ship: BuiltShip) => meshes(ship).reduce((n, m) => n + points(m).count / 3, 0);
+    expect(count(cruiser)).toBeLessThan(count(dreadnought) * 0.65);
+    const colour = (ship: BuiltShip) => ((ship.group.getObjectByName('hull') as THREE.Mesh).material as THREE.MeshStandardMaterial).color.getHSL({ h: 0, s: 0, l: 0 }).l;
+    expect(colour(cruiser)).toBeGreaterThan(colour(dreadnought) + 0.2);
   });
 
   it('the quarian heavy cruiser keeps its bolted-on modules and carries stub wings', () => {

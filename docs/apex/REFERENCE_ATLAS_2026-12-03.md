@@ -77,6 +77,8 @@ Triangles are for the whole model. "Before" is the last commit.
 
 ## Compared and left alone
 
+> A second survey on 4 Dec took most of these up: see `REFERENCE_ATLAS_2026-12-04.md`.
+
 Alliance dreadnought, Alliance fighter, turian cruiser, geth cruiser and the Oculus were rendered and compared in the same survey and were not rebuilt in this pass: the five above were further from their pictures. The other factions' hulls were not surveyed. The pack's catalogue lists many ships the game does not have; none was added.
 
 ## In a battle

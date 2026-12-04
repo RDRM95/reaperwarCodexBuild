@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { getShipTemplate, instantiateShip } from '@/rendering/ships';
-import { buildAllianceAegis, buildAllianceDreadnought, buildAllianceOmaha } from '@/rendering/ships/alliance';
+import { buildAllianceAegis, buildAllianceOmaha } from '@/rendering/ships/alliance';
+import { buildAllianceDreadnought } from '@/rendering/ships/humanLine';
 import { buildHarbinger, buildReaperCapital, buildReaperDestroyer } from '@/rendering/ships/reaper';
 import { buildBarrierGeometry, HullBarriers } from '@/rendering/barriers';
 
@@ -30,7 +31,8 @@ describe('original hull silhouettes and impact shells', () => {
     for (const ship of [ordinary, omaha]) {
       const size = bounds(ship.group);
       expect(size.z / size.x).toBeGreaterThan(3);
-      expect(size.z / size.y).toBeGreaterThan(6);
+      // The line dreadnought is the references' hull, an upper hull over two keels: deeper than the Omaha's gunship hull.
+      expect(size.z / size.y).toBeGreaterThan(ship === omaha ? 6 : 5.5);
       expect(ship.muzzle!.z).toBeGreaterThan(ship.lengthUnits * 0.4);
       expect(ship.engineNodes.every(p => p.z < 0)).toBe(true);
       expect(ship.group.children.filter(c => (c as THREE.Mesh).isMesh)).toHaveLength(5);
