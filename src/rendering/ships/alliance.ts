@@ -50,63 +50,6 @@ export function assemble(parts: Parts, faction: string, engineNodes: THREE.Vecto
   return { group, engineNodes, lengthUnits, muzzle, glowColor };
 }
 
-/** The heavy three-rail gunship hull that the Omaha, Aegis and Valkyrie classes are built on: long gun keel,
- * armoured rails, forward bridge and broadside sponsons, six drives. Decorative parts merge into five meshes.
- * The line dreadnought and cruiser have their own hulls below.
- */
-function buildAllianceGunship(L: number): BuiltShip {
-  const parts = newParts();
-  const beam = L * 0.28;
-  const height = L * 0.075;
-  const gunZ = L * 0.48;
-  // Continuous ventral accelerator, flanked by pale armour rails.
-  parts.hullDark.push(at(taperedBox(beam * 0.23, height * 0.65, L * 0.9, 0.65, 1), 0, -height * 0.22, 0));
-  for (const side of [-1, 1]) {
-    parts.hull.push(at(taperedBox(beam * 0.27, height, L * 0.82, 0.38, 0.85, { frontHeight: 0.45 }), side * beam * 0.19, 0, L * 0.01));
-    // Stepped slab sponsons; no swept aircraft wings on capital hulls.
-    parts.hull.push(at(taperedBox(beam * 0.25, height * 0.65, L * 0.55, 0.65, 0.9), side * beam * 0.36, -height * 0.08, -L * 0.055));
-    parts.hullDark.push(at(new THREE.BoxGeometry(beam * 0.045, height * 0.25, L * 0.44), side * beam * 0.49, 0, -L * 0.045));
-    parts.accent.push(at(new THREE.BoxGeometry(beam * 0.035, height * 0.025, L * 0.56), side * beam * 0.25, height * 0.51, -L * 0.02));
-    const batteries = 6;
-    for (let i = 0; i < batteries; i++) {
-      const z = -L * 0.24 + i * L * 0.42 / Math.max(1, batteries - 1);
-      parts.hullDark.push(at(new THREE.BoxGeometry(beam * 0.09, height * 0.18, L * 0.035), side * beam * 0.42, height * 0.35, z));
-      parts.hullDark.push(at(rot(zCylinder(L * 0.0035, L * 0.0035, beam * 0.14, 6), 0, side * Math.PI / 2, 0), side * beam * 0.49, height * 0.4, z));
-    }
-    parts.windows.push(...plateStrip(8, L * 0.007, L * 0.004, L * 0.018,
-      new THREE.Vector3(side * beam * 0.20, height * 0.42, -L * 0.29), new THREE.Vector3(side * beam * 0.20, height * 0.42, L * 0.22)));
-    // Bow GARDIAN blisters stay small against the spinal housing.
-    for (const z of [L * 0.18, L * 0.28]) parts.hullDark.push(at(new THREE.SphereGeometry(L * 0.009, 8, 6), side * beam * 0.24, height * 0.48, z));
-  }
-  parts.hull.push(at(taperedBox(beam * 0.47, height * 0.65, L * 0.22, 0.22, 1, { frontHeight: 0.18 }), 0, height * 0.05, L * 0.33));
-  parts.hullDark.push(at(zCylinder(L * 0.017, L * 0.021, L * 0.12, 12), 0, -height * 0.12, L * 0.43));
-  // Forward command block, behind the armoured bow, rather than a rear tower.
-  parts.hull.push(at(taperedBox(beam * 0.28, height * 0.55, L * 0.20, 0.65, 1), 0, height * 0.66, L * 0.12));
-  parts.hullDark.push(at(taperedBox(beam * 0.18, height * 0.46, L * 0.09, 0.75, 1), 0, height * 1.03, L * 0.10));
-  parts.windows.push(at(new THREE.BoxGeometry(beam * 0.19, height * 0.06, L * 0.035), 0, height * 1.14, L * 0.13));
-  // Reinforced channel and recoil braces.
-  for (const side of [-1, 1]) {
-    parts.hull.push(at(taperedBox(beam * 0.09, height * 0.8, L * 0.55, 0.3, 1), side * beam * 0.13, height * 0.38, L * 0.08));
-  }
-  for (const z of [-0.18, -0.02, 0.14]) parts.hullDark.push(at(new THREE.BoxGeometry(beam * 0.62, height * 0.10, L * 0.016), 0, height * 0.61, L * z));
-  const nozzles = 6;
-  const engineNodes: THREE.Vector3[] = [];
-  parts.hullDark.push(at(taperedBox(beam * 0.76, height * 1.45, L * 0.16, 0.9, 1), 0, -height * 0.05, -L * 0.38));
-  parts.hull.push(at(taperedBox(beam * 0.72, height * 0.18, L * 0.16, 0.8, 1), 0, height * 0.73, -L * 0.38));
-  parts.accent.push(at(new THREE.BoxGeometry(beam * 0.5, height * 0.025, L * 0.025), 0, height * 0.83, -L * 0.37));
-  for (const side of [-1, 1]) parts.hull.push(at(taperedBox(beam * 0.07, height * 0.95, L * 0.14, 0.7, 1), side * beam * 0.34, 0, -L * 0.38));
-  for (let i = 0; i < nozzles; i++) {
-    const columns = nozzles / 2;
-    const x = (i % columns - (columns - 1) / 2) * beam * 0.22;
-    const y = (i < columns ? 1 : -1) * height * 0.33;
-    const r = L * 0.021;
-    parts.hullDark.push(at(zCylinder(r * 1.25, r, L * 0.055, 12, true), x, y, -L * 0.465));
-    parts.engine.push(at(zCylinder(r * 0.86, r * 0.75, L * 0.008, 12), x, y, -L * 0.495));
-    engineNodes.push(new THREE.Vector3(x, y, -L * 0.50));
-  }
-  return assemble(parts, 'alliance', engineNodes, L, new THREE.Vector3(0, -height * 0.12, gunZ));
-}
-
 /**
  * A flat armour plate: an outline in the deck plane (x across, z along), mirrored about the centre line and
  * extruded downward from `yTop`. `half` runs along the starboard edge from the stern to the bow, x >= 0.
@@ -150,83 +93,6 @@ function portRow(parts: Parts, from: readonly [number, number, number], to: read
     parts.windows.push(at(g, (from[0] + (to[0] - from[0]) * t) * L, (from[1] + (to[1] - from[1]) * t) * L, (from[2] + (to[2] - from[2]) * t) * L));
   }
 }
-
-/** Alliance-fitted APEX Omaha. Retains Alliance spine engineering but has
- * its own broad gun-cradle and angular weapon sponsons; the Cerberus Omaha is
- * a separate class with an entirely independent model builder.
- */
-export const buildAllianceOmaha = (): BuiltShip => {
-  const base = buildAllianceGunship(18);
-  const parts = newParts();
-  for (const side of [-1, 1]) {
-    // Exposed structural gun cradle / heavy lateral armour, inspired by the
-    // stepped aft prongs in the Alliance dreadnought orthographic reference.
-    parts.hull.push(at(taperedBox(0.78, 0.36, 11.2, 0.18, 0.88),
-      side * 2.15, -0.38, -0.25));
-    parts.hullDark.push(at(taperedBox(0.58, 0.24, 8.8, 0.27, 0.94),
-      side * 2.47, -0.29, -1.06));
-    parts.hull.push(at(taperedBox(0.44, 0.28, 4.65, 0.13, 0.92),
-      side * 2.29, 0.25, 1.2));
-    // Raised, protected broadside batteries and gun-control casemates.
-    for (let i = 0; i < 6; i++) {
-      const z = -4.25 + i * 1.6;
-      parts.hullDark.push(at(new THREE.BoxGeometry(0.34, 0.29, 0.7),
-        side * 1.94, 0.34, z));
-    }
-    parts.accent.push(at(new THREE.BoxGeometry(0.075, 0.03, 8.1),
-      side * 1.76, 0.61, -0.48));
-  }
-  parts.hull.push(at(taperedBox(1.12, 0.30, 5.0, 0.42, 0.88),
-    0, 1.10, -0.94));
-  const addition = assemble(parts, 'alliance', [], 18);
-  // Merge upgraded structure into the existing five material batches.
-  // Extra submeshes would multiply large-fleet draw calls for no benefit.
-  for (const object of [...addition.group.children]) {
-    const mesh = object as THREE.Mesh;
-    const existing = base.group.getObjectByName(mesh.name) as THREE.Mesh | undefined;
-    if (existing) existing.geometry = merge([existing.geometry, mesh.geometry]);
-    else base.group.add(mesh);
-  }
-  base.group.name = 'SSV Omaha - Systems Alliance / APEX';
-  return base;
-};
-
-/** Serial-production Apex AU command capital ship.
- * Shares Alliance structural construction, but adds a broad bridge spine and
- * paired spinal bracing rails. Distinct from the named Valkyrie prototype.
- */
-export const buildAllianceAegis = (): BuiltShip => {
-  const hull = buildAllianceGunship(16.5);
-  const p = paletteFor('alliance');
-  const parts = newParts();
-  for(const side of [-1, 1]){
-    parts.hull.push(at(taperedBox(.53,.38,7.8,.3,.88,{frontHeight:.27}),side*1.53,-.16,.42));
-    parts.hullDark.push(at(taperedBox(.30,.23,5.4,.44,.9),side*2.14,-.18,-1.65));
-    parts.accent.push(at(new THREE.BoxGeometry(.075,.045,4.8),side*1.75,.23,-.24));
-  }
-  // Serial command hull: broad protected sensors and a recognisable long
-  // dorsal command keel rather than the Omaha's weapon casemates.
-  for (const side of [-1, 1]) {
-    parts.hullDark.push(at(taperedBox(.24,.19,4.3,.26,.94),
-      side*1.05,.89,-2.12));
-    parts.windows.push(at(new THREE.BoxGeometry(.08,.05,1.1),
-      side*.82,1.04,-.78));
-  }
-  parts.hull.push(at(taperedBox(1.40,.34,4.4,.41,.95),0,.83,1.1));
-  parts.windows.push(at(new THREE.BoxGeometry(.88,.045,.95),0,1.02,1.82));
-  const extra = assemble(parts,'alliance',[],16.5);
-  // Fold command armour into the existing five material batches, preserving
-  // one shared render template per class even with hundreds of Aegis hulls.
-  for (const object of [...extra.group.children]) {
-    const mesh = object as THREE.Mesh<THREE.BufferGeometry>;
-    const existing = hull.group.getObjectByName(mesh.name) as THREE.Mesh<THREE.BufferGeometry> | undefined;
-    if (existing) existing.geometry = merge([existing.geometry, mesh.geometry]);
-    else hull.group.add(mesh);
-  }
-  hull.muzzle = new THREE.Vector3(0,-.38,8.03);
-  hull.group.name = 'Aegis-pattern command dreadnought (Apex AU)';
-  return hull;
-};
 
 /**
  * Alliance carrier. A dreadnought-sized hull in the same layered armour as the line hulls, with its own outline:
@@ -381,27 +247,3 @@ export const ALLIANCE_FIGHTER: FighterSpec = {
 export function buildAllianceFighter(): BuiltShip {
   return buildFighter(ALLIANCE_FIGHTER);
 }
-
-/** Apex-only experimental hull. Original geometry, distinct from Omaha's
- * reinforced conventional dreadnought through outboard lance rails, dorsal
- * command block and a separate dedicated NOVA emitter. */
-export const buildAllianceValkyrie = (): BuiltShip => {
-  const built = buildAllianceGunship(20.2);
-  const hull = built.group.getObjectByName('hull') as THREE.Mesh;
-  const dark = built.group.getObjectByName('hullDark') as THREE.Mesh;
-  const plateMaterial = (hull?.material as THREE.Material) ?? paletteFor('alliance').hull;
-  const darkMaterial = (dark?.material as THREE.Material) ?? paletteFor('alliance').hullDark;
-  for (const side of [-1,1]) {
-    const rail = taperedBox(0.82,0.55,11.6,0.18,1,{frontHeight:0.21});
-    rail.translate(side*2.15,-0.36,1.0);
-    const mesh = new THREE.Mesh(rail,plateMaterial);mesh.name='hull';built.group.add(mesh);
-    const fin = taperedBox(0.48,0.30,4.2,0.24,1);
-    fin.translate(side*3.0,0,-4.0);
-    const wing = new THREE.Mesh(fin,plateMaterial);wing.name='hull';built.group.add(wing);
-  }
-  const emitter = new THREE.Mesh(new THREE.CylinderGeometry(0.32,0.65,3.0,16),darkMaterial);
-  emitter.rotation.x=Math.PI/2;emitter.position.set(0,-0.55,9.25);
-  emitter.name='hullDark';built.group.add(emitter);
-  built.muzzle = new THREE.Vector3(0,-0.55,10.2);
-  return built;
-};

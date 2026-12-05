@@ -2,9 +2,29 @@
 
 Lead engineer's running checkpoint for the handover of 9 November 2026 (priorities P1–P8). Short by design; the evidence lives in the files it names.
 
-## State on 4 Dec 2026 — the atlas, second pass, and a build to play
+## State on 5 Dec 2026 — every hull in its template's likeness
 
 Read this section first. Everything below it is older.
+
+**The owner's request, in their words:** "continue work and upgrade all models, the likeness should be like the template one but scaled up, love the detail on, upgrade au ships as required, upgrade models and other tasks we discussed".
+
+**Done** (`docs/apex/ALL_MODELS_2026-12-05.md`):
+- `humanLine.ts`: `buildLineDreadnought(L, livery, fit)` takes fittings. The Omaha, Aegis, Valkyrie, Titan and the Black Fleet Omaha are that hull at their own lengths, each with its own gun, tower, rails, casemates and drives. The old gunship box, `hyperDreadnought.ts` and `cerberusOmaha.ts` are gone. The human hulls' undersides are worked.
+- `turian.ts`: `turianLine`. The dreadnought and the Imperator are the cruiser scaled up; the frigate carries the line's red flash.
+- `asari.ts`: `asariLine`. Cruiser and dreadnought are lens hulls carrying the Destiny Ascension's swept surface.
+- `geth.ts`: the frigate is the carapace design at its smallest. `quarian.ts`: the cruiser has the hulls, booms and arms its picture shows.
+- `battleView.ts`: damage shaders are warmed for classes that arrive as reinforcements.
+
+**Worth knowing:**
+- "Grain" is what makes a scaled hull read as larger: ports and fittings are kept near true size, so a bigger ship has more, smaller ones.
+- A test that checks a mesh's vertex count (`< 10000`, in `hyper-dreadnought.test.ts`) bounds how fine the grain can go: the ports are one mesh.
+- Anything left in `tests/` is type-checked by `npm run build`, which the browser suite's web server runs: a scratch test file there stops the suite from starting.
+
+**Not done, and why:** salarian hulls, the quarian heavy cruiser and liveship, and the crossover and AU-world stand-ins have no template in the owner's pictures and were left; nothing was seen on a graphics card; this work is on `claude/beautiful-volta-kq8793` only until the owner asks for it to be merged (the last merge was #106).
+
+## State on 4 Dec 2026 — the atlas, second pass, and a build to play
+
+Everything below this line is older than the section above.
 
 **The owner's request, in their words:** "update , new build i can play, continue all tasks".
 

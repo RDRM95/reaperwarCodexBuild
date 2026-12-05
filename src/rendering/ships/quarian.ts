@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { at, taperedBox, zCylinder } from '../geometry';
 import { assemble, engineBlock, newParts, type Parts } from './alliance';
 import { buildFighter, finPanel, mirrorX, spindle, wingPanel, type FighterSpec } from './fighterKit';
+import { loft, type LoftStation } from './loft';
 import type { BuiltShip } from './types';
 
 /**
@@ -86,52 +87,80 @@ export function buildQuarianHeavy(): BuiltShip {
   return assemble(parts, 'quarian', nodes, L, new THREE.Vector3(0, 0.1, L * 0.52), GLOW);
 }
 
+/**
+ * Quarian cruiser, about 480 m. The Migrant Fleet's cruiser is known by its great ring. The owner's reference (one
+ * fan render, seen from the port quarter) shows more than the ring: a long hull running aft from it to the drives,
+ * banded with lit galleries; a blocky forward hull ahead of the ring with a wedge bow and antennae; long booms
+ * carried above and below the hull through the ring; arms from the hull's flanks out to the ring's sides. It had
+ * been a tapered box with the ring on it. Built in shares of the length; the underside and the bow's face are
+ * reconstruction.
+ */
 export function buildQuarianCruiser(): BuiltShip {
   const L = 4.8;
   const parts = newParts();
-  parts.hull.push(taperedBox(0.8, 0.6, L * 0.7, 0.8, 1).translate(0, 0, 0));
-  parts.hullDark.push(at(zCylinder(0.1, 0.12, 0.9, 10), 0, 0.02, L * 0.42));
-  // The Migrant Fleet cruiser is defined by its large transverse annulus.
-  // The ring embraces the hull rather than sitting on an unrelated mast.
-  // Put the structure into existing hull/armour/accent batches, avoiding
-  // per-vessel draw calls in large fleet renders.
-  const ringZ = 0.38;
-  const ring = new THREE.TorusGeometry(1.06, 0.19, 8, 36);
-  ring.scale(1.0, 1.12, 1.0);
-  ring.translate(0, 0, ringZ);
-  parts.hull.push(ring);
-  const inset = new THREE.TorusGeometry(0.96, 0.06, 6, 36);
-  inset.scale(1.0, 1.12, 1.0);
-  inset.translate(0, 0, ringZ + 0.075);
-  parts.hullDark.push(inset);
-  // Segmented external armour and four structural spokes tie the ring
-  // physically to the long civilian-derived pressure hull.
+  const add = (layer: keyof Parts, ...gs: THREE.BufferGeometry[]): void => { for (const g of gs) parts[layer].push(g.scale(L, L, L)); };
+  const slab = (stations: LoftStation[], chamfer = 0.3): THREE.BufferGeometry => loft(stations, { section: 'chamfer', chamfer });
+  const ringZ = 0.08, R = 0.22;
+  // The ring: square in section, taller than wide, with a dark inner face and twelve armour segments.
+  add('hull', new THREE.TorusGeometry(R, 0.042, 4, 28).rotateZ(Math.PI / 28).scale(1, 1.12, 1.5).translate(0, 0, ringZ));
+  add('hullDark', new THREE.TorusGeometry(R - 0.034, 0.014, 4, 28).scale(1, 1.12, 3.6).translate(0, 0, ringZ));
   for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2;
-    const segment = new THREE.BoxGeometry(0.16, 0.24, 0.30);
-    segment.rotateZ(a - Math.PI / 2);
-    segment.translate(Math.cos(a) * 1.06, Math.sin(a) * 1.19, ringZ - 0.025);
-    parts.accent.push(segment);
+    const a = (i + 0.5) / 12 * Math.PI * 2;
+    add('accent', new THREE.BoxGeometry(0.02, 0.05, 0.07).rotateZ(a - Math.PI / 2).translate(Math.cos(a) * (R + 0.034), Math.sin(a) * (R + 0.034) * 1.12, ringZ));
+    add('windows', new THREE.BoxGeometry(0.004, 0.012, 0.004).rotateZ(a - Math.PI / 2).translate(Math.cos(a + 0.26) * R, Math.sin(a + 0.26) * R * 1.12, ringZ + 0.064));
   }
+  // The after hull, from the drives to the ring, and the narrower spine that passes through the ring.
+  add('hull', slab([
+    { z: -0.46, w: 0.07, top: 0.055, bottom: 0.055 }, { z: -0.4, w: 0.085, top: 0.066, bottom: 0.066 }, { z: -0.08, w: 0.085, top: 0.066, bottom: 0.066 }, { z: -0.02, w: 0.06, top: 0.05, bottom: 0.05 },
+  ]));
+  add('hullDark', slab([{ z: -0.04, w: 0.05, top: 0.042, bottom: 0.042 }, { z: 0.2, w: 0.05, top: 0.042, bottom: 0.042 }], 0.25));
+  for (const z of [-0.36, -0.24, -0.12]) add('hullDark', slab([{ z: z - 0.012, w: 0.088, top: 0.069, bottom: 0.069 }, { z: z + 0.012, w: 0.088, top: 0.069, bottom: 0.069 }], 0.3));
+  // The forward hull: a block ahead of the ring, drawn down to a wedge bow.
+  add('hull', slab([
+    { z: 0.15, w: 0.07, top: 0.05, bottom: 0.05 }, { z: 0.2, w: 0.1, top: 0.07, bottom: 0.06 }, { z: 0.38, w: 0.095, top: 0.062, bottom: 0.056 }, { z: 0.45, w: 0.06, top: 0.03, bottom: 0.04, y: -0.006 },
+    { z: 0.478, w: 0.03, top: 0.01, bottom: 0.02, y: -0.012 },
+  ]));
+  add('hullDark', slab([{ z: 0.24, w: 0.05, top: 0.012, bottom: 0.004, y: 0.068 }, { z: 0.34, w: 0.045, top: 0.01, bottom: 0.004, y: 0.064 }], 0.3));
+  add('windows', at(new THREE.BoxGeometry(0.06, 0.004, 0.003).rotateX(-0.25), 0, 0.074, 0.342));
+  const muzzle = new THREE.Vector3(0, -0.02 * L, 0.49 * L);
+  add('hullDark', at(zCylinder(0.01, 0.014, 0.14, 10), 0, -0.02, 0.42));
   for (const side of [-1, 1]) {
-    const brace = taperedBox(0.12, 0.11, 1.34, 0.75, 1);
-    brace.rotateY(side * -0.38);
-    parts.hullDark.push(at(brace, side * 0.58, 0.16, ringZ - 0.15));
-    parts.hull.push(at(new THREE.BoxGeometry(0.22, 0.18, 1.20), side * 0.70, -0.11, ringZ - 0.19));
+    // Lit galleries along both hulls, as the reference shows them: long bands, not single ports.
+    add('windows', at(new THREE.BoxGeometry(0.002, 0.008, 0.2), side * 0.0862, 0.03, -0.24));
+    add('windows', at(new THREE.BoxGeometry(0.002, 0.006, 0.07), side * 0.0862, -0.02, -0.3));
+    add('accent', at(new THREE.BoxGeometry(0.002, 0.014, 0.09), side * 0.0862, -0.022, -0.17));
+    add('windows', at(new THREE.BoxGeometry(0.002, 0.008, 0.14).rotateY(side * 0.03), side * 0.099, 0.034, 0.3));
+    // Arms from the after hull's flanks out to the ring's sides, and on to the forward hull.
+    add('hull', slab([{ z: -0.14, w: 0.012, top: 0.012, bottom: 0.012, x: side * 0.09 }, { z: 0.04, w: 0.014, top: 0.014, bottom: 0.014, x: side * (R - 0.04) }, { z: 0.12, w: 0.014, top: 0.014, bottom: 0.014, x: side * (R - 0.04) }, { z: 0.24, w: 0.012, top: 0.012, bottom: 0.012, x: side * 0.1 }], 0.25));
+    add('hullDark', at(new THREE.BoxGeometry(0.012, 0.006, 0.1), side * (R - 0.04), 0.017, 0.08));
+    // Antennae from the bow, tipped with a light.
+    add('hullDark', at(zCylinder(0.0012, 0.002, 0.07, 5), side * 0.05, -0.02 + side * 0.006, 0.465));
+    add('engine', at(new THREE.SphereGeometry(0.003, 6, 4), side * 0.05, -0.02 + side * 0.006, 0.498));
+    // Bolted-on modules: no two quarian hulls are fitted alike, and neither are this one's sides.
+    for (let i = 0; i < 3; i++) {
+      const size = 0.026 * (0.8 + ((i * 0.37 + (side > 0 ? 0.2 : 0.6)) % 1) * 0.5), z = -0.42 + i * 0.105 + (side > 0 ? 0.03 : 0);
+      add('hullDark', at(new THREE.BoxGeometry(size, size * 0.8, size * 1.5), side * (0.085 + size * 0.4), -0.05, z));
+      add('windows', at(new THREE.BoxGeometry(size * 0.2, size * 0.1, size * 0.9), side * (0.085 + size * 0.92), -0.05, z));
+    }
   }
-  modules(parts, 4, 0.5, 0.35, -L * 0.3, 0.9, 0.32);
-  modules(parts, 3, -0.5, 0.3, -L * 0.25, 0.9, 0.32);
-  parts.hull.push(at(new THREE.BoxGeometry(0.3, 0.3, 0.7), 0.15, 0.42, -0.6));
-  parts.windows.push(at(new THREE.BoxGeometry(0.32, 0.04, 0.4), 0.15, 0.56, -0.55));
-  parts.hullDark.push(at(new THREE.BoxGeometry(0.85, 0.12, 1.4), 0, -0.34, -0.4));
-  const eng = newParts();
-  engineBlock(0.9, 0.6, 1.1, [
-    { x: 0.26, y: 0, r: 0.17 },
-    { x: -0.26, y: 0, r: 0.17 },
-  ], eng);
-  for (const k of Object.keys(eng) as (keyof Parts)[]) parts[k].push(...eng[k].map((g) => g.translate(0, 0, -L * 0.5 + 0.6)));
-  const z0 = -L * 0.5 + 0.6 - 1.1 * 0.7;
-  return assemble(parts, 'quarian', [new THREE.Vector3(0.26, 0, z0), new THREE.Vector3(-0.26, 0, z0)], L, new THREE.Vector3(0, 0.02, L * 0.5), GLOW);
+  // The booms carried above and below the hull through the ring, on pylons.
+  for (const up of [1, -1]) {
+    add('hull', slab([{ z: -0.4, w: 0.018, top: 0.012, bottom: 0.012, y: up * 0.105 }, { z: 0.26, w: 0.016, top: 0.011, bottom: 0.011, y: up * 0.105 }, { z: 0.32, w: 0.008, top: 0.005, bottom: 0.005, y: up * 0.103 }], 0.25));
+    for (const z of [-0.34, -0.16, 0.22]) add('hullDark', at(new THREE.BoxGeometry(0.008, 0.036, 0.02), 0, up * 0.08, z));
+    add('hullDark', at(new THREE.BoxGeometry(0.0016, 0.0016, 0.5), 0, up * 0.1178, -0.1));
+  }
+  add('hull', at(new THREE.BoxGeometry(0.03, 0.022, 0.06), 0.02, 0.128, -0.2));
+  add('windows', at(new THREE.BoxGeometry(0.032, 0.004, 0.03), 0.02, 0.134, -0.19));
+  add('hullDark', at(new THREE.BoxGeometry(0.0016, 0.05, 0.0016), 0.03, 0.16, -0.22));
+  // Two drives.
+  const nodes: THREE.Vector3[] = [];
+  add('hullDark', slab([{ z: -0.5, w: 0.082, top: 0.05, bottom: 0.05 }, { z: -0.45, w: 0.09, top: 0.058, bottom: 0.058 }], 0.25));
+  for (const side of [1, -1]) {
+    add('hullDark', at(zCylinder(0.04, 0.034, 0.04, 12, true), side * 0.045, 0, -0.495));
+    add('engine', at(zCylinder(0.03, 0.026, 0.008, 12), side * 0.045, 0, -0.5));
+    nodes.push(new THREE.Vector3(side * 0.045 * L, 0, -0.505 * L));
+  }
+  return assemble(parts, 'quarian', nodes, L, muzzle, GLOW);
 }
 
 /** Quarian patrol craft: a stubby converted hull with straight wings, tip pods and one oversized drive. */

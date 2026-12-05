@@ -5,9 +5,11 @@ import { buildCerberusFrigate } from '@/rendering/ships/cerberus';
 import type { BuiltShip } from '@/rendering/ships/types';
 
 /**
- * The geth and Cerberus frigates were the last frigates made of boxes: the geth one a box with the family's head
- * on it, the Cerberus one a few boxes with two flat plates for wings. Both are rebuilt from the fighter kit in the
- * design language their own files describe. What the simulation and the effects read off each model is unchanged.
+ * The geth and Cerberus frigates were the last frigates made of boxes. The Cerberus one was rebuilt from the
+ * fighter kit in its file's design language, with what the simulation and effects read off it unchanged. The geth
+ * one was rebuilt twice: on 12 Nov 2026 as a ribbed hull with the family's head between mandibles, and on 5 Dec as
+ * the carapace design of the geth cruiser and dreadnought at its smallest, when the owner asked for every hull in
+ * its template's likeness.
  */
 const meshes = (ship: BuiltShip) => ship.group.children.filter((c): c is THREE.Mesh<THREE.BufferGeometry> => (c as THREE.Mesh).isMesh);
 const points = (mesh: THREE.Mesh<THREE.BufferGeometry>) => (mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry).getAttribute('position');
@@ -26,7 +28,7 @@ const reach = (p: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, from
 };
 
 const EXPECTED = [
-  { name: 'geth', build: buildGethFrigate, length: 1.5, muzzle: [0, 0, 0.75], engines: [[0.07, 0, -0.75], [-0.07, 0, -0.75]] },
+  { name: 'geth', build: buildGethFrigate, length: 1.5, muzzle: [0, -0.111, 0.732], engines: [[0.093, -0.09, -0.57], [-0.093, -0.09, -0.57]] },
   { name: 'Cerberus', build: buildCerberusFrigate, length: 1.8, muzzle: [0, 0, 0.9], engines: [[0.72, -0.05, -0.75], [-0.72, -0.05, -0.75]] },
 ] as const;
 
@@ -34,8 +36,8 @@ describe('geth and Cerberus frigates', () => {
   it.each(EXPECTED)('the $name frigate keeps its length, muzzle and engine nodes, with every surface facing outward', (expected) => {
     const ship = expected.build();
     expect(ship.lengthUnits).toBe(expected.length);
-    expect(ship.muzzle!.toArray()).toEqual(expected.muzzle);
-    expect(ship.engineNodes.map((p) => p.toArray())).toEqual(expected.engines);
+    expect(ship.muzzle!.toArray().map((v) => +v.toFixed(5))).toEqual(expected.muzzle);
+    expect(ship.engineNodes.map((p) => p.toArray().map((v) => +v.toFixed(5)))).toEqual(expected.engines);
     expect(meshes(ship).map((m) => m.name).sort()).toEqual(['accent', 'engine', 'hull', 'hullDark', 'windows']);
     // The model reaches its own muzzle (the old geth frigate stopped 0.19 units short of it, the old Cerberus
     // one 0.13).
@@ -46,26 +48,34 @@ describe('geth and Cerberus frigates', () => {
       expect(volume(mesh), mesh.name).toBeGreaterThan(0);
       expect(Array.from(points(mesh).array).every(Number.isFinite)).toBe(true);
     }
-    // Measured: geth 644 (was 328), Cerberus 552 (was 280). The Alliance frigate is held under 900.
-    expect(triangles).toBeLessThanOrEqual(700);
+    // Measured: Cerberus 552 (was 280); the geth carapace is held under 1,000, as the Alliance frigate is under 900.
+    expect(triangles).toBeLessThanOrEqual(expected.name === 'geth' ? 1000 : 700);
   });
 
-  it('the geth frigate carries its head and optic between two forward-swept mandibles', () => {
-    const ship = buildGethFrigate();
-    // Mandibles: dark blades whose tips stand wide of the head, out at the muzzle.
-    const tips = reach(part(ship, 'hullDark'), 0.68, 0.76);
-    expect(tips.outer).toBeGreaterThan(0.33);
-    expect(tips.inner).toBeGreaterThan(0.3);
-    // The pale body ends at the head: nothing pale forward of it.
-    expect(new THREE.Box3().setFromBufferAttribute(part(ship, 'hull') as THREE.BufferAttribute).max.z).toBeLessThan(0.56);
-    // One optic on the centre line at the front, and small lights along the back.
-    const lit = part(ship, 'windows');
-    let optic = 0, lights = 0;
-    for (let i = 0; i < lit.count; i++) { if (lit.getZ(i) > 0.45) optic++; else lights++; }
-    expect(optic).toBeGreaterThan(0);
-    expect(lights).toBeGreaterThan(0);
-    // A rounded body, not a box: more than twice as many pale triangles as a box has.
-    expect(part(ship, 'hull').count / 3).toBeGreaterThan(100);
+  it('the geth frigate is the carapace design at its smallest: humped, gun pod below the bow, two wells in a flat tail', () => {
+    const ship = buildGethFrigate(), L = ship.lengthUnits;
+    const hull = part(ship, 'hull');
+    // Humped forward of amidships; by the stern the back is far lower.
+    let crest = -Infinity, crestZ = 0, sternTop = -Infinity;
+    for (let i = 0; i < hull.count; i++) {
+      if (Math.abs(hull.getX(i)) < L * 0.07 && hull.getY(i) > crest) { crest = hull.getY(i); crestZ = hull.getZ(i); }
+      if (hull.getZ(i) < -L * 0.3) sternTop = Math.max(sternTop, hull.getY(i));
+    }
+    expect(crestZ / L).toBeGreaterThan(0.05);
+    expect(crestZ / L).toBeLessThan(0.25);
+    expect(crest - sternTop).toBeGreaterThan(L * 0.08);
+    // The gun: at the bow, below the centre line, its bore ending at the muzzle; no mandibles stand wide of it.
+    const dark = part(ship, 'hullDark');
+    let bore = -Infinity;
+    for (let i = 0; i < dark.count; i++) if (Math.hypot(dark.getX(i), dark.getY(i) - ship.muzzle!.y) < L * 0.011) bore = Math.max(bore, dark.getZ(i));
+    expect(bore).toBeCloseTo(ship.muzzle!.z, 3);
+    expect(reach(dark, L * 0.4, L * 0.5).outer).toBeLessThan(L * 0.03);
+    // Two wells in the tail's back, each with a light at its centre.
+    const lit = part(ship, 'windows'), wells = new Set<number>();
+    for (let i = 0; i < lit.count; i++) if (lit.getZ(i) < -L * 0.2) wells.add(Math.sign(lit.getX(i)));
+    expect([...wells].sort()).toEqual([-1, 1]);
+    // In the family's pale plating, and far lighter than the cruiser it is modelled on.
+    expect(part(ship, 'hull').count / 3).toBeGreaterThan(200);
   });
 
   it('the Cerberus frigate is a pointed hull with twin booms and its drives on the wing tips', () => {

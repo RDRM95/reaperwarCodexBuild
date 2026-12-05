@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { buildTurianCruiser, buildTurianDreadnought } from '@/rendering/ships/turian';
+import { buildTurianCruiser, buildTurianDreadnought, buildTurianImperator } from '@/rendering/ships/turian';
 import { PALETTES } from '@/rendering/materials';
 
 /**
@@ -16,6 +16,52 @@ const layer = (name: string) => {
   for (let i = 0; i < p.count; i++) points.push(new THREE.Vector3().fromBufferAttribute(p, i).divideScalar(L));
   return points;
 };
+
+describe('the turian line, scaled up from the cruiser', () => {
+  const size = (ship: ReturnType<typeof buildTurianCruiser>) => new THREE.Box3().setFromObject(ship.group).getSize(new THREE.Vector3()).divideScalar(ship.lengthUnits);
+  const hullOf = (ship: ReturnType<typeof buildTurianCruiser>) => {
+    const p = (ship.group.getObjectByName('hull') as THREE.Mesh<THREE.BufferGeometry>).geometry.getAttribute('position'), out: THREE.Vector3[] = [];
+    for (let i = 0; i < p.count; i++) out.push(new THREE.Vector3().fromBufferAttribute(p, i).divideScalar(ship.lengthUnits));
+    return out;
+  };
+
+  it.each([
+    { name: 'dreadnought', build: buildTurianDreadnought, length: 9.5, drives: 3 },
+    { name: 'Imperator', build: buildTurianImperator, length: 44, drives: 5 },
+  ])('the $name is the cruiser\'s design at its own length, with more of everything', ({ build, length, drives }) => {
+    const ship = build(), cruiser = buildTurianCruiser();
+    expect(ship.lengthUnits).toBe(length);
+    expect(ship.engineNodes).toHaveLength(drives);
+    for (const node of ship.engineNodes) expect(node.z / length).toBeLessThan(-0.45);
+    expect(ship.muzzle!.z / length).toBeGreaterThan(0.45);
+    // The same plan: a long beam forward, the great wings aft, the lower bow rail the longer.
+    const hull = hullOf(ship);
+    const half = (from: number, to: number) => Math.max(...hull.filter(v => v.z >= from && v.z < to).map(v => Math.abs(v.x)));
+    expect(half(0.2, 0.5)).toBeLessThan(0.04);
+    expect(half(-0.4, -0.25)).toBeGreaterThan(0.2);
+    expect(size(ship).x).toBeCloseTo(size(cruiser).x, 1);
+    // A dorsal fin the cruiser does not have, a finer grain of ports, and more faces.
+    expect(size(ship).y).toBeGreaterThan(size(cruiser).y * 1.15);
+    const count = (s: typeof ship, name: string) => (s.group.getObjectByName(name) as THREE.Mesh<THREE.BufferGeometry>).geometry.getAttribute('position').count;
+    expect(count(ship, 'windows')).toBeGreaterThan(count(cruiser, 'windows') * 2);
+    for (const mesh of ship.group.children as THREE.Mesh<THREE.BufferGeometry>[]) expect(mesh.geometry.getAttribute('position').count).toBeLessThan(10000);
+    expect(ship.group.children).toHaveLength(5);
+  });
+
+  it('the Imperator is the tallest for its length and carries siege rails and turrets', () => {
+    const imperator = buildTurianImperator(), dreadnought = buildTurianDreadnought();
+    expect(size(imperator).y).toBeGreaterThan(size(dreadnought).y * 1.4);
+    // Lit collars on the rails: accent well forward on the centre line, which the dreadnought does not have.
+    const forward = (ship: typeof imperator) => {
+      const p = (ship.group.getObjectByName('accent') as THREE.Mesh<THREE.BufferGeometry>).geometry.getAttribute('position');
+      let far = -Infinity;
+      for (let i = 0; i < p.count; i++) if (Math.abs(p.getX(i)) / ship.lengthUnits < 0.03) far = Math.max(far, p.getZ(i) / ship.lengthUnits);
+      return far;
+    };
+    expect(forward(imperator)).toBeGreaterThan(0.45);
+    expect(forward(dreadnought)).toBeLessThan(0.2);
+  });
+});
 
 describe('turian cruiser', () => {
   it('keeps its length in five merged meshes, with the gun between its bow rails and two drives aft', () => {

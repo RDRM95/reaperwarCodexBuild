@@ -1,5 +1,7 @@
 # Hyper-dreadnoughts and the blast (16 Nov 2026)
 
+> **5 Dec 2026:** the two models described here were replaced. The Titan is now the Alliance line dreadnought's design scaled up and the Imperator the turian cruiser's, as the owner asked (`ALL_MODELS_2026-12-05.md`). Catalogue, weapons and behaviour are as described.
+
 Owner's request: "more unique au vessels, create hyper dreadnuaghts, ships that are byond super dreadnaughts, and
 equal to or bigger than reapers with very powerful, capital one shot, barrier deplete, armour destroying teraton
 yield, using them should be like a nuke, area of effect, the absolute nuclear equiv when it comes to mass round

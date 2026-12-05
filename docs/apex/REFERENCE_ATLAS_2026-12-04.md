@@ -104,7 +104,7 @@ All rendering here is software (SwiftShader) in a cloud container. **Nothing was
 
 ## Limits
 
-- The human hulls' undersides are plain dark structure. The cruiser's sheet shows more there than is drawn.
+- The human hulls' undersides were plain dark structure; on 5 Dec they were given armour plates, lights and a bay (`ALL_MODELS_2026-12-05.md`).
 - The turian cruiser rests on one photograph of a replica.
 - The Alliance carrier's plan is still the project's own invention; only its section and flashes were brought into line.
 - Alliance fleets carry more triangles than before. If a graphics card shows a cost at thousands of ships, the ports are the first thing to thin.

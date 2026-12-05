@@ -1,5 +1,7 @@
 # Geth and Cerberus frigates, 12 November 2026
 
+> **5 Dec 2026:** the geth frigate described here was replaced by the carapace design of the geth cruiser and dreadnought at its smallest (`ALL_MODELS_2026-12-05.md`). The Cerberus frigate is as described.
+
 Owner's report: "improve or rework low grade blocky designs for better likeness".
 
 After the turian frigate (`TURIAN_FRIGATE_2026-11-11.md`) these were the two frigates still made of boxes. Both are rebuilt from the fighter kit (`src/rendering/ships/fighterKit.ts`) in the design language their own files describe. All geometry is generated in code.
