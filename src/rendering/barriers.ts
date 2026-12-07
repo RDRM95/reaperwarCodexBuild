@@ -34,9 +34,15 @@ function shieldMaterial(hdr: boolean): THREE.ShaderMaterial {
       uniform float age; uniform float extent; uniform float collapse;
       varying vec3 vP; varying vec3 vN; varying vec3 vV;
       void main(){
-        float rim=pow(1.0-abs(dot(normalize(vN),normalize(vV))),2.0);
+        // No pow() here: its result is undefined for a negative base, and on a graphics card that is "not a
+        // number", which the bloom then spreads into a black square. Squares are taken by multiplying, and a
+        // normal of no length is not normalised.
+        vec3 n=vN/max(length(vN),0.00001), v=vV/max(length(vV),0.00001);
+        float f=clamp(1.0-abs(dot(n,v)),0.0,1.0);
+        float rim=f*f;
         float d=length(vP-impact)/max(extent,0.01);
-        float wave=exp(-pow((d-age*1.5)/0.035,2.0));
+        float t=(d-age*1.5)/0.035;
+        float wave=exp(-min(t*t,60.0));
         vec2 q=abs(mod(vP.xz/max(extent,0.01)*28.0,vec2(1.0,1.732))-vec2(0.5,0.866));
         float hex=smoothstep(0.38,0.47,max(dot(q,vec2(0.866,0.5)),q.y));
         float alpha=opacity*(0.12+rim*0.65+wave*(0.35+hex*0.45)+collapse*0.25);

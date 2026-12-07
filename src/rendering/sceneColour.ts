@@ -61,14 +61,14 @@ export const SCENE_COLOUR_GLSL = `
 #ifdef HDR_SCENE
 vec3 displayToScene(vec3 d) {
   d = clamp(d, 0.0, ${DISPLAY_CEILING.toFixed(2)});
-  vec3 lin = mix(d / 12.92, pow((d + 0.055) / 1.055, vec3(2.4)), step(0.04045, d));
+  vec3 lin = mix(d / 12.92, pow(max((d + 0.055) / 1.055, vec3(0.0)), vec3(2.4)), step(0.04045, d));
   vec3 y = clamp(${glslMat(ACES_OUT_INV)} * lin, 0.0, 0.99);
   vec3 a = ${R} * y - 1.0, b = ${S} * y - ${P}, c = ${T} * y + ${Q};
-  vec3 v = (-b - sqrt(b * b - 4.0 * a * c)) / (2.0 * a) - ${FIT_ZERO.toFixed(8)} * (1.0 - step(0.000001, max(lin.r, max(lin.g, lin.b))));
+  vec3 v = (-b - sqrt(max(b * b - 4.0 * a * c, 0.0))) / (2.0 * a) - ${FIT_ZERO.toFixed(8)} * (1.0 - step(0.000001, max(lin.r, max(lin.g, lin.b))));
   return max(${glslMat(ACES_IN_INV)} * v, 0.0) * ${(0.6 / TONE_EXPOSURE).toFixed(8)};
 }
-vec4 additiveOut(vec3 rgb, float alpha) { return vec4(displayToScene(rgb * alpha), 1.0); }
-vec4 blendedOut(vec3 rgb, float alpha) { return vec4(displayToScene(rgb * alpha) / max(alpha, 0.0001), alpha); }
+vec4 additiveOut(vec3 rgb, float alpha) { return vec4(displayToScene(rgb * max(alpha, 0.0)), 1.0); }
+vec4 blendedOut(vec3 rgb, float alpha) { alpha = clamp(alpha, 0.0, 1.0); return vec4(displayToScene(rgb * alpha) / max(alpha, 0.0001), alpha); }
 #else
 vec4 additiveOut(vec3 rgb, float alpha) { return vec4(rgb, alpha); }
 vec4 blendedOut(vec3 rgb, float alpha) { return vec4(rgb, alpha); }

@@ -188,7 +188,7 @@ varying vec3 vView;
 varying vec3 vSun;
 void main(){
   float horizon = clamp(1.0 - dot(normalize(vNormal), normalize(vView)), 0.0, 1.0);
-  float limb = pow(horizon, 2.6);
+  float limb = pow(max(horizon, 0.0), 2.6);
   float day = smoothstep(-0.25, 0.48, dot(normalize(vNormal), normalize(vSun)));
   float forward = pow(max(0.0, dot(normalize(vSun), normalize(vView))), 12.0);
   // No wide veil over the planet: scattering stays confined to its sunlit limb.

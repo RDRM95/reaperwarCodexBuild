@@ -53,6 +53,9 @@ export function bloomWeight(r: number, g: number, b: number, config: BloomConfig
   return smoothstep(threshold, threshold * (1 + BLOOM_KNEE), peak);
 }
 
+/** The brightest a pixel of the scene may be when it reaches the bloom: far above anything shown as less than white. */
+export const SCENE_CEILING = 512;
+
 const EMITTER_HIGH_PASS = /* glsl */`
   uniform sampler2D tDiffuse;
   uniform vec3 defaultColor;
@@ -62,12 +65,36 @@ const EMITTER_HIGH_PASS = /* glsl */`
   varying vec2 vUv;
   void main() {
     vec4 texel = texture2D(tDiffuse, vUv);
+    texel.rgb = min(vec3(${SCENE_CEILING.toFixed(1)}), max(vec3(0.0), texel.rgb));
     float peak = max(texel.r, max(texel.g, texel.b));
     float low = min(texel.r, min(texel.g, texel.b));
     float chroma = peak > 0.0001 ? 1.0 - low / peak : 0.0;
     float threshold = mix(neutralThreshold, luminosityThreshold, smoothstep(${NEUTRAL_CHROMA.toFixed(2)}, ${COLOURED_CHROMA.toFixed(2)}, chroma));
     float alpha = smoothstep(threshold, threshold * ${(1 + BLOOM_KNEE).toFixed(2)}, peak);
     gl_FragColor = mix(vec4(defaultColor.rgb, defaultOpacity), texel, alpha);
+  }
+`;
+
+/**
+ * The guard. One pixel of the scene that is "not a number" or infinite (a shader's pow() of a negative base, a
+ * normal of no length, additive flashes stacked past what a half-float holds) is one bad pixel in the scene; but
+ * the bloom blurs it down its mip chain into a block hundreds of pixels across, and tone mapping shows that block
+ * black. That is the black square. Nothing that is not a finite, non-negative number goes past this pass.
+ *
+ * It is written three ways because a shader compiler may fold any one of them away: max and min with the constant
+ * first (a comparison with a NaN is false, so the constant is kept), and a test that a value equals itself.
+ */
+export const SCENE_GUARD = /* glsl */`
+  uniform sampler2D tDiffuse;
+  varying vec2 vUv;
+  float finite(float x) {
+    x = max(0.0, x);
+    x = min(${SCENE_CEILING.toFixed(1)}, x);
+    return x == x ? x : 0.0;
+  }
+  void main() {
+    vec4 texel = texture2D(tDiffuse, vUv);
+    gl_FragColor = vec4(finite(texel.r), finite(texel.g), finite(texel.b), 1.0);
   }
 `;
 
@@ -95,6 +122,8 @@ export interface BloomPipeline {
   setOverlay(overlay: { scene: THREE.Scene; camera: THREE.Camera } | null): void;
   /** Free the overlay's target (it is as large as the scene's). Made again when an overlay is next set. */
   releaseOverlay(): void;
+  /** Turn the guard against bad pixels off or on (it is on). Off is for the test that shows what it prevents. */
+  setGuard(on: boolean): void;
   dispose(): void;
 }
 
@@ -155,9 +184,15 @@ export function createBloomPipeline(renderer: THREE.WebGLRenderer, scene: THREE.
     overlayTarget ??= new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType, samples, depthBuffer: true });
     layPass.uniforms.tOverlay.value = overlayTarget.texture;
   };
+  const guardPass = new ShaderPass({
+    uniforms: { tDiffuse: { value: null } },
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: SCENE_GUARD,
+  });
   composer.addPass(scenePass);
   composer.addPass(overlayPass);
   composer.addPass(layPass);
+  composer.addPass(guardPass);
   composer.addPass(bloomPass);
   composer.addPass(outputPass);
   return {
@@ -172,6 +207,7 @@ export function createBloomPipeline(renderer: THREE.WebGLRenderer, scene: THREE.
       if (overlay) sizeOverlay();
     },
     releaseOverlay: () => { if (!overlay) { overlayTarget?.dispose(); overlayTarget = undefined; } },
-    dispose: () => { overlayTarget?.dispose(); layPass.dispose(); bloomPass.dispose(); outputPass.dispose(); composer.dispose(); },
+    setGuard: (on) => { guardPass.enabled = on; },
+    dispose: () => { overlayTarget?.dispose(); layPass.dispose(); guardPass.dispose(); bloomPass.dispose(); outputPass.dispose(); composer.dispose(); },
   };
 }

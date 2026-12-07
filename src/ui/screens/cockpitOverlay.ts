@@ -63,6 +63,16 @@ export class CockpitOverlay {
     if (on) this.nextAt = 0;
   }
 
+  /**
+   * Keep the words at the top of the picture clear of the command interface: `top` is where the picture is free
+   * below its panels (a CSS length), or nothing when the interface is hidden and the words go where they belong.
+   * Without this the ship's name and its target's range were written across the camera buttons.
+   */
+  clearOf(top: string): void {
+    if (top) this.root.style.setProperty('--cockpit-top', top);
+    else this.root.style.removeProperty('--cockpit-top');
+  }
+
   /** `now` is in milliseconds. The bracket follows its target every frame; the words change ten times a second. */
   update(host: CockpitHost, shipId: string | undefined, now: number): void {
     const ship = shipId ? host.getShip(shipId) : undefined;

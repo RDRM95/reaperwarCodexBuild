@@ -635,6 +635,7 @@ export class BattleController {
     this.view.render();
     if (probe) renderMs = lap();
     if (this.view.rig.mode === 'cockpit') this.cockpitOverlay.root.dataset.interior = this.view.interiorActive ? 'modelled' : 'flat';
+    if (this.view.rig.mode === 'cockpit') this.cockpitOverlay.clearOf(this.hudLevel === 'full' ? this.hud.root.style.getPropertyValue('--hud-notice-top') : '');
     if (this.view.rig.mode === 'cockpit') this.cockpitOverlay.update({ getShip: (id) => this.sim.getShip(id), project: (pos, w, h) => this.view.project(pos, w, h) }, this.view.followId, performance.now());
     if (this.autoGunCam) this.stepGunCam();
     if(this.view.rig.mode==='gunnery'){

@@ -43,7 +43,9 @@ const PAINT = /* glsl */`
 float plTone = 0.0;
 float plFade = 0.0;
 {
-  vec3 an = abs(normalize(vPlateNormal));
+  // A normal of no length (a degenerate face) is not normalised: that would be "not a number", and a black pixel.
+  float nl = length(vPlateNormal);
+  vec3 an = nl > 0.00001 ? abs(vPlateNormal / nl) : vec3(0.0, 1.0, 0.0);
   // The two directions the face lies along, the hull's length first wherever the face has it.
   vec2 uv = an.x > an.y && an.x > an.z ? vPlatePos.zy : an.y > an.z ? vPlatePos.zx : vPlatePos.xy;
   vec2 g = uv * vec2(${PLATES_PER_UNIT[0].toFixed(1)}, ${PLATES_PER_UNIT[1].toFixed(1)});

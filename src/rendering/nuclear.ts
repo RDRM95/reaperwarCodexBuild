@@ -186,7 +186,9 @@ void main() {
   #include <logdepthbuf_fragment>
   float age = vState.x, kind = vState.y, seed = vState.z;
   float r = length(vUv - 0.5) * 2.0;
-  float fade = pow(1.0 - age, 2.2);
+  // pow() of a negative base is undefined ("not a number" on a graphics card, a black square after the bloom):
+  // every base below is held at zero or above, and squares are taken by multiplying.
+  float fade = pow(max(0.0, 1.0 - age), 2.2);
   vec3 colour;
   // Sampled round a circle, so that an outline that varies with direction has no seam.
   vec2 p = vUv - 0.5;
@@ -207,12 +209,13 @@ void main() {
     // The fastest vapour, ahead of the rest: thin, in broken arcs, at no one distance. It is material, not a wave.
     float lump = grain(round * 2.3 + seed * 31.0);
     float gap = smoothstep(0.42, 0.7, grain(round * 4.1 - seed * 13.0)) * smoothstep(0.2, 0.5, grain(round * 9.0 + seed * 5.0));
-    float ring = exp(-pow((r / (0.78 + 0.2 * lump) - 1.0) / 0.05, 2.0)) * step(r, 1.0);
+    float off = (r / (0.78 + 0.2 * lump) - 1.0) / 0.05;
+    float ring = exp(-min(off * off, 60.0)) * step(r, 1.0);
     colour = vapour(0.95 - age * 1.3) * ring * gap * (0.4 + 0.6 * lump) * fade;
   } else if (kind < 3.5) {
     // A shaft of light out through plating: white at its root, cooling and thinning to its tip.
     float along = vUv.x, across = abs(vUv.y - 0.5) * 2.0;
-    float body = exp(-across * across * (7.0 + 14.0 * along)) * pow(1.0 - along, 1.4);
+    float body = exp(-across * across * (7.0 + 14.0 * along)) * pow(max(0.0, 1.0 - along), 1.4);
     colour = vapour(1.0 - age * 0.6 - along * 0.45) * body * 1.8 * (1.0 - age);
   } else if (kind < 4.5) {
     // The streak a sensor makes of a point too bright for it.
@@ -222,7 +225,7 @@ void main() {
     // An ember: what is left glowing where it went off.
     colour = vapour(0.62 - age * 0.62) * exp(-r * r * 5.0) * (1.0 - age);
   }
-  gl_FragColor = vec4(colour * vState.w * boost, 1.0);
+  gl_FragColor = vec4(max(vec3(0.0), colour * max(0.0, vState.w) * boost), 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }
