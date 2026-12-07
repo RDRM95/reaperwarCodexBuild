@@ -1,4 +1,4 @@
-import { audio, type SoundId } from '@/audio/engine';
+import { audio, panOf, type SoundId } from '@/audio/engine';
 import { deathSounds } from '@/rendering/deathSequence';
 import { installShipReferenceInspector } from '@/references/ShipReferenceInspector';
 import { DEFAULT_PREFERENCES, storage, type Preferences } from '@/core/storage';
@@ -548,7 +548,7 @@ export class BattleController {
     // The helm is steered from with the ship: behind it, or on its bridge.
     if (!['follow', 'chase', 'cockpit'].includes(this.view.rig.mode)) this.setCamera('chase');
     this.sendHelm(ship, true);
-    this.app.playUi('ui_confirm');
+    audio.play('helm_bell');
     this.hud.refresh();
     this.hud.toast(`YOU HAVE THE HELM: ${ship.name.toUpperCase()}`);
   }
@@ -704,39 +704,57 @@ export class BattleController {
     // Audio hooks with camera distance attenuation.
     const cam = this.view.rig.camera.position;
     const dist = (p: { x: number; y: number; z: number }) => Math.hypot(p.x * 10 - cam.x, p.y * 10 - cam.y, p.z * 10 - cam.z) / 10;
+    // Where it is heard from: how far to the camera's right it is, of how far away it is.
+    const right = this.view.rig.camera.matrixWorld.elements;
+    const side = (p: { x: number; y: number; z: number }): number => {
+      const dx = p.x * 10 - cam.x, dy = p.y * 10 - cam.y, dz = p.z * 10 - cam.z;
+      return panOf(dx * right[0] + dy * right[1] + dz * right[2], Math.hypot(dx, dy, dz));
+    };
     switch (e.type) {
       case 'weapon_fired': {
         const s = this.sim.getShip(e.shipId);
         if (!s) break;
-        const d = dist(s.pos);
+        const d = dist(s.pos), pan = side(s.pos);
         if (e.kind === 'mass_accelerator') {
           const w = s.weapons[e.weaponIndex];
-          if (w && w.def.damage >= 600) audio.play('ma_large', d);
-          else if (s.role !== 'fighter') audio.play('ma_small', d, 0.6);
-        } else if (e.weaponId === 'oculus_beam') audio.play('oculus_pulse', d, 0.42);
-        else if (e.kind === 'reaper_beam') audio.play('reaper_beam', d, s.role === 'reaper_capital' ? 1 : 0.6);
-        else if (e.kind === 'thanix') audio.play('thanix', d);
-        else if (e.kind === 'gardian') audio.play('gardian', d, 0.4);
-        else if (e.kind === 'disruptor_torpedo' || e.kind === 'missile') audio.play('torpedo', d, 0.5);
+          if (w?.def.pierce) audio.play('rail_fire', d, 1, pan);
+          else if (w && w.def.damage >= 600) audio.play('ma_large', d, 1, pan);
+          else if (s.role !== 'fighter') audio.play('ma_small', d, 0.6, pan);
+        } else if (e.weaponId === 'oculus_beam') audio.play('oculus_pulse', d, 0.42, pan);
+        else if (e.kind === 'reaper_beam') audio.play('reaper_beam', d, s.role === 'reaper_capital' ? 1 : 0.6, pan);
+        else if (e.kind === 'thanix') audio.play('thanix', d, 1, pan);
+        else if (e.kind === 'gardian') audio.play('gardian', d, 0.4, pan);
+        else if (e.kind === 'disruptor_torpedo' || e.kind === 'missile') audio.play('torpedo', d, 0.5, pan);
+        break;
+      }
+      case 'barriers_down': {
+        // A warship's barriers collapsing is heard; a fighter's is not.
+        const s = this.sim.getShip(e.shipId);
+        if (s && s.role !== 'fighter') audio.play('barrier_down', dist(s.pos), s.role === 'frigate' ? 0.45 : 0.8, side(s.pos));
+        break;
+      }
+      case 'fighters_launched': {
+        const s = this.sim.getShip(e.carrierId);
+        if (s) audio.play('fighter_launch', dist(s.pos), 0.8, side(s.pos));
         break;
       }
       case 'hades_detonation':
         // An escort's round is the short knock it always was; from a dreadnought's up, the warhead is heard as one
         // when it goes off (the view tells us when: a beat after the strike). See onDetonation below.
-        if (detonationTier(e.payloadDamage) < 2) audio.play('hades_internal', dist(e.pos), Math.min(1, Math.sqrt(e.payloadDamage / 1000)));
+        if (detonationTier(e.payloadDamage) < 2) audio.play('hades_internal', dist(e.pos), Math.min(1, Math.sqrt(e.payloadDamage / 1000)), side(e.pos));
         break;
       case 'projectile_impact': {
         if (e.damage < 100) break;
         const d = dist(e.pos);
-        if (e.barrierDamage > e.hullDamage) audio.play('impact_barrier', d, Math.min(1, e.damage / 800));
-        else audio.play('impact_hull', d, Math.min(1, e.damage / 600));
+        if (e.barrierDamage > e.hullDamage) audio.play('impact_barrier', d, Math.min(1, e.damage / 800), side(e.pos));
+        else audio.play('impact_hull', d, Math.min(1, e.damage / 600), side(e.pos));
         break;
       }
       case 'ship_destroyed': {
         const d = dist(e.pos);
         // A staged death (a Reaper) is heard dying now; its explosion follows at the breakup (see onBreakup).
         const cue = deathSounds(e.role);
-        audio.play(cue.atKill, d, cue.intensity);
+        audio.play(cue.atKill, d, cue.intensity, side(e.pos));
         break;
       }
       case 'reinforcement_arrival':
@@ -860,9 +878,19 @@ export class BattleController {
     this.raf = requestAnimationFrame(this.loop);
   }
 
+  /** What the listener is in, for the beds that sound all the time: the ship the camera is with, and whether it is on its bridge. */
+  private soundScene(dt: number): void {
+    const mode = this.view.rig.mode, ship = ['follow', 'chase', 'cockpit', 'gunnery'].includes(mode) && this.view.followId ? this.sim.getShip(this.view.followId) : undefined;
+    if (!ship || !ship.alive || this.paused) { audio.setScene({ seat: 'none', thrust: 0, alert: 0 }, dt); return; }
+    const hull = ship.maxHull > 0 ? ship.hull / ship.maxHull : 1;
+    audio.setScene({ seat: this.view.interiorActive ? 'bridge' : 'ship', thrust: ship.engineThrust ?? 0,
+      alert: hull < 0.35 ? 1 : hull < 0.75 || (ship.maxBarriers > 0 && ship.barriers <= 0) ? 0.5 : 0 }, dt);
+  }
+
   private handleKeys(dt: number): void {
     const k = this.keys;
     this.steer(dt);
+    this.soundScene(dt);
     if (this.view.rig.mode === 'free') {
       const f = (k.has('w') ? 1 : 0) - (k.has('s') ? 1 : 0);
       const s = (k.has('d') ? 1 : 0) - (k.has('a') ? 1 : 0);
@@ -1190,6 +1218,8 @@ export class BattleController {
     this.theatre.dispose();
     this.areaBox.remove();
     this.helmBox.remove();
+    // The beds that sounded for the ship the camera was with fall silent with the battle.
+    audio.setScene({ seat: 'none', thrust: 0, alert: 0 }, 0);
     this.view.dispose();
     this.worker?.terminate();
     this.overlay.resize(1, 1, 1);
