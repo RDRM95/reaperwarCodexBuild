@@ -1,3 +1,4 @@
+import { bayInBattle } from './carrierBays';
 import { Rng } from '@/core/rng';
 import {
   add,
@@ -878,12 +879,14 @@ export class BattleSimulation implements AiContext {
           this.fighterLaunchSerial.set(ship.id, number + 1);
           const lane = number % 4 - 1.5;
           const wing = Math.floor(number / 4);
-          const off = rotateY(v3(lane * 0.30, -0.06, 0.18 + wing * 0.11), Math.atan2(ship.heading.x, ship.heading.z));
-          f.pos = add(ship.pos, off);
+          // It leaves by a bay (carrierBays.ts): the one on its side of the wing, thrown the way that bay faces
+          // with the carrier's own way on it. (It used to appear in the space ahead of the bow.)
+          const bay = bayInBattle(ship, lane >= 0 ? 0 : 1);
+          f.pos = bay.at;
           f.prevPos = clone(f.pos);
-          f.heading = clone(ship.heading);
-          f.prevHeading = clone(ship.heading);
-          f.vel = scale(ship.heading, 0.6);
+          f.heading = clone(bay.out);
+          f.prevHeading = clone(bay.out);
+          f.vel = add(scale(bay.out, 0.6), ship.vel);
           // Repeatable four-craft wing structure, with spacing across wings.
           f.slot = v3(lane * 1.45 * S, (1.1 + wing * 0.65 + (number % 2) * 0.25) * S,
             (2.5 + wing * 1.30) * S);

@@ -1,3 +1,4 @@
+import { bayInBattle, bayOfFighter } from './carrierBays';
 import { hardcoreReaperTargetFactor } from './reaperHardcore';
 import type { Rng } from '@/core/rng';
 import { add, clampLength, distance, dot, length, lengthSq, normalize, rotateY, scale, sub, v3, type Vec3 } from '@/core/vec3';
@@ -954,7 +955,8 @@ export function movementGoal(ctx: AiContext, ship: ShipState, fleet: FleetState)
   }
   if (ship.role === 'fighter' && (!fleet.orders.fightersDeployed || ship.rearming) && ship.carrierId) {
     const carrier = ctx.getShip(ship.carrierId);
-    if (carrier?.alive && !carrier.escaped) return { position: carrier.pos, speedFraction: 1 };
+    // It comes back to a bay of its carrier, not to the carrier's middle.
+    if (carrier?.alive && !carrier.escaped) return { position: bayInBattle(carrier, bayOfFighter(ship)).at, speedFraction: 1 };
     if (ship.rearming) ship.rearming = false;
   }
   if (!noRetreat && fleet.orders.order === 'retreat') {
