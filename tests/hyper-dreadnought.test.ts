@@ -60,9 +60,10 @@ describe('the catalogue', () => {
     for (const object of built.group.children) expect((object as THREE.Mesh).geometry.attributes.position.count).toBeLessThan(10000);
   });
 
-  it('the two hulls are different ships: one twin-hulled and slab-sided, one tall and winged', () => {
+  it('the two hulls are different ships: one layered and slab-sided, one tall and winged', () => {
+    // Each is its navy's reference design scaled up (5 Dec 2026): the Titan the line dreadnought, the Imperator the turian cruiser.
     const [titan, imperator] = HYPER.map(id => { const b = getShipTemplate(id); return new THREE.Box3().setFromObject(b.group).getSize(new THREE.Vector3()).divideScalar(b.lengthUnits); });
-    expect(imperator.x).toBeGreaterThan(titan.x * 1.8);
+    expect(imperator.x).toBeGreaterThan(titan.x * 1.6);
     expect(imperator.y).toBeGreaterThan(titan.y * 1.5);
   });
 

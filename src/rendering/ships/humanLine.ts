@@ -43,25 +43,31 @@ const ribAt = (ribs: readonly Rib[], z: number): Rib => {
   return [z, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t];
 };
 
-interface Builder {
+export interface Builder {
   L: number;
+  grain: number;
   parts: Parts;
   add: (layer: Layer, ...gs: THREE.BufferGeometry[]) => void;
   /** A row of small lit ports between two points, each lying along the row. */
   ports: (from: THREE.Vector3, to: THREE.Vector3, count: number) => void;
 }
 
-function builder(L: number): Builder {
+/**
+ * `grain` is the size of the smallest things drawn, as a share of what it is on the 888 m dreadnought: a larger
+ * hull is given a finer grain, so its ports and gun houses stay the size of ports and gun houses and there are
+ * more of them. That, with the plating, is what tells a ship's size.
+ */
+function builder(L: number, grain = 1): Builder {
   const parts = newParts();
   const add = (layer: Layer, ...gs: THREE.BufferGeometry[]): void => { for (const g of gs) parts[layer].push(g.scale(L, L, L)); };
   const ports = (from: THREE.Vector3, to: THREE.Vector3, count: number): void => {
-    const yaw = Math.atan2(to.x - from.x, to.z - from.z);
-    for (let i = 0; i < count; i++) {
-      const p = from.clone().lerp(to, (i + 0.5) / count);
-      add('windows', at(new THREE.BoxGeometry(0.0022, 0.0042, 0.0075).rotateY(yaw), p.x, p.y, p.z));
+    const yaw = Math.atan2(to.x - from.x, to.z - from.z), n = Math.round(count / grain);
+    for (let i = 0; i < n; i++) {
+      const p = from.clone().lerp(to, (i + 0.5) / n);
+      add('windows', at(new THREE.BoxGeometry(0.0022 * Math.sqrt(grain), 0.0042 * grain, 0.0075 * grain).rotateY(yaw), p.x, p.y, p.z));
     }
   };
-  return { L, parts, add, ports };
+  return { L, grain, parts, add, ports };
 }
 
 /** A drive: a dark bell and a lit disc in it, the exhaust at `node` (shares of the length). */
@@ -119,6 +125,12 @@ export function buildLineCruiser(L: number, livery: LineLivery = ALLIANCE): Buil
     { z: -0.455, w: 0.058, top: 0.004, bottom: 0.022, y: -0.022 }, { z: -0.1, w: 0.06, top: 0.004, bottom: 0.024, y: -0.022 }, { z: 0.24, w: 0.04, top: 0.004, bottom: 0.014, y: -0.02 },
     { z: 0.34, w: 0.02, top: 0.003, bottom: 0.008, y: -0.018 },
   ], 0.2));
+  // The underside: two plates of pale armour along the keel structure, a lit bay between them, ventral lights.
+  for (const [from, to, w, y] of [[-0.4, -0.16, 0.03, -0.0455], [-0.1, 0.2, 0.026, -0.0445]] as const) {
+    add('hull', slab([{ z: from, w, top: 0.002, bottom: 0.003, y }, { z: to, w: w * 0.8, top: 0.002, bottom: 0.003, y: to > 0 ? -0.036 : y }], 0.3));
+    for (const side of [-1, 1]) b.ports(new THREE.Vector3(side * (w + 0.007), y - 0.001, from + 0.01), new THREE.Vector3(side * (w * 0.8 + 0.007), (to > 0 ? -0.036 : y) - 0.001, to - 0.01), 3);
+  }
+  add('windows', at(new THREE.BoxGeometry(0.036, 0.002, 0.01), 0, -0.047, -0.13));
   // The main gun: two rails either side of the muzzle, running out ahead of the bow.
   const muzzle = new THREE.Vector3(0, -0.009 * L, 0.48 * L);
   for (const side of [-1, 1]) {
@@ -188,14 +200,58 @@ export function buildLineCruiser(L: number, livery: LineLivery = ALLIANCE): Buil
 }
 
 /**
+ * What is fitted to a capital hull of the line beyond the dreadnought's own: the AU ships are that hull scaled up,
+ * each told apart by its fittings, as the owner asked ("the likeness should be like the template one but scaled up").
+ */
+export interface CapitalFit {
+  /** The smallest things' size against the 888 m dreadnought's (see `builder`). */
+  grain?: number;
+  /** The keel hulls' breadth and depth against the dreadnought's. */
+  beam?: number;
+  depth?: number;
+  /** The main gun: its bore, where its exposed barrel begins, and whether its muzzle carries a bright collar. */
+  gun?: { radius: number; from: number; collar?: boolean };
+  /** Drives a side: under the deck's after blade, and in the keel's block. */
+  drives?: { high: 1 | 2; low: 1 | 2 | 3 };
+  /** Gun houses a side along the deck. */
+  gunHouses?: number;
+  /** Casemates a side along the keel's flank: a housing and a stub barrel each. */
+  casemates?: number;
+  tower?: 'bridge' | 'command' | 'citadel';
+  /** An armour belt standing off the upper hull's flanks. */
+  belt?: boolean;
+  /** The keels' gun rails drawn as heavy lance rails with lit tips. */
+  lance?: boolean;
+  /** The structure between the keels cut back to frames, so that the gun shows along its length. */
+  yokes?: number;
+  /** Twin-barrelled turrets on the upper hull's back, at these stations. */
+  turrets?: readonly number[];
+  /** Anything else, added in shares of the length. */
+  extra?: (b: Builder) => void;
+  name?: string;
+}
+
+/** A turret on a deck: a round barbette, a house, two long barrels pointing forward. */
+export function turret(b: Pick<Builder, 'add'>, x: number, y: number, z: number, size: number): void {
+  b.add('hullDark', at(new THREE.CylinderGeometry(size * 0.62, size * 0.72, size * 0.5, 12), x, y + size * 0.25, z));
+  b.add('hull', at(slab([{ z: -size * 0.7, w: size * 0.5, top: size * 0.25, bottom: size * 0.25 }, { z: size * 0.8, w: size * 0.36, top: size * 0.2, bottom: size * 0.25 }], 0.3), x, y + size * 0.72, z));
+  for (const side of [-1, 1]) {
+    b.add('hullDark', at(zCylinder(size * 0.085, size * 0.11, size * 3.2, 6), x + side * size * 0.22, y + size * 0.72, z + size * 2.2));
+    b.add('accent', at(zCylinder(size * 0.13, size * 0.13, size * 0.2, 6), x + side * size * 0.22, y + size * 0.72, z + size * 3.75));
+  }
+}
+
+/**
  * The dreadnought of the line (the references' Kilimanjaro and Everest classes). An upper hull, a long pale slab
  * with a raked bow face, under a thin deck that overhangs it and runs on aft as a blade; below and either side, two
  * keel hulls, each a deep wedge that rises to the bow and ends in a gun rail; black structure between them with
- * the main gun in it; the drives in stepped blocks at the stern, two high and two low.
+ * the main gun in it; the drives in stepped blocks at the stern, high and low.
  */
-export function buildLineDreadnought(L: number, livery: LineLivery = ALLIANCE): BuiltShip {
-  const b = builder(L);
+export function buildLineDreadnought(L: number, livery: LineLivery = ALLIANCE, fit: CapitalFit = {}): BuiltShip {
+  const b = builder(L, fit.grain ?? 1);
   const { add } = b;
+  const g = b.grain, beam = fit.beam ?? 1, depth = fit.depth ?? 1;
+  const drives = fit.drives ?? { high: 1, low: 1 };
   // The upper hull and the deck over it.
   add('hull', slab([
     { z: 0.435, w: 0.018, top: 0.01, bottom: 0.014, y: 0.04 }, { z: 0.395, w: 0.03, top: 0.027, bottom: 0.03, y: 0.044 }, { z: 0.1, w: 0.04, top: 0.03, bottom: 0.034, y: 0.046 },
@@ -207,61 +263,134 @@ export function buildLineDreadnought(L: number, livery: LineLivery = ALLIANCE): 
   ], 0.2));
   // A dark trench down the deck's middle, and gun houses along its edges.
   add('hullDark', at(new THREE.BoxGeometry(0.012, 0.002, 0.34), 0, 0.0845, -0.22));
-  for (const side of [-1, 1]) for (const z of [-0.36, -0.27, -0.18, -0.09]) add(livery.cerberus ? 'hull' : 'hullDark', at(new THREE.BoxGeometry(0.012, 0.005, 0.02), side * 0.034, 0.0865, z));
+  const houses = fit.gunHouses ?? 4;
+  for (const side of [-1, 1]) for (let i = 0; i < houses; i++) {
+    add(livery.cerberus ? 'hull' : 'hullDark', at(new THREE.BoxGeometry(0.012 * Math.sqrt(g), 0.005 * g, 0.02 * g), side * 0.034, 0.084 + 0.0025 * g, -0.36 + 0.27 * i / Math.max(1, houses - 1)));
+  }
   // Cerberus: a black blade raked forward over the bow.
   if (livery.cerberus) add('hullDark', slab([{ z: 0.14, w: 0.03, top: 0.004, bottom: 0.004, y: 0.079 }, { z: 0.3, w: 0.02, top: 0.004, bottom: 0.004, y: 0.082 }, { z: 0.47, w: 0.004, top: 0.002, bottom: 0.002, y: 0.088 }], 0.2));
-  // The bridge tower and its masts.
-  add('hull', slab([{ z: 0.13, w: 0.008, top: 0.004, bottom: 0.004, y: 0.088 }, { z: 0.1, w: 0.014, top: 0.014, bottom: 0.006, y: 0.09 }, { z: 0.03, w: 0.014, top: 0.014, bottom: 0.006, y: 0.09 }, { z: 0.0, w: 0.01, top: 0.006, bottom: 0.006, y: 0.09 }]));
-  add('windows', at(new THREE.BoxGeometry(0.02, 0.003, 0.003).rotateX(-0.3), 0, 0.097, 0.112));
-  for (const x of [-0.006, 0.006]) add('hullDark', at(new THREE.BoxGeometry(0.002, 0.006, 0.002), x, 0.1055, 0.04));
+  // The armour belt of the heavier ships: a slab standing off each flank of the upper hull.
+  if (fit.belt) for (const side of [-1, 1]) {
+    add('hull', slab([{ z: 0.3, w: 0.003, top: 0.014, bottom: 0.016, x: side * 0.041, y: 0.046 }, { z: 0.1, w: 0.004, top: 0.02, bottom: 0.022, x: side * 0.047, y: 0.046 }, { z: -0.22, w: 0.004, top: 0.02, bottom: 0.022, x: side * 0.051, y: 0.046 }], 0.25));
+    for (const z of [0.2, 0.0, -0.2]) add('hullDark', at(new THREE.BoxGeometry(0.0016, 0.036, 0.003), side * 0.0548, 0.046, z));
+  }
+  // The tower.
+  const tower = fit.tower ?? 'bridge';
+  if (tower === 'bridge') {
+    add('hull', slab([{ z: 0.13, w: 0.008, top: 0.004, bottom: 0.004, y: 0.088 }, { z: 0.1, w: 0.014, top: 0.014, bottom: 0.006, y: 0.09 }, { z: 0.03, w: 0.014, top: 0.014, bottom: 0.006, y: 0.09 }, { z: 0.0, w: 0.01, top: 0.006, bottom: 0.006, y: 0.09 }]));
+    add('windows', at(new THREE.BoxGeometry(0.02, 0.003, 0.003).rotateX(-0.3), 0, 0.097, 0.112));
+    for (const x of [-0.006, 0.006]) add('hullDark', at(new THREE.BoxGeometry(0.002, 0.006, 0.002), x, 0.1055, 0.04));
+  } else if (tower === 'command') {
+    // A flagship's bridge: broad, two tiers, a wide band of glass, and a raised spine running aft from it.
+    add('hull', slab([{ z: 0.17, w: 0.012, top: 0.004, bottom: 0.004, y: 0.088 }, { z: 0.135, w: 0.024, top: 0.013, bottom: 0.006, y: 0.09 }, { z: 0.02, w: 0.026, top: 0.013, bottom: 0.006, y: 0.09 }, { z: -0.02, w: 0.018, top: 0.006, bottom: 0.006, y: 0.09 }]));
+    add('hull', slab([{ z: 0.12, w: 0.012, top: 0.004, bottom: 0.002, y: 0.104 }, { z: 0.1, w: 0.016, top: 0.009, bottom: 0.002, y: 0.104 }, { z: 0.035, w: 0.016, top: 0.009, bottom: 0.002, y: 0.104 }, { z: 0.01, w: 0.01, top: 0.003, bottom: 0.002, y: 0.104 }]));
+    add('windows', at(new THREE.BoxGeometry(0.04, 0.003, 0.003).rotateX(-0.3), 0, 0.097, 0.15));
+    add('windows', at(new THREE.BoxGeometry(0.026, 0.0026, 0.003).rotateX(-0.3), 0, 0.109, 0.111));
+    add('hull', slab([{ z: -0.02, w: 0.01, top: 0.009, bottom: 0.002, y: 0.086 }, { z: -0.38, w: 0.008, top: 0.007, bottom: 0.002, y: 0.086 }, { z: -0.44, w: 0.004, top: 0.002, bottom: 0.002, y: 0.086 }], 0.3));
+    for (const [x, z, h] of [[-0.012, 0.06, 0.012], [0.012, 0.06, 0.012], [0, 0.04, 0.018], [0, -0.1, 0.01]] as const) add('hullDark', at(new THREE.BoxGeometry(0.0016, h, 0.0016), x, 0.113 + h / 2 - (x === 0 && z < 0 ? 0.018 : 0), z));
+  } else {
+    // A citadel: three stepped tiers aft of amidships.
+    add('hull', slab([{ z: -0.06, w: 0.016, top: 0.004, bottom: 0.004, y: 0.088 }, { z: -0.095, w: 0.03, top: 0.012, bottom: 0.006, y: 0.09 }, { z: -0.26, w: 0.032, top: 0.012, bottom: 0.006, y: 0.09 }, { z: -0.29, w: 0.024, top: 0.006, bottom: 0.006, y: 0.09 }]));
+    add('hull', slab([{ z: -0.11, w: 0.014, top: 0.003, bottom: 0.002, y: 0.103 }, { z: -0.13, w: 0.021, top: 0.01, bottom: 0.002, y: 0.103 }, { z: -0.235, w: 0.021, top: 0.01, bottom: 0.002, y: 0.103 }, { z: -0.255, w: 0.014, top: 0.003, bottom: 0.002, y: 0.103 }]));
+    add('hullDark', slab([{ z: -0.15, w: 0.012, top: 0.006, bottom: 0.001, y: 0.114 }, { z: -0.215, w: 0.012, top: 0.006, bottom: 0.001, y: 0.114 }], 0.3));
+    add('windows', at(new THREE.BoxGeometry(0.05, 0.0026, 0.003).rotateX(-0.3), 0, 0.097, -0.0775));
+    add('windows', at(new THREE.BoxGeometry(0.03, 0.0024, 0.003), 0, 0.108, -0.1285));
+    for (const [x, h] of [[-0.008, 0.012], [0.008, 0.008]] as const) add('hullDark', at(new THREE.BoxGeometry(0.0016, h, 0.0016), x, 0.12 + h / 2, -0.2));
+  }
+  for (const z of fit.turrets ?? []) turret(b, 0, 0.084, z, 0.011);
   // The black structure between the keel hulls, and the main gun in it.
-  add('hullDark', slab([
-    { z: -0.43, w: 0.062, top: 0.022, bottom: 0.04, y: -0.006 }, { z: -0.1, w: 0.064, top: 0.022, bottom: 0.046, y: -0.006 }, { z: 0.26, w: 0.05, top: 0.02, bottom: 0.026, y: -0.004 },
-    { z: 0.365, w: 0.03, top: 0.012, bottom: 0.014, y: -0.004 },
-  ], 0.22));
-  const muzzle = new THREE.Vector3(0, -0.009 * L, 0.48 * L);
-  add('hullDark', at(zCylinder(0.009, 0.013, 0.2, 10), 0, -0.009, 0.38));
-  add('hullDark', at(zCylinder(0.013, 0.013, 0.012, 10), 0, -0.009, 0.44));
+  if (fit.yokes) {
+    add('hullDark', slab([{ z: -0.43, w: 0.026, top: 0.022, bottom: 0.012, y: 0.0 }, { z: 0.3, w: 0.024, top: 0.02, bottom: 0.01, y: 0.0 }, { z: 0.365, w: 0.016, top: 0.012, bottom: 0.008, y: 0.0 }], 0.22));
+    for (let i = 0; i < fit.yokes; i++) {
+      const z = -0.36 + 0.66 * i / Math.max(1, fit.yokes - 1);
+      add('hullDark', at(new THREE.BoxGeometry(0.124, 0.03, 0.012), 0, -0.016, z));
+      add('hull', at(new THREE.BoxGeometry(0.03, 0.004, 0.018), 0, -0.034, z));
+    }
+  } else {
+    add('hullDark', slab([
+      { z: -0.43, w: 0.062, top: 0.022, bottom: 0.04, y: -0.006 }, { z: -0.1, w: 0.064, top: 0.022, bottom: 0.046, y: -0.006 }, { z: 0.26, w: 0.05, top: 0.02, bottom: 0.026, y: -0.004 },
+      { z: 0.365, w: 0.03, top: 0.012, bottom: 0.014, y: -0.004 },
+    ], 0.22));
+    // The underside: three plates of pale armour along the keel structure, parted by dark gaps, ventral lights
+    // beside them and a lit bay between the after pair. (The references' sheets show the underside worked, not bare.)
+    const under = (z: number): number => (z < -0.1 ? -0.046 - 0.006 * (z + 0.43) / 0.33 : -0.052 + 0.022 * (z + 0.1) / 0.36);
+    for (const [from, to, w] of [[-0.4, -0.25, 0.034], [-0.21, -0.02, 0.036], [0.02, 0.24, 0.028]] as const) {
+      add('hull', slab([{ z: from, w, top: 0.002, bottom: 0.004, y: under(from) }, { z: to, w: w * 0.9, top: 0.002, bottom: 0.004, y: under(to) }], 0.3));
+      for (const side of [-1, 1]) b.ports(new THREE.Vector3(side * (w + 0.008), under(from) - 0.0016, from + 0.01), new THREE.Vector3(side * (w * 0.9 + 0.008), under(to) - 0.0016, to - 0.01), 3);
+    }
+    add('windows', at(new THREE.BoxGeometry(0.04, 0.002, 0.012), 0, under(-0.23) - 0.0012, -0.23));
+    add('hullDark', at(new THREE.BoxGeometry(0.0016, 0.012, 0.0016), 0, under(0.1) - 0.012, 0.1));
+  }
+  const gun = fit.gun ?? { radius: 0.013, from: 0.28 }, gunY = fit.yokes ? -0.022 : -0.009, tipZ = 0.48;
+  const muzzle = new THREE.Vector3(0, gunY * L, tipZ * L);
+  add('hullDark', at(zCylinder(gun.radius * 0.7, gun.radius, tipZ - gun.from, 10), 0, gunY, (tipZ + gun.from) / 2));
+  add('hullDark', at(zCylinder(gun.radius, gun.radius, 0.012, 10), 0, gunY, 0.44));
+  if (gun.collar) add('accent', at(zCylinder(gun.radius * 0.95, gun.radius * 0.95, 0.006, 10), 0, gunY, tipZ - 0.004));
   const nodes: THREE.Vector3[] = [];
   for (const side of [1, -1] as const) {
     // The mark's panel on the bow face, a flash along the upper hull, ports in two rows.
     add('accent', at(new THREE.BoxGeometry(0.0016, 0.02, 0.026), side * 0.0312, 0.052, 0.375));
-    add('accent', at(new THREE.BoxGeometry(0.0016, 0.007, 0.2).rotateX(0.05), side * 0.0432, 0.05, -0.04));
-    b.ports(new THREE.Vector3(side * 0.0452, 0.062, -0.24), new THREE.Vector3(side * 0.0412, 0.062, 0.09), 16);
+    add('accent', at(new THREE.BoxGeometry(0.0016, 0.007, 0.2).rotateX(0.05), side * (fit.belt ? 0.0558 : 0.0432), 0.05, -0.04));
+    b.ports(new THREE.Vector3(side * (fit.belt ? 0.0562 : 0.0452), 0.062, -0.24), new THREE.Vector3(side * (fit.belt ? 0.0522 : 0.0412), 0.062, 0.09), 16);
     b.ports(new THREE.Vector3(side * 0.0402, 0.03, 0.12), new THREE.Vector3(side * 0.0318, 0.03, 0.38), 10);
     // The keel hull.
-    const c: Cant = { side, x0: 0.06, y0: -0.012, angle: 0.17 };
-    const ribs: Rib[] = [
+    const inner = 0.06;
+    const c: Cant = { side, x0: inner, y0: -0.012, angle: 0.17 };
+    const ribs: Rib[] = ([
       [0.37, 0.068, 0.008, 0.006], [0.2, 0.098, 0.012, 0.022], [-0.05, 0.128, 0.012, 0.037], [-0.22, 0.136, 0.012, 0.043], [-0.34, 0.132, 0.012, 0.039], [-0.44, 0.114, 0.012, 0.028],
-    ];
-    sideHull(b, c, 0.06, ribs, (place, sign) => {
-      // The gun rail the keel ends in.
-      place('hullDark', slab([{ z: 0.34, w: 0.004, top: 0.004, bottom: 0.004, x: sign * 0.064, y: c.y0 }, { z: 0.5, w: 0.0014, top: 0.0016, bottom: 0.0016, x: sign * 0.062, y: c.y0 }], 0.2));
-      // A step of darker armour let into the keel's upper edge aft, and the low drive block it ends in.
-      place('hullDark', slab([{ z: -0.2, w: 0.03, top: 0.006, bottom: 0.004, x: sign * 0.097, y: c.y0 + 0.012 }, { z: -0.44, w: 0.024, top: 0.006, bottom: 0.004, x: sign * 0.088, y: c.y0 + 0.012 }], 0.2));
+    ] as const).map(([z, outer, top, bottom]) => [z, inner + (outer - inner) * beam, top, bottom * depth] as const);
+    /** A point across the keel's breadth at a station: 0 its inner edge, 1 its outer. */
+    const across = (z: number, f: number): number => inner + (ribAt(ribs, z)[1] - inner) * f;
+    const lows = drives.low === 1 ? [0.5] : drives.low === 2 ? [0.27, 0.75] : [0.18, 0.5, 0.82];
+    const lowW = drives.low === 1 ? 0.024 : drives.low === 2 ? 0.014 : 0.0095, lowR = drives.low === 1 ? 0.018 : drives.low === 2 ? 0.0125 : 0.009;
+    sideHull(b, c, inner, ribs, (place, sign) => {
+      // The gun rail the keel ends in; a lance rail on the ships that carry one.
+      if (fit.lance) {
+        place('hullDark', slab([{ z: 0.22, w: 0.008, top: 0.007, bottom: 0.007, x: sign * across(0.22, 0.3), y: c.y0 }, { z: 0.5, w: 0.004, top: 0.004, bottom: 0.004, x: sign * across(0.34, 0.3), y: c.y0 }], 0.25));
+        place('accent', slab([{ z: 0.484, w: 0.0048, top: 0.0048, bottom: 0.0048, x: sign * across(0.34, 0.3), y: c.y0 }, { z: 0.49, w: 0.0048, top: 0.0048, bottom: 0.0048, x: sign * across(0.34, 0.3), y: c.y0 }], 0.25));
+      } else {
+        place('hullDark', slab([{ z: 0.34, w: 0.004, top: 0.004, bottom: 0.004, x: sign * across(0.34, 0.3), y: c.y0 }, { z: 0.5, w: 0.0014, top: 0.0016, bottom: 0.0016, x: sign * (across(0.34, 0.3) - 0.002), y: c.y0 }], 0.2));
+      }
+      // A step of darker armour let into the keel's upper edge aft, and the low drive blocks it ends in.
+      place('hullDark', slab([{ z: -0.2, w: 0.03 * beam, top: 0.006, bottom: 0.004, x: sign * across(-0.2, 0.49), y: c.y0 + 0.012 }, { z: -0.44, w: 0.024 * beam, top: 0.006, bottom: 0.004, x: sign * across(-0.44, 0.52), y: c.y0 + 0.012 }], 0.2));
       // A long inlay of colour on the keel's back, forward of it.
-      place('accent', slab([{ z: 0.2, w: 0.004, top: 0.0022, bottom: 0.002, x: sign * 0.078, y: c.y0 + 0.012 }, { z: 0.12, w: 0.012, top: 0.0022, bottom: 0.002, x: sign * 0.084, y: c.y0 + 0.012 },
-        { z: -0.12, w: 0.016, top: 0.0022, bottom: 0.002, x: sign * 0.1, y: c.y0 + 0.012 }, { z: -0.18, w: 0.006, top: 0.0022, bottom: 0.002, x: sign * 0.108, y: c.y0 + 0.012 }], 0.3));
-      place('hullDark', slab([{ z: -0.4, w: 0.024, top: 0.014, bottom: 0.026, x: sign * 0.092, y: c.y0 - 0.008 }, { z: -0.488, w: 0.022, top: 0.012, bottom: 0.022, x: sign * 0.092, y: c.y0 - 0.008 }], 0.25));
+      place('accent', slab([{ z: 0.2, w: 0.004, top: 0.0022, bottom: 0.002, x: sign * across(0.2, 0.47), y: c.y0 + 0.012 }, { z: 0.12, w: 0.012 * beam, top: 0.0022, bottom: 0.002, x: sign * across(0.12, 0.48), y: c.y0 + 0.012 },
+        { z: -0.12, w: 0.016 * beam, top: 0.0022, bottom: 0.002, x: sign * across(-0.12, 0.55), y: c.y0 + 0.012 }, { z: -0.18, w: 0.006, top: 0.0022, bottom: 0.002, x: sign * across(-0.18, 0.64), y: c.y0 + 0.012 }], 0.3));
+      for (const f of lows) {
+        place('hullDark', slab([{ z: -0.4, w: lowW * beam, top: 0.014, bottom: 0.026 * depth, x: sign * across(-0.44, f), y: c.y0 - 0.008 }, { z: -0.488, w: lowW * beam * 0.92, top: 0.012, bottom: 0.022 * depth, x: sign * across(-0.44, f), y: c.y0 - 0.008 }], 0.25));
+      }
       if (livery.cerberus) {
         // Cerberus: a dark outer strake down the keel's edge and a fin at its after corner.
-        place('hullDark', slab([{ z: 0.22, w: 0.004, top: 0.008, bottom: 0.02, x: sign * (ribAt(ribs, 0.22)[1] + 0.003), y: c.y0 }, { z: -0.05, w: 0.006, top: 0.01, bottom: 0.03, x: sign * 0.132, y: c.y0 },
-          { z: -0.34, w: 0.006, top: 0.01, bottom: 0.03, x: sign * 0.137, y: c.y0 }], 0.2));
-        place('hullDark', slab([{ z: -0.46, w: 0.003, top: 0.05, bottom: 0, x: sign * 0.122, y: c.y0 + 0.01 }, { z: -0.38, w: 0.003, top: 0.024, bottom: 0, x: sign * 0.122, y: c.y0 + 0.01 }, { z: -0.3, w: 0.002, top: 0.002, bottom: 0, x: sign * 0.122, y: c.y0 + 0.01 }], 0.2));
+        place('hullDark', slab([{ z: 0.22, w: 0.004, top: 0.008, bottom: 0.02 * depth, x: sign * (ribAt(ribs, 0.22)[1] + 0.003), y: c.y0 }, { z: -0.05, w: 0.006, top: 0.01, bottom: 0.03 * depth, x: sign * (ribAt(ribs, -0.05)[1] + 0.004), y: c.y0 },
+          { z: -0.34, w: 0.006, top: 0.01, bottom: 0.03 * depth, x: sign * (ribAt(ribs, -0.34)[1] + 0.005), y: c.y0 }], 0.2));
+        const finX = across(-0.4, 0.86);
+        place('hullDark', slab([{ z: -0.46, w: 0.003, top: 0.05, bottom: 0, x: sign * finX, y: c.y0 + 0.01 }, { z: -0.38, w: 0.003, top: 0.024, bottom: 0, x: sign * finX, y: c.y0 + 0.01 }, { z: -0.3, w: 0.002, top: 0.002, bottom: 0, x: sign * finX, y: c.y0 + 0.01 }], 0.2));
+      }
+      // Casemates along the flank's upper edge: a housing and a stub barrel pointing outboard.
+      for (let i = 0; i < (fit.casemates ?? 0); i++) {
+        const z = -0.3 + 0.44 * i / Math.max(1, (fit.casemates ?? 1) - 1), x = ribAt(ribs, z)[1];
+        place('hullDark', new THREE.BoxGeometry(0.01 * Math.sqrt(g), 0.008 * Math.sqrt(g), 0.02 * Math.sqrt(g)).translate(sign * (x - 0.003), c.y0 + 0.014, z));
+        place('hullDark', new THREE.CylinderGeometry(0.0012, 0.0012, 0.012, 6).rotateZ(Math.PI / 2).translate(sign * (x + 0.005), c.y0 + 0.015, z));
       }
     });
-    add('accent', tip(flash(c, ribs, 0.26, 0.004, -0.04, -0.022, 0.016), c));
-    add('accent', tip(flash(c, ribs, -0.22, -0.01, -0.38, -0.026, 0.015), c));
+    add('accent', tip(flash(c, ribs, 0.26, 0.004, -0.04, -0.022 * depth, 0.016), c));
+    add('accent', tip(flash(c, ribs, -0.22, -0.01 * depth, -0.38, -0.026 * depth, 0.015), c));
     const flank = (z: number, y: number): THREE.Vector3 => tipPoint([side * (ribAt(ribs, z)[1] + 0.0012), c.y0 + y, z], c);
     b.ports(flank(0.3, 0.007), flank(0.0, 0.007), 10);
     b.ports(flank(-0.04, 0.007), flank(-0.38, 0.007), 12);
-    b.ports(flank(-0.06, -0.027), flank(-0.2, -0.029), 6);
-    // Drives: one low in the keel's block, one high under the deck's after blade.
-    add('hullDark', slab([{ z: -0.28, w: 0.02, top: 0.018, bottom: 0.022, x: side * 0.026, y: 0.048 }, { z: -0.44, w: 0.018, top: 0.016, bottom: 0.02, x: side * 0.026, y: 0.048 }], 0.25));
-    nodes.push(drive(b, new THREE.Vector3(side * 0.026, 0.048, -0.455), 0.015));
-    nodes.push(drive(b, tipPoint([side * 0.092, c.y0 - 0.014, -0.5], c), 0.018));
+    b.ports(flank(-0.06, -0.027 * depth), flank(-0.2, -0.029 * depth), 6);
+    // Drives: high under the deck's after blade, low in the keel's blocks.
+    const highs = drives.high === 1 ? [0.026] : [0.014, 0.037], highW = drives.high === 1 ? 0.02 : 0.0105, highR = drives.high === 1 ? 0.015 : 0.009;
+    for (const x of highs) {
+      add('hullDark', slab([{ z: -0.28, w: highW, top: 0.018, bottom: 0.022, x: side * x, y: 0.048 }, { z: -0.44, w: highW * 0.9, top: 0.016, bottom: 0.02, x: side * x, y: 0.048 }], 0.25));
+      nodes.push(drive(b, new THREE.Vector3(side * x, 0.048, -0.455), highR));
+    }
+    for (const f of lows) nodes.push(drive(b, tipPoint([side * across(-0.44, f), c.y0 - 0.008 - 0.006 * depth, -0.5], c), lowR));
   }
-  return assemble(b.parts, livery.palette, nodes, L, muzzle, livery.glow);
+  fit.extra?.(b);
+  const built = assemble(b.parts, livery.palette, nodes, L, muzzle, livery.glow);
+  if (fit.name) built.group.name = fit.name;
+  return built;
 }
 
 export const buildAllianceCruiser = (): BuiltShip => buildLineCruiser(5.2);
@@ -270,3 +399,77 @@ export const buildAllianceDreadnought = (): BuiltShip => buildLineDreadnought(8.
 export const buildCerberusCruiser = (): BuiltShip => buildLineCruiser(5.6, CERBERUS);
 /** The Cerberus dreadnought (AU Black Fleet): the references show an Alliance dreadnought converted, its deck and a raked bow blade in black. */
 export const buildCerberusDreadnought = (): BuiltShip => buildLineDreadnought(9.0, CERBERUS);
+
+// ── The AU capital ships: the line dreadnought scaled up, each with its own fittings ───────────────────────────
+
+/** Frames from the keels' inner edges in to a heavy gun's barrel: the cradle of the ships built round their gun. */
+function cradle(b: Builder, stations: readonly number[], y: number): void {
+  for (const z of stations) {
+    b.add('hull', at(new THREE.BoxGeometry(0.116, 0.006, 0.01), 0, y + 0.012, z));
+    for (const side of [-1, 1]) b.add('hull', at(new THREE.BoxGeometry(0.006, 0.026, 0.01), side * 0.026, y, z));
+  }
+}
+
+/**
+ * SSV Omaha, 1,800 m: the first super-dreadnought, built round the HADES gun. The line dreadnought at twice the
+ * length, broader and deeper in the keels; an armour belt on the upper hull; a citadel; six casemates a side for
+ * the nuclear batteries; the gun's barrel bare forward of a cradle of frames; six drives.
+ */
+export const buildAllianceOmaha = (): BuiltShip => buildLineDreadnought(18, ALLIANCE, {
+  grain: 0.5, beam: 1.12, depth: 1.08, belt: true, tower: 'citadel', gunHouses: 6, casemates: 6, drives: { high: 1, low: 2 },
+  gun: { radius: 0.017, from: 0.14, collar: true }, extra: (b) => cradle(b, [0.2, 0.28, 0.36], -0.012),
+  name: 'SSV Omaha - Systems Alliance / APEX',
+});
+
+/**
+ * Aegis-pattern command dreadnought, 1,650 m: the serial flagship. The same hull with a flagship's bridge well
+ * forward, a raised command spine running aft from it, two bracing rails along the upper hull's shoulders and a
+ * pair of sensor arrays on the deck's after blade.
+ */
+export const buildAllianceAegis = (): BuiltShip => buildLineDreadnought(16.5, ALLIANCE, {
+  grain: 0.54, tower: 'command', gunHouses: 5, casemates: 4, drives: { high: 1, low: 2 }, gun: { radius: 0.014, from: 0.22, collar: true },
+  extra: (b) => {
+    for (const side of [-1, 1]) {
+      b.add('hull', slab([{ z: 0.4, w: 0.003, top: 0.003, bottom: 0.003, x: side * 0.03, y: 0.078 }, { z: 0.16, w: 0.004, top: 0.005, bottom: 0.004, x: side * 0.041, y: 0.082 }, { z: -0.24, w: 0.004, top: 0.005, bottom: 0.004, x: side * 0.046, y: 0.082 }], 0.2));
+      b.add('hullDark', at(new THREE.CylinderGeometry(0.009, 0.006, 0.003, 10), side * 0.03, 0.089, -0.39));
+      b.add('hullDark', at(new THREE.BoxGeometry(0.0016, 0.006, 0.0016), side * 0.03, 0.086, -0.39));
+    }
+  },
+  name: 'Aegis-pattern command dreadnought (Apex AU)',
+});
+
+/**
+ * SSV Normandy Valkyrie, 2,020 m: the NOVA dreadnought. A leaner hull whose keels end in heavy lance rails that
+ * run out ahead of the bow, with the NOVA emitter, a flared dark throat ringed in light, between and below them;
+ * a citadel; fins at the keels' after corners.
+ */
+export const buildAllianceValkyrie = (): BuiltShip => buildLineDreadnought(20.2, ALLIANCE, {
+  grain: 0.5, beam: 0.94, lance: true, tower: 'citadel', gunHouses: 6, casemates: 5, drives: { high: 1, low: 2 }, gun: { radius: 0.012, from: 0.3 },
+  extra: (b) => {
+    // The emitter: a throat that widens to the bow, a ring of light at its mouth, three vanes round it.
+    b.add('hullDark', at(zCylinder(0.03, 0.015, 0.11, 14), 0, -0.012, 0.425));
+    b.add('accent', at(new THREE.TorusGeometry(0.029, 0.0022, 6, 20), 0, -0.012, 0.479));
+    b.add('windows', at(zCylinder(0.018, 0.018, 0.003, 14), 0, -0.012, 0.47));
+    for (const a of [Math.PI / 2, Math.PI * 7 / 6, Math.PI * 11 / 6]) b.add('hull', at(new THREE.BoxGeometry(0.004, 0.012, 0.1).translate(0, 0.036, 0).rotateZ(a - Math.PI / 2), 0, -0.012, 0.42));
+    for (const side of [-1, 1]) b.add('hull', at(slab([{ z: -0.46, w: 0.003, top: 0.04, bottom: 0, y: 0.0 }, { z: -0.38, w: 0.003, top: 0.02, bottom: 0, y: 0.0 }, { z: -0.3, w: 0.002, top: 0.002, bottom: 0, y: 0.0 }], 0.2), side * 0.118, -0.018, 0));
+  },
+  name: 'SSV Normandy Valkyrie - Systems Alliance / APEX',
+});
+
+/**
+ * Titan-class hyper-dreadnought, 5,200 m: a hull built round the KRONOS Lance. The line dreadnought at six times
+ * the length and narrower for it; the structure between its keels cut back to nine yokes so that the lance shows
+ * from stern to bow; a citadel; four turrets on the upper hull's back; twelve casemates a side; ten drives.
+ */
+export const buildAllianceTitan = (): BuiltShip => buildLineDreadnought(52, ALLIANCE, {
+  grain: 0.5, beam: 0.82, depth: 0.92, belt: true, yokes: 9, tower: 'citadel', gunHouses: 8, casemates: 12, drives: { high: 2, low: 3 },
+  gun: { radius: 0.014, from: -0.42, collar: true }, turrets: [0.33, 0.25, 0.17, 0.06],
+  name: 'Titan-class hyper-dreadnought - Systems Alliance / APEX',
+});
+
+/** SSV Omaha in Black Fleet service, 1,800 m: the Omaha's hull in Cerberus's dark plating, with the strakes, fins and raked bow blade Cerberus adds. */
+export const buildCerberusOmaha = (): BuiltShip => buildLineDreadnought(18, { palette: 'cerberus_black_fleet', glow: 0x65b9ff, cerberus: true }, {
+  grain: 0.5, beam: 1.12, depth: 1.08, belt: true, tower: 'citadel', gunHouses: 6, casemates: 6, drives: { high: 1, low: 2 },
+  gun: { radius: 0.017, from: 0.14, collar: true }, extra: (b) => cradle(b, [0.2, 0.28, 0.36], -0.012),
+  name: 'SSV Omaha - Cerberus Black Fleet / APEX',
+});

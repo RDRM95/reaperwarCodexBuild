@@ -108,8 +108,8 @@ export const PALETTES: Record<string, FactionPalette> = {
   },
 };
 
-// The turian cruiser carries the red wing flash the references show; everything else is the fleet's own material,
-// so the cruiser batches with the other turian hulls.
+// The turian line (cruiser, dreadnought, Imperator, frigate) carries the red wing flash the references show on the
+// cruiser; everything else is the fleet's own material, so the hulls batch together.
 PALETTES.turian_cruiser = { ...PALETTES.turian, accent: std(0xb23a2c, { metalness: 0.3, roughness: 0.5 }) };
 
 export const paletteFor = (faction: string): FactionPalette => PALETTES[faction] ?? PALETTES.alliance;

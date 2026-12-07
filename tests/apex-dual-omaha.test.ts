@@ -25,7 +25,8 @@ describe('APEX dual Omaha fidelity and canon isolation', () => {
     expect(c.muzzle?.z).toBeGreaterThan(8);
     const dimensions = new THREE.Box3().setFromObject(c.group).getSize(new THREE.Vector3());
     expect(dimensions.z / dimensions.x).toBeGreaterThan(2.4);
-    expect(dimensions.z / dimensions.y).toBeGreaterThan(6);
+    // The Omaha is the line dreadnought's layered hull scaled up (5 Dec 2026), deeper than the gunship box it replaced.
+    expect(dimensions.z / dimensions.y).toBeGreaterThan(4.6);
   });
 
   it('keeps HADES and Omega weapon events in the authentic damage pipeline', () => {

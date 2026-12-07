@@ -1,44 +1,17 @@
 import * as THREE from 'three';
-import { at, taperedBox, taperedTube, zCylinder } from '../geometry';
+import { at, taperedTube, zCylinder } from '../geometry';
 import { assemble, newParts, type Parts } from './alliance';
-import { buildFighter, finPanel, mirrorX, spindle, wingPanel, type FighterSpec } from './fighterKit';
+import { buildFighter, type FighterSpec } from './fighterKit';
 import { loft, loftSurface, loftWidth, type LoftStation } from './loft';
 import type { BuiltShip } from './types';
 
 /**
- * Geth hull family. The capital ships (cruiser and dreadnought) are one design at two sizes, as the owner's
- * references show them: a humped carapace of overlapping shells, a gun pod slung below the bow, wells in a flat
- * tail. The frigate and fighter are the project's own: segmented white-grey hulls, exposed lattice frames, a
- * hooded "head" with a single bright optic. Pale blue-white lights throughout. Original procedural models.
+ * Geth hull family. The warships (frigate, cruiser and dreadnought) are one design at three sizes, as the owner's
+ * references show the larger two: a humped carapace of overlapping shells, a gun pod slung below the bow, wells in
+ * a flat tail. The fighter is the project's own. Pale blue-white lights throughout. Original procedural models.
  */
 
 const GLOW = 0xe8f0ff;
-
-/** Hooded head with a single optic, like a geth platform's flashlight head. */
-function gethHead(parts: Parts, r: number, z: number): void {
-  parts.hull.push(at(zCylinder(r * 0.6, r, r * 1.2, 12), 0, 0, z));
-  parts.hullDark.push(at(zCylinder(r * 0.55, r * 0.5, r * 0.3, 12), 0, 0, z + r * 0.7));
-  parts.windows.push(at(zCylinder(r * 0.35, r * 0.3, r * 0.1, 12), 0, 0, z + r * 0.85));
-  // Hood plates.
-  for (const a of [0.9, 2.2]) {
-    const plate = taperedBox(r * 0.5, r * 0.12, r * 1.4, 0.6, 1);
-    plate.translate(0, r * 1.0, 0);
-    plate.rotateZ(a);
-    plate.translate(0, 0, z - r * 0.1);
-    parts.hull.push(plate);
-    const plate2 = plate.clone();
-    plate2.scale(-1, 1, 1);
-    parts.hull.push(plate2);
-  }
-}
-
-function lattice(parts: Parts, x: number, y: number, z0: number, z1: number, n: number, size: number): void {
-  for (let i = 0; i < n; i++) {
-    const z = z0 + ((z1 - z0) * i) / Math.max(1, n - 1);
-    parts.hullDark.push(at(new THREE.BoxGeometry(size, size * 2.4, size), x, y, z));
-    parts.windows.push(at(new THREE.BoxGeometry(size * 0.3, size * 0.3, size * 0.6), x, y + size * 1.3, z));
-  }
-}
 
 /**
  * Geth dreadnought, about 1.1 km. Rebuilt on 3 Dec 2026 against the owner's reference atlas (the views are listed
@@ -169,32 +142,61 @@ function gethCarapace(L: number, palette: string, glow: number, d: CarapaceDetai
 }
 
 /**
- * Geth frigate: a 150 m synthetic. A rounded, segmented body carrying the family's hooded head and single optic
- * between two forward-swept mandibles that reach the muzzle; a short lattice of lit struts along its back; a keel
- * fin; two drives. Original procedural geometry. It replaces a model that was a box with a head on it. Length,
- * muzzle and engine nodes are those of the model it replaces.
+ * Geth frigate, about 150 m. The cruiser's and dreadnought's design at the smallest size and in the fewest faces
+ * (5 Dec 2026: the owner asked for every hull in its template's likeness): one humped shell with two dark laps
+ * across it where the larger ships' shells overlap, over a black belly; the gun pod slung below the bow on a neck;
+ * a flat tail with two wells; two drives under it. It had been a ribbed tube with a hooded head between mandibles.
  */
 export function buildGethFrigate(): BuiltShip {
-  const L = 1.5;
+  const L = 1.5, P = 2.6;
   const parts = newParts();
-  parts.hull.push(spindle([{ z: -0.72, r: 0 }, { z: -0.72, r: 0.07 }, { z: -0.5, r: 0.115 }, { z: -0.1, r: 0.13 }, { z: 0.22, r: 0.105 }, { z: 0.4, r: 0.075 }, { z: 0.4, r: 0 }], 8, 0.85));
-  gethHead(parts, 0.09, 0.44);
-  // Segment collars round the body.
-  for (const [z, r] of [[-0.46, 0.124], [-0.26, 0.134], [-0.06, 0.138]] as const) {
-    const collar = zCylinder(r, r, 0.045, 8);
-    collar.scale(1, 0.87, 1);
-    parts.accent.push(at(collar, 0, 0, z));
+  const add = (layer: keyof Parts, ...gs: THREE.BufferGeometry[]): void => { for (const g of gs) parts[layer].push(g.scale(L, L, L)); };
+  add('hullDark', loft([
+    { z: 0.3, w: 0.05, top: 0.03, bottom: 0.03, y: -0.03 }, { z: 0.16, w: 0.12, top: 0.06, bottom: 0.062, y: -0.036 }, { z: -0.1, w: 0.106, top: 0.05, bottom: 0.068, y: -0.036 },
+    { z: -0.26, w: 0.05, top: 0.016, bottom: 0.03, y: -0.044 },
+  ], { sides: 8, power: P }));
+  const shell: LoftStation[] = [
+    { z: 0.325, w: 0.04, top: 0.02, bottom: 0.03, y: -0.004 }, { z: 0.27, w: 0.122, top: 0.058, bottom: 0.05, y: 0.002 }, { z: 0.145, w: 0.143, top: 0.076, bottom: 0.048, y: 0.012 },
+    { z: 0.02, w: 0.137, top: 0.066, bottom: 0.042, y: 0.008 }, { z: -0.08, w: 0.118, top: 0.046, bottom: 0.036, y: -0.004 }, { z: -0.195, w: 0.092, top: 0.03, bottom: 0.03, y: -0.02 },
+  ];
+  add('hull', loft(shell, { sides: 10, power: P }));
+  // The laps: dark bands across the back where the larger ships' shells overlap.
+  for (const z of [0.14, -0.03]) {
+    const w = loftWidth(shell, z), top = loftSurface(shell, 0, z, P), y = top - 0.03;
+    add('hullDark', loft([{ z: z - 0.006, w: w + 0.0015, top: 0.0315, bottom: 0.004, y }, { z: z + 0.006, w: w + 0.0015, top: 0.0315, bottom: 0.004, y }], { sides: 10, power: P }));
   }
-  // Mandibles: swept forward from the shoulders to either side of the muzzle.
-  const mandible = at(wingPanel(0.27, 0.34, 0.05, -0.55, 0.03, -0.035), 0.1, 0, 0.2);
-  parts.hullDark.push(mandible, mirrorX(mandible));
-  lattice(parts, 0, 0.105, -0.44, 0.02, 4, 0.026);
-  parts.hullDark.push(at(finPanel(0.13, 0.3, 0.08, 0.18, 0.024, 0, true), 0, -0.095, -0.12));
+  // The spine shell down the back, as the larger ships carry.
+  add('accent', loft(([[0.25, 0], [0.17, 0.03], [-0.02, 0.032], [-0.15, 0]] as const).map(([z, w]) => ({ z, w, top: w > 0 ? 0.018 : 0, bottom: 0.008, y: loftSurface(shell, 0, z, P) - 0.006 })), { sides: 6, power: 2.4 }));
+  const tail: LoftStation[] = [
+    { z: -0.17, w: 0.08, top: 0.024, bottom: 0.028, y: -0.03 }, { z: -0.28, w: 0.108, top: 0.022, bottom: 0.028, y: -0.04 }, { z: -0.44, w: 0.056, top: 0.012, bottom: 0.016, y: -0.062 },
+    { z: -0.5, w: 0, top: 0, y: -0.073 },
+  ];
+  add('hull', loft(tail, { sides: 8, power: 3 }));
   for (const side of [-1, 1]) {
-    parts.hullDark.push(at(zCylinder(0.045, 0.056, 0.28, 8), side * 0.07, 0, -0.6));
-    parts.engine.push(at(zCylinder(0.038, 0.03, 0.012, 8), side * 0.07, 0, -0.745));
+    // A well in the tail's back: a raised rim, a black floor, a light at its centre.
+    const x = side * 0.05, z = -0.265, r = 0.03, y = loftSurface(tail, x, z, 3);
+    add('hull', at(new THREE.TorusGeometry(r, r * 0.26, 4, 8).rotateX(Math.PI / 2), x, y - r * 0.05, z));
+    add('hullDark', at(new THREE.CylinderGeometry(r * 0.9, r * 0.9, r * 0.3, 8), x, y - r * 0.02, z));
+    add('windows', at(new THREE.CylinderGeometry(r * 0.18, r * 0.18, r * 0.32, 6), x, y - r * 0.015, z));
+    // Lights in the gap between shell and belly.
+    for (const lz of [0.2, 0.08, -0.04]) add('windows', at(new THREE.BoxGeometry(0.004, 0.006, 0.02), side * (loftWidth(shell, lz) * 0.9), -0.042, lz));
   }
-  return assemble(parts, 'geth', [new THREE.Vector3(0.07, 0, -L * 0.5), new THREE.Vector3(-0.07, 0, -L * 0.5)], L, new THREE.Vector3(0, 0, L * 0.5), GLOW);
+  // Neck and gun pod, slung forward and below; the bore ends at the muzzle.
+  add('hullDark', loft([{ z: 0.29, w: 0.03, top: 0.02, bottom: 0.02, y: -0.022 }, { z: 0.33, w: 0.024, top: 0.016, bottom: 0.016, y: -0.03 }, { z: 0.37, w: 0.024, top: 0.014, bottom: 0.016, y: -0.048 }], { sides: 6 }));
+  add('hull', loft([
+    { z: 0.352, w: 0.04, top: 0.03, bottom: 0.03, y: -0.058 }, { z: 0.372, w: 0.05, top: 0.036, bottom: 0.036, y: -0.06 }, { z: 0.43, w: 0.046, top: 0.028, bottom: 0.034, y: -0.068 },
+    { z: 0.475, w: 0.03, top: 0.014, bottom: 0.024, y: -0.082 }, { z: 0.5, w: 0.01, top: 0.004, bottom: 0.008, y: -0.094 },
+  ], { section: 'chamfer', chamfer: 0.36 }));
+  add('hullDark', at(new THREE.BoxGeometry(0.034, 0.012, 0.07).rotateX(0.3), 0, -0.05, 0.445));
+  add('windows', at(new THREE.BoxGeometry(0.02, 0.004, 0.005), 0, -0.047, 0.418));
+  add('hullDark', at(zCylinder(0.007, 0.009, 0.06, 6), 0, -0.074, 0.458));
+  const muzzle = new THREE.Vector3(0, -0.074 * L, 0.488 * L);
+  const nodes = [new THREE.Vector3(0.062 * L, -0.06 * L, -0.38 * L), new THREE.Vector3(-0.062 * L, -0.06 * L, -0.38 * L)];
+  for (const n of nodes) {
+    add('hullDark', at(zCylinder(0.016, 0.02, 0.05, 8), n.x / L, n.y / L, n.z / L + 0.028));
+    add('engine', at(zCylinder(0.013, 0.011, 0.004, 8), n.x / L, n.y / L, n.z / L + 0.004));
+  }
+  return assemble(parts, 'geth', nodes, L, muzzle, GLOW);
 }
 
 /** Geth fighter: no pilot, so no canopy. A sensor lens in a bulbous body between two forward-swept mandibles. */

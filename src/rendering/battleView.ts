@@ -11,7 +11,8 @@ import { EffectsSystem } from './effects';
 import type { DetonationMoment } from './nuclear';
 import { buildEnvironment, disposeEnvironment, type EnvironmentBuild } from './environment';
 import { KM } from './geometry';
-import { instantiateShip, getShipTemplate, type BuiltShip } from './ships';
+import { instantiateShip, getShipTemplate, hasModel, type BuiltShip } from './ships';
+import { SHIP_CLASSES } from '@/data/ships';
 import { InstancedFleet } from './instancedFleet';
 import { DETAIL_MESH_NAMES, lodLevelSquared, type LodLevel } from './lod';
 import { detailReach } from '@/core/hardwareProfile';
@@ -619,16 +620,22 @@ export class BattleView {
     return damage;
   }
 
-  /** Draw one damaged hull of each class in the battle, far too small to see: see `prewarm`. */
+  /** Draw one damaged hull of each class in the battle, those yet to arrive included, far too small to see: see `prewarm`. */
   private warmDamageShaders(): void {
     if (!this.prewarm) {
       const groups: THREE.Group[] = [], damage: HullDamage[] = [], classes = new Set<string>();
       // One of each class: classes differ in what their materials ask of the shader, and each difference is a
       // program. Those that ask the same share one, so this compiles only what the battle can need.
-      for (const ship of this.sim.ships) {
-        if (ship.role === 'fighter' || classes.has(ship.classId)) continue;
-        classes.add(ship.classId);
-        const built = instantiateShip(ship.classId), own = createHullDamage(built.lengthUnits);
+      const wanted: string[] = this.sim.ships.filter((ship) => ship.role !== 'fighter').map((ship) => ship.classId);
+      // Fleets still to arrive are in the battle's orders: their classes are warmed too, so that a reinforcement's
+      // first loss does not stop the picture either.
+      for (const fleet of this.sim.config.fleets) for (const group of fleet.ships) {
+        if (SHIP_CLASSES[group.classId] && SHIP_CLASSES[group.classId].role !== 'fighter' && hasModel(group.classId)) wanted.push(group.classId);
+      }
+      for (const classId of wanted) {
+        if (classes.has(classId)) continue;
+        classes.add(classId);
+        const built = instantiateShip(classId), own = createHullDamage(built.lengthUnits);
         damageHull(built.group, own);
         built.group.scale.setScalar(1e-5);
         this.scene.add(built.group);

@@ -9,7 +9,7 @@ This carries on from `REFERENCE_ATLAS_2026-12-03.md`, under the same rules: no p
 The live site and the Windows launcher both build from `codex/apex-combat-overhaul`, which has had nothing since 16 Nov: the bridge, the combat brief, the nuclear work, destruction and both atlas passes are on `claude/beautiful-volta-kq8793` only. Publishing this branch to the live site by running the deploy workflow on it was attempted and **refused by the session's permission rules**, so it was not done and not worked round. What was done instead:
 
 - `scripts/standalone-build.mjs` writes the whole game into one HTML file (about 1.8 MB) that opens from disk by double-click: no server, no install, no network, the machine's own graphics card. `scripts/standalone-check.mjs` opens it over `file://` in headless Chromium and starts a battle on the simulation worker and on the main thread; both advance, with no network request and no page error. The file was sent to the owner in the session.
-- The live site and the launcher will carry this work when the branch is merged into `codex/apex-combat-overhaul`. That is the owner's to ask for: no pull request has been opened.
+- The owner then asked for the merge: pull request #106 (`f14e087`), deployed to the live site the same evening. The launcher takes it on its next start.
 
 ## The second survey
 
@@ -104,7 +104,7 @@ All rendering here is software (SwiftShader) in a cloud container. **Nothing was
 
 ## Limits
 
-- The human hulls' undersides are plain dark structure. The cruiser's sheet shows more there than is drawn.
+- The human hulls' undersides were plain dark structure; on 5 Dec they were given armour plates, lights and a bay (`ALL_MODELS_2026-12-05.md`).
 - The turian cruiser rests on one photograph of a replica.
 - The Alliance carrier's plan is still the project's own invention; only its section and flashes were brought into line.
 - Alliance fleets carry more triangles than before. If a graphics card shows a cost at thousands of ships, the ports are the first thing to thin.

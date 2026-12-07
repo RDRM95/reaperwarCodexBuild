@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased — every hull in its template's likeness
+
+- The AU capital ships are the Alliance dreadnought's design scaled up, each with its own fittings: the Omaha's bare HADES gun in its cradle, armour belt and casemates; the Aegis's flagship bridge and command spine; the Valkyrie's lance rails and NOVA emitter; the Titan's KRONOS Lance showing between nine yokes, with turrets and ten drives. The Black Fleet Omaha is the Omaha in Cerberus's dark plating, strakes and fins.
+- The turian dreadnought and the Imperator are the turian cruiser's design scaled up, with dorsal fins, more wings and drives, and siege rails on the Imperator. Turian frigates carry the red wing flash.
+- The asari cruiser and dreadnought are lens hulls carrying the Destiny Ascension's swept surfaces.
+- The geth frigate is the geth cruiser's humped design at its smallest.
+- The quarian cruiser has its long banded hull, forward hull, booms and arms as well as its ring.
+- Larger ships are drawn in a finer grain: more, smaller ports and fittings. The undersides of the human hulls carry armour plates, lights and a bay.
+- Damage shaders are prepared at the start for ships that arrive later as reinforcements.
+- Nothing in the simulation is changed. See `docs/apex/ALL_MODELS_2026-12-05.md`.
+
 ## Unreleased — the human line, more hulls from the references, a one-file build
 
 - The Alliance cruiser and dreadnought are rebuilt as the games' designs: a narrow spine with the main gun, a side hull either side tipped low outboard, gun rails running out ahead of the bow, drives at the side hulls' ends, blue flashes on the flanks. The dreadnought is an upper hull over two keel hulls with drives high and low.

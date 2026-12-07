@@ -37,7 +37,9 @@ describe('every model is the length it states', () => {
   });
 
   it('fitting keeps a hull’s proportions, markers and parts', () => {
-    for (const build of [buildDestinyAscension, buildTurianDreadnought]) {
+    // The Destiny Ascension is drawn off its length; the second case states a length 8 % longer than a hull is drawn.
+    const stretched = () => { const ship = buildTurianDreadnought(); ship.lengthUnits *= 1.08; return ship; };
+    for (const build of [buildDestinyAscension, stretched]) {
       const raw = build(), box = (g: THREE.Object3D) => new THREE.Box3().setFromObject(g).getSize(new THREE.Vector3());
       const before = box(raw.group), muzzle = raw.muzzle!.clone(), engines = raw.engineNodes.map(n => n.clone()), parts = raw.group.children.length;
       const k = raw.lengthUnits / before.z;

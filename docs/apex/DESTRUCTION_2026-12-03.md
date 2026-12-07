@@ -70,7 +70,7 @@ The design pass. Every non-Reaper hull's armour and structure are divided into p
 - A hull that has never been hurt is drawn exactly as before, with the fleet's shared materials.
 - A hurt hero hull: the same draw calls, its own materials.
 - A wreck section: the model's draw calls again for the section's life (5 to 30 s by type), 40 sections at most.
-- Shader programs: five more in the battle measured below (hulls with damage; classes whose materials ask different things of the shader each need their own). They are compiled in the first frames of a battle by drawing one damaged hull of each class, too small to see, so the first death does not stall a frame. A class that first arrives as a reinforcement is not covered.
+- Shader programs: five more in the battle measured below (hulls with damage; classes whose materials ask different things of the shader each need their own). They are compiled in the first frames of a battle by drawing one damaged hull of each class, too small to see, so the first death does not stall a frame. A class that first arrives as a reinforcement was not covered; since 5 Dec it is (`ALL_MODELS_2026-12-05.md`).
 - Ray casts for wound placement: four a frame at most.
 
 ## Measured
