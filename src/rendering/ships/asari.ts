@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { at, latheBody, taperedBox, taperedTube, zCylinder } from '../geometry';
 import { assemble, newParts, type Parts } from './alliance';
+import { buildFighter, type FighterSpec } from './fighterKit';
 import { loft, loftSurface, loftWidth, type LoftStation } from './loft';
 import type { BuiltShip } from './types';
 
@@ -217,4 +218,21 @@ export function buildDestinyAscension(): BuiltShip {
 
   return assemble(parts, 'asari', [new THREE.Vector3(0, 0, -L * 0.39)],
     L, new THREE.Vector3(0, -0.20, 7.5), GLOW);
+}
+
+/**
+ * Asari fighter: the line's swept surfaces at a fighter's size. A slender rounded body, long wings swept hard
+ * back and a little raised, as the Republics' blades are, two fins canted far out, one drive in a barrel nozzle,
+ * and the flank flash. No guns ahead of the nose: an asari hull shows no weapon.
+ */
+export const ASARI_FIGHTER: FighterSpec = {
+  faction: 'asari', length: 0.34, glowColor: GLOW,
+  body: { width: 0.11, height: 0.075, sides: 8 },
+  wing: { span: 0.3, root: 0.3, tip: 0.04, sweep: 0.36, z: 0.06, rise: 0.035 },
+  engines: { count: 1, x: 0, radius: 0.05, length: 0.18 },
+  fins: { count: 2, height: 0.09, root: 0.14, tip: 0.03, sweep: 0.12, x: 0.03, z: -0.24, cant: 0.8 },
+  flash: true, nozzles: true,
+};
+export function buildAsariFighter(): BuiltShip {
+  return buildFighter(ASARI_FIGHTER);
 }

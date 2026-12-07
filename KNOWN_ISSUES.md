@@ -4,7 +4,7 @@
 
 - Reaper and Alliance capitals have a silhouette/detail pass, with catalogue-consistent Reaper scale, but remain original procedural fan models. Other faction families have not received the same new pass; no exact screen-model match is claimed.
 - Halo/40k crossover hulls are original stand-ins on a declared AU scale. Prothean/past-cycle frames and Skynet orbital warships are explicitly invented AU designs; no recovered canonical ship plans are claimed. Their shared shield/weapon physics is an abstraction; Infinity/CAS embarked wings, boarding and warp effects are not represented. Crossover fleets are battle-builder options, not ordinary campaign factions.
-- All organic hulls have limited surface detail (panel strips, turrets); no textures, only materials. The asari and the quarians have no fighter of their own and the quarians no frigate; the Citadel's wards are simplified boxes.
+- All organic hulls have limited surface detail (panel strips, turrets); no textures, only materials. The Citadel's wards are simplified boxes.
 - Fighters are rendered at 2× scale for visibility.
 - Earth is at compressed scale; cloud layer is baked into the surface texture (no separate cloud sphere).
 - Manual fire commands are deterministic under identical command schedules, but the existing replay feature reruns the initial battle configuration and does not record/reapply interactive order history.

@@ -163,6 +163,48 @@ export function buildQuarianCruiser(): BuiltShip {
   return assemble(parts, 'quarian', nodes, L, muzzle, GLOW);
 }
 
+/**
+ * Quarian patrol frigate, about 190 m: a light freighter armed and re-engined. A blunt banded hull with a wedge
+ * bow, a half ring over its back (the fleet's rings are what its ships are known by: this one is what a small
+ * hull could carry), a cargo spine slung under it, a gun boom under the bow, modules bolted on that differ side
+ * to side, and one drive larger than the hull was built for.
+ */
+export function buildQuarianFrigate(): BuiltShip {
+  const L = 1.9;
+  const parts = newParts();
+  const add = (layer: keyof Parts, ...gs: THREE.BufferGeometry[]): void => { for (const g of gs) parts[layer].push(g.scale(L, L, L)); };
+  const slab = (stations: LoftStation[], chamfer = 0.3): THREE.BufferGeometry => loft(stations, { section: 'chamfer', chamfer });
+  add('hull', slab([
+    { z: -0.4, w: 0.08, top: 0.06, bottom: 0.06 }, { z: -0.32, w: 0.11, top: 0.08, bottom: 0.075 }, { z: 0.18, w: 0.105, top: 0.075, bottom: 0.07 },
+    { z: 0.36, w: 0.07, top: 0.045, bottom: 0.05, y: -0.006 }, { z: 0.46, w: 0.022, top: 0.014, bottom: 0.022, y: -0.014 },
+  ]));
+  // Dark bands round the hull, and a lit gallery down each flank.
+  for (const z of [-0.24, -0.08, 0.08]) add('hullDark', slab([{ z: z - 0.014, w: 0.114, top: 0.083, bottom: 0.078 }, { z: z + 0.014, w: 0.114, top: 0.083, bottom: 0.078 }], 0.3));
+  for (const side of [-1, 1]) for (let i = 0; i < 6; i++) add('windows', at(new THREE.BoxGeometry(0.003, 0.008, 0.022), side * 0.108, 0.012, -0.2 + i * 0.062));
+  // The half ring over the back, on two pylons, with armour segments and a dark inner face.
+  const R = 0.2, ringZ = -0.06;
+  add('hull', new THREE.TorusGeometry(R, 0.03, 4, 14, Math.PI).scale(1, 1, 1.5).translate(0, 0.02, ringZ));
+  add('hullDark', new THREE.TorusGeometry(R - 0.026, 0.01, 4, 14, Math.PI).scale(1, 1, 3.2).translate(0, 0.02, ringZ));
+  for (let i = 0; i < 5; i++) {
+    const a = (i + 0.5) / 5 * Math.PI;
+    add('accent', new THREE.BoxGeometry(0.018, 0.04, 0.06).rotateZ(a - Math.PI / 2).translate(Math.cos(a) * (R + 0.026), 0.02 + Math.sin(a) * (R + 0.026), ringZ));
+  }
+  for (const side of [-1, 1]) add('hullDark', at(new THREE.BoxGeometry(0.03, 0.05, 0.06), side * R, 0.0, ringZ));
+  // The bridge: a block on the back forward of the ring, its glass lit; an antenna on one side only.
+  add('hull', at(new THREE.BoxGeometry(0.07, 0.04, 0.1), 0, 0.095, 0.16));
+  add('windows', at(new THREE.BoxGeometry(0.072, 0.008, 0.02), 0, 0.104, 0.205));
+  add('hullDark', at(new THREE.BoxGeometry(0.003, 0.09, 0.003), 0.03, 0.16, 0.13));
+  // The cargo spine under the hull, the gun boom under the bow, and what has been bolted on since.
+  add('hullDark', slab([{ z: -0.3, w: 0.05, top: 0.02, bottom: 0.04, y: -0.09 }, { z: 0.14, w: 0.05, top: 0.02, bottom: 0.04, y: -0.09 }], 0.25));
+  add('hullDark', at(zCylinder(0.012, 0.016, 0.3, 8), 0, -0.05, 0.36));
+  add('accent', at(new THREE.BoxGeometry(0.06, 0.05, 0.11), 0.118, -0.03, 0.02), at(new THREE.BoxGeometry(0.045, 0.04, 0.08), -0.116, 0.03, -0.18), at(new THREE.BoxGeometry(0.05, 0.035, 0.07), -0.114, -0.035, 0.12));
+  // One drive, too large for the hull, in a dark housing.
+  add('hullDark', slab([{ z: -0.5, w: 0.075, top: 0.07, bottom: 0.07 }, { z: -0.4, w: 0.09, top: 0.08, bottom: 0.08 }], 0.25));
+  add('hullDark', at(zCylinder(0.07, 0.06, 0.05, 12, true), 0, 0, -0.5));
+  add('engine', at(zCylinder(0.056, 0.048, 0.008, 12), 0, 0, -0.505));
+  return assemble(parts, 'quarian', [new THREE.Vector3(0, 0, -0.51 * L)], L, new THREE.Vector3(0, -0.05 * L, 0.5 * L), GLOW);
+}
+
 /** Quarian patrol craft: a stubby converted hull with straight wings, tip pods and one oversized drive. */
 export const QUARIAN_FIGHTER: FighterSpec = {
   faction: 'quarian', length: 0.36, glowColor: GLOW,
