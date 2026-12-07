@@ -24,6 +24,24 @@ export const REAPER_ROLL = {
   swaySeconds: 23,
 } as const;
 
+const LEVEL = new THREE.Euler();
+/**
+ * The attitude a hull is drawn at for a heading (of length one): its bow on the heading and its deck up, by the
+ * battle's level. That is the simulation's own frame for a hull (its mounts are placed by the heading's bearing,
+ * its hull contacts by a level right and up), so what is drawn is where the simulation has it.
+ *
+ * Until 7 Dec 2026 a hull was drawn at the shortest turn from "ahead" (+z) to its heading. For a heading near
+ * astern that turn is about whichever axis happens to be nearest: a hull heading away and climbing a degree was
+ * turned end over end and drawn on its back, and one a degree to port of it stayed upright. A fleet coming about
+ * rolled as it turned; from a bridge the planet was overhead.
+ */
+export function hullAttitude(heading: { x: number; y: number; z: number }, out: THREE.Quaternion): THREE.Quaternion {
+  const climb = Math.asin(Math.max(-1, Math.min(1, heading.y)));
+  // Straight up or down there is no bearing to speak of: the bow is put on the heading and the bearing left at 0.
+  const bearing = Math.abs(heading.x) + Math.abs(heading.z) > 1e-9 ? Math.atan2(heading.x, heading.z) : 0;
+  return out.setFromEuler(LEVEL.set(-climb, bearing, 0, 'YXZ'));
+}
+
 const held = new WeakMap<object, { roll: number; phase: number; yaw: number; pitch: number }>();
 
 /** A number in [0, 1) from a hull's identity and a salt: the same for the same hull in every run. */
@@ -93,17 +111,15 @@ export function turnBank(s: Pick<ShipState, 'role' | 'prevHeading' | 'heading' |
   return THREE.MathUtils.clamp(turn * 3.5 + lateral * factor * .12, -factor, factor);
 }
 
-const AHEAD = new THREE.Vector3(0, 0, 1);
 const DRAWN = new THREE.Quaternion();
 /**
  * Which way a hull's own "up" points as it is drawn, at right angles to `heading` (the hull's drawn heading, of
- * length one). A camera that sits in or on a hull must use this, not the level of the battle: a hull is drawn by
- * the shortest turn from "ahead" to its heading, then its bank and any held roll, so a frigate that has come about
- * can be drawn far from level (measured in the Battle of Earth: up to 175 degrees). A seat placed "above" such a
- * hull by the battle's level is under its keel.
+ * length one). A camera that sits in or on a hull must use this, not the level of the battle: a hull is drawn with
+ * its deck up (hullAttitude), then its bank and any held roll, so a banking fighter or a Reaper holding its own
+ * roll is not level. A seat placed "above" such a hull by the battle's level is beside it.
  */
 export function drawnUp(ship: Pick<ShipState, 'id' | 'role' | 'faction' | 'prevHeading' | 'heading' | 'vel'>, heading: THREE.Vector3, seconds: number, out: THREE.Vector3): THREE.Vector3 {
-  DRAWN.setFromUnitVectors(AHEAD, heading);
+  hullAttitude(heading, DRAWN);
   const offset = attitudeOffset(ship, seconds, turnBank(ship, heading.x, heading.z));
   if (offset) DRAWN.multiply(offset);
   out.set(0, 1, 0).applyQuaternion(DRAWN);

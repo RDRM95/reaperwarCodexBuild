@@ -1,4 +1,4 @@
-import { attitudeOffset } from './attitude';
+import { attitudeOffset, hullAttitude } from './attitude';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { ShipState } from '@/simulation/types';
@@ -23,7 +23,6 @@ export class InstancedFleet {
   private readonly dir = new THREE.Vector3();
   private readonly quat = new THREE.Quaternion();
   private readonly matrix = new THREE.Matrix4();
-  private readonly fwd = new THREE.Vector3(0, 0, 1);
   private readonly trailScale = new THREE.Vector3(1,1,1);
   private trailsEnabled = true;
   configure(quality: 'low'|'medium'|'high'|'ultra'): void { this.trailsEnabled = quality !== 'low'; }
@@ -150,7 +149,7 @@ export class InstancedFleet {
       ship.prevHeading.y + (ship.heading.y - ship.prevHeading.y) * alpha,
       ship.prevHeading.z + (ship.heading.z - ship.prevHeading.z) * alpha
     ).normalize();
-    this.quat.setFromUnitVectors(this.fwd, this.dir);
+    hullAttitude(this.dir, this.quat);
     // ME-style screen behaviour: fighters bank hard during attack passes,
     // escorts bank slightly, while dreadnoughts/Reapers stay massive and level.
     // This is visual only; no change to heading, velocity, physics or AI.

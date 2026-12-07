@@ -24,7 +24,7 @@ import { InteriorView } from './interior/interiorView';
 import { weaponBeamOrigin, weaponFlashPose } from './weaponFlash';
 import { weaponWorldOffset } from '@/simulation/fireControl';
 import { primaryGunneryMount,isMainGunShot,gunneryFrame } from './gunnery';
-import { attitudeOffset, drawnUp, turnBank } from './attitude';
+import { attitudeOffset, drawnUp, hullAttitude, turnBank } from './attitude';
 import { animateReaperRig, captureReaperRig, isArticulatedReaper, selectReaperRigDetail, type ReaperRig } from './reaperMotion';
 import { collectLimbs } from './breakup';
 import { deathLight, deathList, isStagedDeath } from './deathSequence';
@@ -172,7 +172,6 @@ export class BattleView {
   private readonly tmpA = new THREE.Vector3();
   private readonly tmpB = new THREE.Vector3();
   private readonly tmpQ = new THREE.Quaternion();
-  private readonly fwd = new THREE.Vector3(0, 0, 1);
   settings: GraphicsSettings;
   private eventQueue: BattleEvent[] = [];
   /** Shared point cloud for ships beyond mesh range (one draw call). */
@@ -355,8 +354,7 @@ export class BattleView {
       (s.prevPos.z + (s.pos.z - s.prevPos.z) * alpha) * KM,
     );
     this.tmpA.set(s.prevHeading.x + (s.heading.x - s.prevHeading.x) * alpha, s.prevHeading.y + (s.heading.y - s.prevHeading.y) * alpha, s.prevHeading.z + (s.heading.z - s.prevHeading.z) * alpha).normalize();
-    this.tmpQ.setFromUnitVectors(this.fwd, this.tmpA);
-    g.quaternion.copy(this.tmpQ);
+    hullAttitude(this.tmpA, g.quaternion);
     // Engine exhaust is driven by commanded acceleration, not current speed.
     // Coasting / disabled engines retain only a dim idle lens.
     const output=THREE.MathUtils.clamp(s.engineThrust??0.5,0,1);
