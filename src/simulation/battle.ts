@@ -326,7 +326,8 @@ export class BattleSimulation implements AiContext {
       const base = getWeapon(hp.weaponId);
       const nominal = applyRulesToWeapon(base, cls.faction, cls, rules, WEAPONS);
       const def: EffectiveWeapon = { ...nominal, range: nominal.range * S, projectileSpeed: nominal.projectileSpeed * S,
-        ...(nominal.blast ? { blast: { ...nominal.blast, radius: nominal.blast.radius * S } } : {}) };
+        ...(nominal.blast ? { blast: { ...nominal.blast, radius: nominal.blast.radius * S } } : {}),
+        ...(nominal.pierce ? { pierce: { ...nominal.pierce, spread: nominal.pierce.spread * S } } : {}) };
       for (let m = 0; m < hp.count; m++) {
         weapons.push({
           index: wi++,
@@ -1219,7 +1220,7 @@ export class BattleSimulation implements AiContext {
     }
   }
 
-  private applyHit(shooter: ShipState, target: ShipState, weapon: EffectiveWeapon, damage: number, pos: Vec3, glancing = false): void {
+  private applyHit(shooter: ShipState, target: ShipState, weapon: EffectiveWeapon, damage: number, pos: Vec3, glancing = false, through?: number): void {
     const out = applyProjectileDamage(target, damage, weapon, this.rng, this.time);
     this.struck(target);
     shooter.stats.hits++;
@@ -1236,6 +1237,7 @@ export class BattleSimulation implements AiContext {
       pos,
       glancing,
       weaponId: weapon.id,
+      ...(through === undefined ? {} : { through }),
     });
     if (out.internalDetonated) this.emit({ t: this.time, type: 'hades_detonation', shipId: shooter.id, targetId: target.id, weaponId: weapon.id,
       internalDamage: out.internalWarheadDamage ?? 0, payloadDamage: damage * (weapon.internalWarheadFraction ?? 0), pos: clone(target.pos), entry: clone(pos) });
@@ -1286,32 +1288,44 @@ export class BattleSimulation implements AiContext {
       p.prevPos = clone(p.pos);
       p.pos = addScaled(p.pos, p.vel, dt);
       p.ttl -= dt;
-      let hitShip: ShipState | undefined;
-      let hitPoint: Vec3 | undefined;
-      let bestT = Infinity;
-      let bestIndex = Infinity;
-      // Candidate enumeration is spatial, but equal-time hits still resolve in
-      // original ship order to keep seeded battles deterministic.
-      broadphase?.forSegment(p.side, p.prevPos, p.pos, (s, index) => {
-        if (!s.alive || s.escaped) return; // Earlier projectile may have killed it.
-        if (s.role === 'fighter' && !p.weapon.antiSmall) return;
-        const r = s.radiusKm * (s.role === 'fighter' ? 2.5 : 1);
-        const t = segmentSphere(p.prevPos, p.pos, s.pos, r);
-        if (t !== undefined && (t < bestT || (t === bestT && index < bestIndex))) {
-          bestT = t;
-          bestIndex = index;
-          hitShip = s;
-        }
-      });
-      if (hitShip) hitPoint = addScaled(p.prevPos, sub(p.pos, p.prevPos), bestT);
-      if (hitShip && hitPoint) {
-        const shooter = this.shipById.get(p.shooterId);
+      // A round is stopped by the first hull on its way. A piercing round (`pierce`) is not: it goes on from where
+      // it struck, along the same step, to the next hull, until it has struck as many as it can or the step ends.
+      let from = p.prevPos, spent = false;
+      for (;;) {
+        let hitShip: ShipState | undefined;
+        let bestT = Infinity;
+        let bestIndex = Infinity;
+        // Candidate enumeration is spatial, but equal-time hits still resolve in
+        // original ship order to keep seeded battles deterministic.
+        broadphase?.forSegment(p.side, from, p.pos, (s, index) => {
+          if (!s.alive || s.escaped) return; // Earlier projectile may have killed it.
+          if (s.role === 'fighter' && !p.weapon.antiSmall) return;
+          if (p.struck?.includes(s.id)) return; // A piercing round is through this one already.
+          // Through its first hull a piercing round is a spray about its line.
+          const r = s.radiusKm * (s.role === 'fighter' ? 2.5 : 1) + (p.struck?.length ? p.weapon.pierce?.spread ?? 0 : 0);
+          // The spray may already be about a hull close behind the one just struck: that hull is struck at once.
+          // (An ordinary round is tested exactly as it always was.)
+          const within = p.struck?.length ? (from.x - s.pos.x) ** 2 + (from.y - s.pos.y) ** 2 + (from.z - s.pos.z) ** 2 <= r * r : false;
+          const t = within ? 0 : segmentSphere(from, p.pos, s.pos, r);
+          if (t !== undefined && (t < bestT || (t === bestT && index < bestIndex))) {
+            bestT = t;
+            bestIndex = index;
+            hitShip = s;
+          }
+        });
+        if (!hitShip) break;
+        const struck: ShipState = hitShip, hitPoint = addScaled(from, sub(p.pos, from), bestT);
+        const shooter = this.shipById.get(p.shooterId), pierce = p.weapon.pierce, through = p.struck?.length ?? 0;
         if (shooter) {
-          const fraction = glanceMultiplier(p.vel, hitPoint, hitShip);
-          this.applyHit(shooter, hitShip, p.weapon, p.weapon.damage * fraction, hitPoint, fraction < 0.999);
+          const fraction = glanceMultiplier(p.vel, hitPoint, struck);
+          this.applyHit(shooter, struck, p.weapon, p.weapon.damage * (p.power ?? 1) * fraction, hitPoint, fraction < 0.999, pierce ? through : undefined);
         }
-        continue;
+        if (!pierce || through + 1 >= pierce.hulls) { spent = true; break; }
+        (p.struck ??= []).push(struck.id);
+        p.power = (p.power ?? 1) * pierce.keep;
+        from = hitPoint;
       }
+      if (spent) continue;
       if (p.ttl > 0) survivors.push(p);
     }
     this.projectiles = survivors;

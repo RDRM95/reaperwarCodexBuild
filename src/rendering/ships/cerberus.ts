@@ -58,6 +58,39 @@ export function buildCerberusFrigate(): BuiltShip {
   return assemble(parts, 'cerberus', [new THREE.Vector3(0.72, -0.05, -0.75), new THREE.Vector3(-0.72, -0.05, -0.75)], L, new THREE.Vector3(0, 0, L * 0.5), GLOW);
 }
 
+/**
+ * Phantom-class stealth raider, 310 m (AU): built not to be seen. One flat faceted wedge of dark plating with no
+ * raised works: a diamond-section body drawn to a chisel bow, a delta wing that is part of it, two fins canted far
+ * outboard, the drives as flat slots let into the stern, six torpedo tubes under the bow, and thin orange edges.
+ */
+export function buildCerberusPhantom(): BuiltShip {
+  const L = 3.1;
+  const parts = newParts();
+  parts.hull.push(spindle([{ z: -1.5, r: 0 }, { z: -1.5, r: 0.2 }, { z: -1.0, r: 0.34 }, { z: 0.1, r: 0.3 }, { z: 0.95, r: 0.14 }, { z: 1.5, r: 0.03 }, { z: 1.55, r: 0 }], 4, 0.42));
+  // The bridge: a dark blister flush with the back, a lit slit at its front.
+  parts.hullDark.push(at(spindle([{ z: -0.3, r: 0 }, { z: -0.2, r: 0.07 }, { z: 0.16, r: 0.075 }, { z: 0.36, r: 0 }], 4, 0.5), 0, 0.09, 0.2));
+  parts.windows.push(at(new THREE.BoxGeometry(0.08, 0.006, 0.01), 0, 0.1, 0.5));
+  // The delta: a broad wing swept from the shoulders to the stern, with a dark panel inboard and an orange edge.
+  const wing = at(wingPanel(1.05, 1.9, 0.28, 1.5, 0.07, -0.05), 0.22, -0.015, 0.5);
+  parts.hull.push(wing, mirrorX(wing));
+  const panel = at(wingPanel(0.36, 1.5, 1.0, 0.52, 0.076, -0.017), 0.24, -0.016, 0.2);
+  parts.hullDark.push(panel, mirrorX(panel));
+  const edge = at(wingPanel(1.0, 0.05, 0.03, 1.44, 0.074, -0.048), 0.25, -0.016, 0.47);
+  parts.accent.push(edge, mirrorX(edge));
+  for (const side of [-1, 1]) {
+    // A fin canted far outboard on the wing's back.
+    const fin = at(finPanel(0.3, 0.46, 0.16, 0.3, 0.035, 0.75), 0.62, 0.0, -0.78);
+    parts.hull.push(side > 0 ? fin : mirrorX(fin));
+    // The drive: a flat slot let into the stern, dark-lipped.
+    parts.hullDark.push(at(new THREE.BoxGeometry(0.3, 0.07, 0.1), side * 0.2, 0, -1.46));
+    parts.engine.push(at(new THREE.BoxGeometry(0.26, 0.04, 0.012), side * 0.2, 0, -1.515));
+    // Three torpedo tubes under the bow.
+    for (let i = 0; i < 3; i++) parts.hullDark.push(at(zCylinder(0.02, 0.02, 0.22, 6), side * (0.06 + i * 0.055), -0.055, 0.82 - i * 0.12));
+    parts.hullDark.push(at(zCylinder(0.008, 0.011, 0.16, 6), side * 0.035, 0.0, 1.5));
+  }
+  return assemble(parts, 'cerberus_stealth', [new THREE.Vector3(0.2, 0, -1.52), new THREE.Vector3(-0.2, 0, -1.52)], L, new THREE.Vector3(0, 0, L * 0.5), 0x65b9ff);
+}
+
 /** Cerberus strike fighter: a faceted delta with a diamond-section fuselage and outward-canted fins. */
 export const CERBERUS_FIGHTER: FighterSpec = {
   faction: 'cerberus', length: 0.34, glowColor: GLOW,
@@ -65,6 +98,7 @@ export const CERBERUS_FIGHTER: FighterSpec = {
   wing: { span: 0.34, root: 0.44, tip: 0.1, sweep: 0.3, z: 0.14, stripe: true },
   engines: { count: 2, x: 0.07, radius: 0.045, length: 0.18 },
   fins: { count: 2, height: 0.12, root: 0.16, tip: 0.05, sweep: 0.1, x: 0.12, z: -0.24, cant: 0.45 },
+  guns: { x: 0.04, y: -0.016, from: 0.24, to: 0.57, radius: 0.01 }, belly: true, nozzles: true,
 };
 export function buildCerberusFighter(): BuiltShip {
   return buildFighter(CERBERUS_FIGHTER);

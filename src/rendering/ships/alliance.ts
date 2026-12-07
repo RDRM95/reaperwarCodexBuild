@@ -243,6 +243,7 @@ export const ALLIANCE_FIGHTER: FighterSpec = {
   prongs: { x: 0.3, from: -0.12, to: 0.24, radius: 0.016 },
   engines: { count: 2, x: 0.085, radius: 0.05, length: 0.22 },
   fins: { count: 2, height: 0.13, root: 0.16, tip: 0.07, sweep: 0.09, x: 0.085, z: -0.26, cant: 0.3 },
+  guns: { x: 0.045, y: -0.02, from: 0.22, to: 0.6, radius: 0.011 }, belly: true, flash: true, nozzles: true,
 };
 export function buildAllianceFighter(): BuiltShip {
   return buildFighter(ALLIANCE_FIGHTER);

@@ -111,12 +111,18 @@ export function explosionSmoke(size: number): number {
 /** The colour of an ordinary slug in flight: amber, as tracer burns. */
 export const TRACER_AMBER = 0xffd080;
 
+/** The colour of a piercing round, and how many times longer than another round of its weight its streak is drawn. */
+export const TRACER_RAIL = 0x9dffd6;
+export const RAIL_STREAK = 5;
+
 /**
  * The colour a round is drawn in. A round with a blast is thrown several times faster than any other slug, fast
  * enough that what trails it is not burning tracer but ionised gas: it is drawn from blue to violet with its speed
  * (kilometres a second on the catalogue's scale), the KRONOS Lance at the violet end. Every other round is amber.
  */
-export function tracerColour(weapon?: { blast?: unknown; projectileSpeed?: number }): number {
+export function tracerColour(weapon?: { blast?: unknown; pierce?: unknown; projectileSpeed?: number }): number {
+  // A piercing round (the ARTEMIS long rail) is its own colour, a green-white no other round has.
+  if (weapon?.pierce) return TRACER_RAIL;
   if (!weapon?.blast) return TRACER_AMBER;
   const fast = Math.min(1, Math.max(0, ((weapon.projectileSpeed ?? 0) / 0.4 - 100) / 50));
   const mix = (a: number, b: number) => Math.round(a + (b - a) * fast);

@@ -2,9 +2,37 @@
 
 Lead engineer's running checkpoint for the handover of 9 November 2026 (priorities P1–P8). Short by design; the evidence lives in the files it names.
 
-## State on 5 Dec 2026 — every hull in its template's likeness
+## State on 7 Dec 2026 — the black squares, the bridge as a CIC, what is seen from a seat
 
 Read this section first. Everything below it is older.
+
+**The owner's requests, in their words:** "still got the black square issue, seems to flicker and hold a big grey/black sqaure, happens more when more action, game ruining, cockpit cams have glitch, clip artifacts, , looking for more impressive everything, more polished, professional"; then "bride view looks terrible, give a proper mass effect bridge, tech and CIC"; then "no bars on the window, looks sloppy, something better, like a cool tactical display, different ti tge hud one".
+
+**Done:**
+- **Black squares** (`docs/apex/BLACK_SQUARES_2026-12-07.md`, commit `380c6ec`): a pixel that is not a number, spread by the bloom. Sources removed in `barriers.ts`, `nuclear.ts`, `sceneColour.ts`, `plating.ts`, `environment.ts`; `healNormals` on every model; a guard pass before the bloom (`SCENE_GUARD` in `bloom.ts`). `tests/shader-safety.test.ts`, `e2e/black-square.spec.ts`.
+- **The bridge** (`docs/apex/BRIDGE_CIC_2026-12-07.md`): `src/rendering/interior/bridge.ts` and `bridgeSpec.ts` rewritten as a combat information centre (upper deck, pit, plot over its projector, helm, officers' stations, crew, frames and strip lights). Windows with no bar anywhere. A seventh mesh, `display`, on the glass across the bow, painted by `paintDisplay` in `instruments.ts` onto a canvas of its own.
+- **From a seat:** `SEAT_ENVIRONMENT` in `battleView.ts` (the glare on the ship's own deck was the surroundings mirrored, not the sun); `missileScale` in `effects.ts`; the cockpit overlay's title clears the Camera panel and its reticle is hidden on a modelled bridge.
+- **Lights:** sun 2.3, sky 0.4, ambient 0.25, camera fill 0.45 (were 2.6, 0.7, 0.45, 0.9).
+- **Sky and sun** (`environment.ts`): `paintSky` paints the sky by the way each point faces (it was painted by the map, and streaked toward the poles); the sun sprite has a hard core and rays. `tests/sky.test.ts`.
+
+**Worth knowing:**
+- Software rendering returns a number where a graphics card returns none, so a fault of the black-square kind cannot be seen in this container's pictures. It can be provoked on purpose (the browser test does) and the shader rules can be checked in text (the unit test does).
+- A see-through material with two sides is drawn twice by three.js unless `forceSinglePass` is set: the room's glass and holograms set it, which is why the room is seven draw calls and not nine.
+- The bridge's panels and ribs are built by hand (`panel`, `beam` in `bridge.ts`); a panel is turned to face the point it is given, so its corners may be listed either way round.
+- `scripts/cockpit-views.mjs <outDir> <faction:class,...>` renders the Cockpit camera ahead and with the head turned four ways, in a battle being fought.
+
+**Then, the same day, the owner asked for more** ("add more ships, special railgun (make it super special offensive option) , special au ships, fighters should be correct to mass effect style, although i do love the fighter jet look, maybe mass effect them up a bit, what else can we add, plan and add likely"; `docs/apex/NEW_SHIPS_2026-12-07.md`):
+- `WeaponDef.pierce` and the loop in `updateProjectiles` (`battle.ts`): a round that goes on through the hulls behind the one it strikes. One weapon has it, `artemis_rail`; one class carries that, `alliance_agincourt`.
+- Classes `alliance_agincourt`, `turian_praetor`, `cerberus_phantom`, `asari_frigate` with models (`humanLine.ts`, `turian.ts` with `bays`, `cerberus.ts` with palette `cerberus_stealth`, `asari.ts`); chapters `apex_long_rail` and `cerberus_phantom_wolfpack` in `auLibrary.ts`.
+- `fighterKit.ts`: `guns`, `belly`, `flash`, `nozzles`. A fighter with guns ahead of its nose is drawn in to its class's length.
+- Worth knowing: a model must be exactly its class's length (`ship-scale.test.ts`), the STG frigate must have the smallest signature of any organic warship (`salarian.test.ts`), and a fighter has a triangle budget (`fighter-models.test.ts`, now 520).
+- The owner authorised publishing when done ("and authorised to update when done").
+
+**Not done, and why:** nothing was seen on a graphics card, so the black-square fix is unproven on the owner's machine; the crew do not move; the wider "more impressive everything" is begun (the room, the lights, the seat, the sky and sun) and not finished: drive plumes, weapon effects and the interface's finish were not touched.
+
+## State on 5 Dec 2026 — every hull in its template's likeness
+
+Everything below this line is older than the section above.
 
 **The owner's request, in their words:** "continue work and upgrade all models, the likeness should be like the template one but scaled up, love the detail on, upgrade au ships as required, upgrade models and other tasks we discussed".
 
@@ -20,7 +48,9 @@ Read this section first. Everything below it is older.
 - A test that checks a mesh's vertex count (`< 10000`, in `hyper-dreadnought.test.ts`) bounds how fine the grain can go: the ports are one mesh.
 - Anything left in `tests/` is type-checked by `npm run build`, which the browser suite's web server runs: a scratch test file there stops the suite from starting.
 
-**Not done, and why:** salarian hulls, the quarian heavy cruiser and liveship, and the crossover and AU-world stand-ins have no template in the owner's pictures and were left; nothing was seen on a graphics card; this work is on `claude/beautiful-volta-kq8793` only until the owner asks for it to be merged (the last merge was #106).
+**Not done, and why:** salarian hulls, the quarian heavy cruiser and liveship, and the crossover and AU-world stand-ins have no template in the owner's pictures and were left; nothing was seen on a graphics card; nothing was seen on the live site from the session (the network policy blocks it).
+
+**Since then (7 Dec):** the owner said "merge it". Pull request #107 carried this work into `codex/apex-combat-overhaul` as a merge commit (`26f2e0f`), its three checks green, and the Pages deploy run for `26f2e0f` succeeded.
 
 ## State on 4 Dec 2026 — the atlas, second pass, and a build to play
 

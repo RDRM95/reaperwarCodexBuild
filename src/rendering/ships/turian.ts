@@ -36,6 +36,8 @@ interface TurianFit {
   turrets?: readonly number[];
   /** Drives beyond the cruiser's two tubes: a third below that counts, and a middle pair. */
   drives?: 3 | 5;
+  /** A flight deck either side of the hull beam, with this many lit bays along its outboard face. */
+  bays?: number;
   name?: string;
 }
 
@@ -85,6 +87,16 @@ function turianLine(L: number, fit: TurianFit = {}): BuiltShip {
       add('hullDark', at(new THREE.CylinderGeometry(0.0012, 0.0012, 0.012, 6).rotateZ(Math.PI / 2), side * (flank + 0.006), 0.027 * k, z));
     }
   }
+  // Flight decks: a long flat pod either side of the beam, a dark landing strip on its back, lit bays along its
+  // outboard face and a lit mouth at its forward end.
+  if (fit.bays) for (const side of [-1, 1]) {
+    const x = side * (flank + 0.03), y = -0.004 * k;
+    add('hull', slab([{ z: -0.3, w: 0.024, top: 0.008, bottom: 0.011, x, y }, { z: -0.24, w: 0.03, top: 0.011, bottom: 0.014, x, y }, { z: 0.1, w: 0.03, top: 0.011, bottom: 0.014, x, y }, { z: 0.17, w: 0.02, top: 0.007, bottom: 0.009, x, y }], 0.25));
+    add('hullDark', at(new THREE.BoxGeometry(0.03, 0.0016, 0.3), x, y + 0.0115, -0.07));
+    add('accent', at(new THREE.BoxGeometry(0.003, 0.0018, 0.3), x, y + 0.0118, -0.07));
+    add('windows', at(new THREE.BoxGeometry(0.03, 0.012, 0.002), x, y - 0.002, 0.172));
+    for (let i = 0; i < fit.bays; i++) add('windows', at(new THREE.BoxGeometry(0.002, 0.009, 0.034 * Math.min(1, 4 / fit.bays)), x + side * 0.0305, y - 0.002, -0.22 + 0.3 * i / Math.max(1, fit.bays - 1)));
+  }
   // The great wings: swept back from amidships, hanging low, each with its red flash; and their dark roots.
   const root = 0.032 * k;
   both('hull', at(wingPanel(0.2, 0.3, 0.07, 0.3, 0.014, -0.075), root, -0.008, 0.0));
@@ -127,6 +139,16 @@ function turianLine(L: number, fit: TurianFit = {}): BuiltShip {
   if (fit.name) built.group.name = fit.name;
   return built;
 }
+
+/**
+ * Praetor-class assault carrier, 1,300 m (AU): the turian line's hull made broad, with a flight deck either side
+ * of its beam (a landing strip on each, five lit bays along each, a lit mouth forward), casemates and turrets as a
+ * ship of the line carries, and five drives. In canon only humanity builds carriers; this is the Hierarchy's.
+ */
+export const buildTurianPraetor = (): BuiltShip => turianLine(13, {
+  grain: 0.55, girth: 1.5, lesser: 1, dorsal: 0.045, ventral: 0.06, casemates: 5, turrets: [0.03, -0.05], drives: 5, bays: 5,
+  name: 'Praetor-class assault carrier - Turian Hierarchy / APEX',
+});
 
 /** Turian cruiser, about 560 m: the hull of the owner's reference. */
 export const buildTurianCruiser = (): BuiltShip => turianLine(5.6);
@@ -194,6 +216,7 @@ export const TURIAN_FIGHTER: FighterSpec = {
   wing: { span: 0.36, root: 0.3, tip: 0.05, sweep: 0.3, z: 0, rise: -0.1 },
   engines: { count: 1, x: 0, radius: 0.055, length: 0.2 },
   fins: { count: 1, height: 0.16, root: 0.2, tip: 0.05, sweep: 0.14, x: 0, z: -0.18, ventral: true },
+  guns: { x: 0.04, y: -0.018, from: 0.24, to: 0.56, radius: 0.01 }, belly: true, flash: true, nozzles: true,
 };
 export function buildTurianFighter(): BuiltShip {
   return buildFighter(TURIAN_FIGHTER);

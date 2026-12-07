@@ -46,10 +46,11 @@ describe('fighter models', () => {
       expect(volume(mesh.geometry), `${id} ${mesh.name}`).toBeGreaterThan(0);
       expect(['hull', 'hullDark', 'accent', 'engine', 'windows']).toContain(mesh.name);
     }
-    // Measured: 220 to 380 triangles (the old box models were 60 to 108). Fighters are drawn as models only
-    // within 9 km of the camera (27 km on Ultra) and as points beyond.
+    // Measured: 220 to 380 triangles (the old box models were 60 to 108), and up to 130 more for the Mass Effect
+    // fittings of 7 Dec 2026 (guns, belly, flash, nozzles). Fighters are drawn as models only within 9 km of the
+    // camera (27 km on Ultra) and as points beyond.
     expect(triangles).toBeGreaterThan(180);
-    expect(triangles).toBeLessThanOrEqual(420);
+    expect(triangles).toBeLessThanOrEqual(520);
     // Nose to exhaust is the stated length (the exhaust discs stand just proud of the nozzles).
     expect(box.z).toBeGreaterThan(ship.lengthUnits * 0.98);
     expect(box.z).toBeLessThan(ship.lengthUnits * 1.04);

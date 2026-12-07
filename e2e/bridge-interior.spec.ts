@@ -52,6 +52,33 @@ test('the Cockpit camera on a warship stands on a modelled bridge', async ({ pag
   await page.waitForTimeout(1500);
   expect((await view(page)).fov).toBeGreaterThan(65);
 
+  // 1b. The room is a combat information centre (7 Dec 2026): it is crewed, the glass across the bow carries a
+  // tactical display of its own which has been painted, the flat reticle is not drawn over that display's
+  // boresight, and from a seat the hull does not mirror the surroundings' lamps (the white glare on its deck).
+  const room = await page.evaluate(() => {
+    const v = window.reaperwar.battle.view, built = v.interior.bridge, canvas = v.interior.tactical.image as HTMLCanvasElement;
+    const data = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
+    let drawn = 0;
+    for (let i = 3; i < data.length; i += 4) if (data[i] > 0) drawn++;
+    // The room alone, drawn once more to count what it costs.
+    const info = v.renderer.info, auto = info.autoReset;
+    info.autoReset = false; info.reset();
+    v.renderer.render(v.interior.scene, v.interior.camera);
+    const calls = info.render.calls as number;
+    info.autoReset = auto;
+    return { calls, meshes: built.group.children.map((o: { name: string }) => o.name).sort() as string[], crew: built.crew as number, drawn: drawn / (canvas.width * canvas.height),
+      reticle: getComputedStyle(document.querySelector('.cockpit-reticle')!).display, environment: v.scene.environmentIntensity as number };
+  });
+  expect(room.meshes).toEqual(['display', 'glass', 'holograms', 'lights', 'screens', 'structure', 'trims']);
+  // One draw call a mesh: the glass and the holograms have two sides and are still drawn once.
+  expect(room.calls).toBe(7);
+  expect(room.crew).toBeGreaterThanOrEqual(10);
+  // Lines and figures, not a filled panel: some of the glass, and by no means most of it.
+  expect(room.drawn).toBeGreaterThan(0.01);
+  expect(room.drawn).toBeLessThan(0.2);
+  expect(room.reticle).toBe('none');
+  expect(room.environment).toBeLessThan(0.1);
+
   // 2. The arrow keys turn the head; let go, it looks ahead again.
   await page.keyboard.down('ArrowRight');
   await expect.poll(async () => (await view(page)).aligned, { timeout: 30_000 }).toBeLessThan(0.6);
@@ -65,6 +92,7 @@ test('the Cockpit camera on a warship stands on a modelled bridge', async ({ pag
   const off = await view(page);
   expect(off.data).toBe('flat');
   expect(off.frame).not.toBe('none');
+  expect(await page.evaluate(() => getComputedStyle(document.querySelector('.cockpit-reticle')!).display)).not.toBe('none');
   await page.evaluate(() => { window.reaperwar.battle.view.settings.interiors = true; });
   await expect.poll(async () => (await view(page)).interior, { timeout: 30_000 }).toBe(true);
 

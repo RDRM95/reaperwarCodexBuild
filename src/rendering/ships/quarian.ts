@@ -171,6 +171,7 @@ export const QUARIAN_FIGHTER: FighterSpec = {
   tipPods: { radius: 0.03, length: 0.22 },
   engines: { count: 1, x: 0, radius: 0.075, length: 0.2 },
   fins: { count: 1, height: 0.1, root: 0.14, tip: 0.08, sweep: 0.05, x: 0, z: -0.26 },
+  belly: true, nozzles: true,
 };
 export function buildQuarianFighter(): BuiltShip {
   return buildFighter(QUARIAN_FIGHTER);

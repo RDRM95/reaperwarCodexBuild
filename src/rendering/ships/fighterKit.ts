@@ -27,6 +27,16 @@ export interface FighterSpec {
   tipPods?: { radius: number; length: number };
   engines: { count: 1 | 2; x: number; radius: number; length: number };
   fins?: { count: 1 | 2; height: number; root: number; tip: number; sweep: number; x: number; z: number; cant?: number; ventral?: boolean };
+  /**
+   * Mass Effect fittings. The owner asked (7 Dec 2026) that the fighters keep their jet look and be made more
+   * Mass Effect's. These are what the one picture of an Alliance fighter in the owner's atlas shows (MEIMG-304,
+   * the licensed SX3 replica) that a jet does not have: long guns carried ahead of the nose either side of it, a
+   * dark belly under a pale back, the navy's flash down each flank, and drives that end in dark barrel nozzles.
+   */
+  guns?: { x: number; y: number; from: number; to: number; radius: number };
+  belly?: boolean;
+  flash?: boolean;
+  nozzles?: boolean;
 }
 
 type Corner = [number, number, number];
@@ -122,10 +132,29 @@ export function buildFighter(spec: FighterSpec): BuiltShip {
     for (const side of [-1, 1]) parts.hullDark.push(at(zCylinder(radius * L * 0.5, radius * L, length * L, 6), side * tipX, tipY, tipZ + length * L * 0.2));
   }
 
+  // The Mass Effect fittings are drawn in few faces: a fighter is drawn by the hundred.
+  if (spec.guns) {
+    // A long barrel either side of the nose.
+    const { x, y, from, to, radius } = spec.guns, length = (to - from) * L;
+    for (const side of [-1, 1]) parts.hullDark.push(at(zCylinder(radius * L * 0.6, radius * L * 1.2, length, 4), side * x * L, y * L, (from + to) / 2 * L));
+  }
+  // A dark belly: a keel plate under the fuselage, tapering to the nose.
+  if (spec.belly) {
+    const top = -height * 0.22, bottom = -height * 0.52, aft = width * 0.36, fore = width * 0.12;
+    parts.hullDark.push(cornerSolid([[-aft, bottom, -0.38 * L], [-fore, bottom, 0.3 * L], [-aft, top, -0.38 * L], [-fore, top, 0.3 * L], [aft, bottom, -0.38 * L], [fore, bottom, 0.3 * L], [aft, top, -0.38 * L], [fore, top, 0.3 * L]]));
+  }
+  // The navy's flash down each flank, forward of the wing.
+  if (spec.flash) for (const side of [-1, 1]) parts.accent.push(at(new THREE.BoxGeometry(width * 0.05, height * 0.2, 0.22 * L), side * width * 0.455, height * 0.07, 0.06 * L));
+
   const nodes: THREE.Vector3[] = [];
   for (const side of engines.count === 1 ? [0] : [-1, 1]) {
     const x = side * engines.x * L, r = engines.radius * L, length = engines.length * L, z = -0.5 * L + length / 2;
     parts.hullDark.push(at(zCylinder(r * 0.8, r, length, 8), x, 0, z));
+    // A barrel nozzle: a pale band where the pod ends and a dark collar round the exhaust.
+    if (spec.nozzles) {
+      parts.hull.push(at(zCylinder(r * 1.06, r * 1.06, length * 0.14, 8, true), x, 0, -0.5 * L + length * 0.42));
+      parts.hullDark.push(at(zCylinder(r * 1.2, r * 1.12, length * 0.3, 8, true), x, 0, -0.5 * L + length * 0.15));
+    }
     // The lit exhaust is a disc inside the nozzle, not the whole nacelle.
     parts.engine.push(at(zCylinder(r * 0.62, r * 0.5, length * 0.08, 8), x, 0, -0.5 * L - length * 0.03));
     nodes.push(new THREE.Vector3(x, 0, -0.5 * L - length * 0.04));
@@ -140,6 +169,15 @@ export function buildFighter(spec: FighterSpec): BuiltShip {
       parts.hullDark.push(fin(side, false));
       if (fins.ventral) parts.hullDark.push(fin(side, true));
     }
+  }
+  // Guns that stand out ahead of the nose would make the craft longer than its class. It is drawn in to its
+  // length along its axis: the nose a little further aft, the guns' muzzles where the nose was.
+  const reach = spec.guns ? Math.max(0.5, spec.guns.to) : 0.5;
+  if (reach > 0.5) {
+    const squeeze = 1 / (0.5 + reach);
+    for (const layer of Object.values(parts)) for (const g of layer as THREE.BufferGeometry[]) g.translate(0, 0, 0.5 * L).scale(1, 1, squeeze).translate(0, 0, -0.5 * L);
+    // (The exhausts stand a hair behind the stern, and stay there.)
+    for (const node of nodes) node.z = (node.z + 0.5 * L) * squeeze - 0.5 * L;
   }
   return assemble(parts, spec.faction, nodes, L, new THREE.Vector3(0, 0, L * 0.5), spec.glowColor);
 }

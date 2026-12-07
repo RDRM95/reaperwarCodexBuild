@@ -77,6 +77,40 @@ export function merge(geoms: THREE.BufferGeometry[]): THREE.BufferGeometry {
 }
 
 /**
+ * Give every vertex a normal of unit length. A face closed to a point (a claw's tip, a hull's bow) has no area, so
+ * its vertices are given no normal; a shader that normalises a normal of no length gets "not a number", and one
+ * such pixel is a black square once the bloom has blurred it. A vertex without a normal takes that of the other
+ * corners of its face, or failing that points away from the geometry's middle. Returns how many were given one.
+ */
+export function healNormals(g: THREE.BufferGeometry): number {
+  const normal = g.getAttribute('normal'), position = g.getAttribute('position');
+  if (!normal || !position) return 0;
+  const n = new THREE.Vector3(), sum = new THREE.Vector3();
+  const sound = (i: number): boolean => { const l = n.fromBufferAttribute(normal, i).lengthSq(); return Number.isFinite(l) && l > 0.25; };
+  let healed = 0, middle: THREE.Vector3 | undefined;
+  const corners = g.index ? g.index.count : position.count;
+  const at = (k: number): number => (g.index ? g.index.getX(k) : k);
+  for (let t = 0; t < corners; t += 3) {
+    const face = [at(t), at(t + 1), at(t + 2)];
+    for (const i of face) {
+      if (sound(i)) continue;
+      sum.set(0, 0, 0);
+      for (const j of face) if (j !== i && sound(j)) sum.add(n);
+      if (sum.lengthSq() < 1e-8) {
+        if (!middle) { g.computeBoundingBox(); middle = g.boundingBox!.getCenter(new THREE.Vector3()); }
+        sum.fromBufferAttribute(position, i).sub(middle);
+        if (sum.lengthSq() < 1e-12) sum.set(0, 1, 0);
+      }
+      sum.normalize();
+      normal.setXYZ(i, sum.x, sum.y, sum.z);
+      healed++;
+    }
+  }
+  if (healed) normal.needsUpdate = true;
+  return healed;
+}
+
+/**
  * Tapered tube swept along a curve: radius varies with t ∈ [0,1]. Used for
  * Reaper arms, which thicken at the root and taper to a point.
  */

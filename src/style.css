@@ -551,7 +551,7 @@ body.theatre-idle, body.theatre-idle * { cursor: none !important; }
 .cockpit-read.left { left: 9%; bottom: 17%; }
 .cockpit-read.right { right: 9%; bottom: 17%; text-align: right; }
 .cockpit-read.target { left: 50%; bottom: 8%; transform: translateX(-50%); text-align: center; }
-.cockpit-title { position: absolute; left: 50%; top: 9%; transform: translateX(-50%); font-size: 11px; opacity: 0.8; }
+.cockpit-title { position: absolute; left: 50%; top: var(--cockpit-top, 9%); transform: translateX(-50%); font-size: 11px; opacity: 0.8; }
 .cockpit-reticle { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border: 1px solid var(--cockpit); border-radius: 50%; opacity: 0.75; }
 .cockpit-reticle::before, .cockpit-reticle::after { content: ''; position: absolute; background: var(--cockpit); }
 .cockpit-reticle::before { left: 50%; top: -9px; bottom: -9px; width: 1px; }
@@ -568,13 +568,15 @@ body.theatre-idle, body.theatre-idle * { cursor: none !important; }
   linear-gradient(to bottom, rgba(8, 12, 18, 0.95) 0 5.5%, transparent 5.7% 86%, rgba(8, 12, 18, 0.95) 86.2%),
   linear-gradient(to right, transparent 0 27.6%, rgba(8, 12, 18, 0.9) 27.8% 28.6%, transparent 28.8% 71.2%, rgba(8, 12, 18, 0.9) 71.4% 72.2%, transparent 72.4%); }
 .cockpit[data-style="bridge"] .cockpit-read.left, .cockpit[data-style="bridge"] .cockpit-read.right { bottom: 3%; }
-.cockpit[data-style="bridge"] .cockpit-read.target { bottom: auto; top: 12.5%; }
+.cockpit[data-style="bridge"] .cockpit-read.target { bottom: auto; top: calc(var(--cockpit-top, 9%) + 26px); }
 /* A modelled bridge is drawn round the camera (src/rendering/interior): its windows are its own, and the words
    stand clear of its instruments. */
 .cockpit[data-style="bridge"][data-interior="modelled"] .cockpit-frame { background: none; }
-.cockpit[data-style="bridge"][data-interior="modelled"] .cockpit-reticle { opacity: 0.45; }
-/* The ship's state is on the rail's own displays. */
-.cockpit[data-style="bridge"][data-interior="modelled"] .cockpit-read.left, .cockpit[data-style="bridge"][data-interior="modelled"] .cockpit-read.right { display: none; }
+/* The glass across the bow carries the boresight (the tactical display): a second one drawn over it would double it. */
+.cockpit[data-style="bridge"][data-interior="modelled"] .cockpit-reticle { display: none; }
+/* The ship's state, its name and its target are on the rail's own displays. */
+.cockpit[data-style="bridge"][data-interior="modelled"] .cockpit-read.left, .cockpit[data-style="bridge"][data-interior="modelled"] .cockpit-read.right,
+.cockpit[data-style="bridge"][data-interior="modelled"] .cockpit-read.target, .cockpit[data-style="bridge"][data-interior="modelled"] .cockpit-title { display: none; }
 /* An optic: the eye's own round field, red, with a slow sweep. */
 .cockpit[data-style="optic"] .cockpit-frame { position: absolute; inset: 0; background:
   radial-gradient(circle at 50% 50%, transparent 0 34vh, rgba(120, 12, 6, 0.22) 44vh, rgba(10, 2, 2, 0.93) 52vh),

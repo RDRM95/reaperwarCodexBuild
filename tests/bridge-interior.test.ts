@@ -4,7 +4,8 @@ import { SHIP_CLASSES } from '@/data/ships';
 import { cockpitStyle, seatFor } from '@/rendering/cockpit';
 import { buildBridge, type BridgeMaterials } from '@/rendering/interior/bridge';
 import { bridgeNavy, bridgeSpec, bridgeTier, windowBand } from '@/rendering/interior/bridgeSpec';
-import { PLOT_CONTACTS, PLOT_RANGES, SCREENS, ATLAS_SIZE, conditionOf, readInstruments, screenUv } from '@/rendering/interior/instruments';
+import { missileScale } from '@/rendering/effects';
+import { DISPLAY_SIZE, PLOT_CONTACTS, PLOT_RANGES, SCREENS, ATLAS_SIZE, bearingOf, conditionOf, glassAcross, inkOf, paintDisplay, readInstruments, screenUv } from '@/rendering/interior/instruments';
 import { InteriorView, bridgeLamps, newBridgeLight, stepBridgeLight } from '@/rendering/interior/interiorView';
 import { clipPathOf, paneOutlines } from '@/rendering/interior/panes';
 import { BRIDGE_FORWARD_LIMIT, fitBridgeSeat, readHull } from '@/rendering/seatFit';
@@ -23,6 +24,12 @@ import type { ShipState } from '@/simulation/types';
  * by one table for every hull. Now it stands on a modelled bridge (a ship's: a commanding officer's deck and
  * rail, a helm pit, crew stations, windows round the bow), placed on the hull's back as measured on its model,
  * lit by its own lamps, with instruments that read the ship.
+ *
+ * Owner's requests, 7 Dec 2026: "bride view looks terrible, give a proper mass effect bridge, tech and CIC", and
+ * then "no bars on the window, looks sloppy, something better, like a cool tactical display, different ti tge hud
+ * one". The room is now a combat information centre: an upper deck with the commanding officer's console, a pit
+ * with a holographic plot over its projector, the helm and officers' stations under one unbroken sweep of glass,
+ * crew at their stations, and a tactical display of the bridge's own on the glass across the bow.
  */
 const warships = Object.entries(SHIP_CLASSES).filter(([id, c]) => hasModel(id) && cockpitStyle(c.role, c.faction) === 'bridge');
 
@@ -85,7 +92,7 @@ describe('the bridge', () => {
     // The eye is a crew member's height above its deck on every bridge.
     for (const spec of [frigate, flag]) expect(spec.dais).toBeCloseTo(-1.7, 6);
     expect(frigate.navy).toBe('SYSTEMS ALLIANCE NAVY');
-    // Each navy its own colours and glazing; a geth bridge has no chairs.
+    // Each navy its own colours; a geth bridge has neither chairs nor crew.
     const navies = ['alliance', 'turian', 'asari', 'salarian', 'quarian', 'geth', 'cerberus'].map((f) => bridgeSpec('cruiser', f));
     expect(new Set(navies.map((s) => s.palette.haptic)).size).toBe(navies.length);
     expect(new Set(navies.map((s) => s.navy)).size).toBe(navies.length);
@@ -96,49 +103,70 @@ describe('the bridge', () => {
   it('most of the picture ahead is window: the battle is what the bridge is for', () => {
     for (const role of ['frigate', 'cruiser', 'dreadnought']) for (const faction of ['alliance', 'turian', 'asari']) {
       const spec = bridgeSpec(role, faction), band = windowBand(spec, 66);
-      // The sill is in the bottom third; the bar across the head of the windows is in the top third, and the
-      // glazing carries on over it.
+      // The sill is in the bottom third; the beam over the windows is in the top fifth and inside the picture.
       expect(band.sill, `${role} ${faction}`).toBeLessThan(0.34);
       expect(band.sill).toBeGreaterThan(0.12);
-      expect(band.brow).toBeGreaterThan(0.66);
-      expect(spec.skylight).toBeGreaterThan(1);
+      expect(band.brow).toBeGreaterThan(0.78);
+      expect(band.brow).toBeLessThan(0.9);
+      // The pit is deep enough that an officer standing in it is head and shoulders against the windows, no more.
+      expect(spec.sill - spec.deck).toBeGreaterThan(1.2);
+      expect(spec.sill - spec.deck).toBeLessThan(1.5);
     }
   });
 
   const materials = (): BridgeMaterials => ({ structure: new THREE.MeshBasicMaterial(), lights: new THREE.MeshBasicMaterial(), trims: new THREE.MeshBasicMaterial(),
-    screens: new THREE.MeshBasicMaterial(), holograms: new THREE.MeshBasicMaterial(), glass: new THREE.MeshBasicMaterial() });
+    screens: new THREE.MeshBasicMaterial(), holograms: new THREE.MeshBasicMaterial(), glass: new THREE.MeshBasicMaterial(), display: new THREE.MeshBasicMaterial() });
 
-  it('is six meshes whatever its size, encloses the eye, and has every instrument', () => {
+  it('is seven meshes whatever its size, encloses the eye, and has every instrument', () => {
     for (const role of ['frigate', 'cruiser', 'dreadnought']) for (const faction of ['alliance', 'geth', 'asari']) {
       const built = buildBridge(bridgeSpec(role, faction), materials());
       const meshes = built.group.children.filter((o) => (o as THREE.Mesh).isMesh) as THREE.Mesh[];
-      expect(meshes.map((m) => m.name).sort()).toEqual(['glass', 'holograms', 'lights', 'screens', 'structure', 'trims']);
+      expect(meshes.map((m) => m.name).sort()).toEqual(['display', 'glass', 'holograms', 'lights', 'screens', 'structure', 'trims']);
       const box = new THREE.Box3().setFromObject(built.group);
       expect(box.containsPoint(new THREE.Vector3(0, 0, 0))).toBe(true);
       // Decks under the eye and a ceiling over it; walls to both sides and behind.
       expect(box.min.y).toBeLessThan(built.spec.deck);
       expect(box.max.y).toBeGreaterThan(built.spec.ceiling);
-      for (const name of ['plot', 'status', 'target', 'helm', 'guns', 'plate'] as const) expect(built.instruments[name], `${role} ${faction} ${name}`).toBeDefined();
-      // The rail's displays and the plot are below the line of sight and within reach of a glance down.
+      for (const name of ['plot', 'status', 'target', 'helm', 'guns', 'plate', 'sensors', 'power', 'comms'] as const) expect(built.instruments[name], `${role} ${faction} ${name}`).toBeDefined();
+      // The displays at either hand and the plot are below the line of sight and within reach of a glance down.
       for (const name of ['plot', 'status', 'target'] as const) {
         const at = built.instruments[name]!, below = THREE.MathUtils.radToDeg(Math.atan2(-at.y, Math.hypot(at.x, at.z)));
         expect(below, `${role} ${faction} ${name}`).toBeGreaterThan(12);
         expect(below).toBeLessThan(40);
         expect(at.z).toBeLessThan(-1.5);
       }
+      // The plot stands in the pit ahead of the upper deck, between the helm's seats.
+      expect(built.instruments.plot!.z).toBeLessThan(-built.spec.front);
+      expect(Math.abs(built.instruments.helm!.x)).toBeGreaterThan(built.spec.plotRadius);
       const triangles = meshes.reduce((n, m) => n + (m.geometry.index ? m.geometry.index.count : m.geometry.getAttribute('position').count) / 3, 0);
-      expect(triangles).toBeLessThan(4000);
+      expect(triangles).toBeLessThan(10_000);
+      // Every vertex has a normal of length one and a finite place (the panels and ribs are built by hand).
+      for (const mesh of meshes) {
+        const p = mesh.geometry.getAttribute('position'), n = mesh.geometry.getAttribute('normal');
+        for (let i = 0; i < p.count; i++) {
+          expect(Number.isFinite(p.getX(i) + p.getY(i) + p.getZ(i))).toBe(true);
+          expect(Math.hypot(n.getX(i), n.getY(i), n.getZ(i))).toBeCloseTo(1, 3);
+        }
+      }
     }
   });
 
-  it('nothing solid stands between the eye and the battle ahead', () => {
+  it('is crewed: the helm, officers at either bow, the stations of the upper deck; a geth bridge has no one aboard', () => {
+    const frigate = buildBridge(bridgeSpec('frigate', 'alliance'), materials()), flag = buildBridge(bridgeSpec('dreadnought', 'alliance'), materials());
+    // Two at the helm, one or two at each bow, one to three down each wall.
+    expect(frigate.crew).toBe(2 + 2 * 1 + 2 * 1);
+    expect(flag.crew).toBe(2 + 2 * 2 + 2 * 3);
+    expect(buildBridge(bridgeSpec('dreadnought', 'geth'), materials()).crew).toBe(0);
+  });
+
+  it('nothing stands between the eye and the battle ahead: one sweep of glass with no bar across it', () => {
     for (const role of ['frigate', 'cruiser', 'dreadnought']) for (const faction of ['alliance', 'turian', 'asari', 'quarian']) {
       const built = buildBridge(bridgeSpec(role, faction), materials()), spec = built.spec;
       const structure = built.group.getObjectByName('structure') as THREE.Mesh;
       (structure.material as THREE.Material).side = THREE.DoubleSide;
       built.group.updateMatrixWorld(true);
       const ray = new THREE.Raycaster();
-      // A grid of looks through the windows across the bow: only the mullions and posts may be struck.
+      // A grid of looks through the glass across the bow.
       let clear = 0, looks = 0;
       for (let i = 0; i <= 20; i++) for (let j = 0; j <= 8; j++) {
         const at = new THREE.Vector3(-spec.noseHalfWidth * 0.96 + spec.noseHalfWidth * 1.92 * (i / 20), spec.sill + 0.1 + (spec.brow - spec.sill - 0.2) * (j / 8), -spec.nose);
@@ -146,11 +174,14 @@ describe('the bridge', () => {
         looks++;
         if (ray.intersectObject(structure, false).length === 0) clear++;
       }
-      // (The helm's chair backs stand a little above the sill, as they would.)
-      expect(clear / looks, `${role} ${faction}`).toBeGreaterThan(faction === 'quarian' ? 0.66 : 0.72);
-      // Straight ahead is clear on every bridge.
-      ray.set(new THREE.Vector3(), new THREE.Vector3(0, 0, -1));
-      expect(ray.intersectObject(structure, false).length).toBe(0);
+      // (An officer's head may stand a little above the sill, as it would.)
+      expect(clear / looks, `${role} ${faction}`).toBeGreaterThan(0.97);
+      // From the level of the eye upward there is nothing at all across the bow or at its corners: no bar, no post.
+      for (let i = 0; i <= 60; i++) for (const y of [0, 0.5, 1]) {
+        const x = -spec.noseHalfWidth * 1.15 + spec.noseHalfWidth * 2.3 * (i / 60);
+        ray.set(new THREE.Vector3(), new THREE.Vector3(x, y * (spec.brow - 0.15), -spec.nose).normalize());
+        expect(ray.intersectObject(structure, false).length, `${role} ${faction} at ${x.toFixed(2)}`).toBe(0);
+      }
       // And the room is closed: a look straight down, up, aft and to either side meets it.
       for (const way of [[0, -1, 0], [0, 1, 0.02], [0, 0, 1], [1, 0, 0.3], [-1, 0, 0.3]]) {
         ray.set(new THREE.Vector3(), new THREE.Vector3(way[0], way[1], way[2]).normalize());
@@ -301,7 +332,7 @@ describe('the bridge’s lamps answer what happens to the ship', () => {
 
 describe('the bridge’s windows in the picture', () => {
   const built = buildBridge(bridgeSpec('cruiser', 'alliance'), { structure: new THREE.MeshBasicMaterial(), lights: new THREE.MeshBasicMaterial(), trims: new THREE.MeshBasicMaterial(),
-    screens: new THREE.MeshBasicMaterial(), holograms: new THREE.MeshBasicMaterial(), glass: new THREE.MeshBasicMaterial() });
+    screens: new THREE.MeshBasicMaterial(), holograms: new THREE.MeshBasicMaterial(), glass: new THREE.MeshBasicMaterial(), display: new THREE.MeshBasicMaterial() });
 
   it('ahead: the windows across the bow are in the middle of the picture, where the spec says', () => {
     const outlines = paneOutlines(built.panes, new THREE.Quaternion(), 66, 16 / 9, 1600, 900);
@@ -347,5 +378,90 @@ describe('the bridge’s windows in the picture', () => {
     room.hide();
     expect(room.active).toBe(false);
     room.dispose();
+  });
+});
+
+describe('the tactical display on the glass across the bow', () => {
+  const built = buildBridge(bridgeSpec('dreadnought', 'alliance'), { structure: new THREE.MeshBasicMaterial(), lights: new THREE.MeshBasicMaterial(), trims: new THREE.MeshBasicMaterial(),
+    screens: new THREE.MeshBasicMaterial(), holograms: new THREE.MeshBasicMaterial(), glass: new THREE.MeshBasicMaterial(), display: new THREE.MeshBasicMaterial() });
+
+  /** A canvas that only writes down what is drawn on it: there is no browser here. */
+  const recorder = () => {
+    const calls: { op: string; args: unknown[]; fill: unknown }[] = [], state: Record<string, unknown> = {};
+    const ctx = new Proxy(state, {
+      get: (target, key: string) => (key in target ? target[key] : key === 'createLinearGradient' || key === 'createRadialGradient'
+        ? () => ({ addColorStop: () => undefined }) : (...args: unknown[]) => { calls.push({ op: key, args, fill: target.fillStyle }); }),
+      set: (target, key: string, value) => { target[key] = value; return true; },
+    }) as unknown as CanvasRenderingContext2D;
+    return { ctx, calls, texts: () => calls.filter((c) => c.op === 'fillText').map((c) => String(c.args[0])) };
+  };
+
+  it('a mark on the strip is where the thing is seen through the glass under it', () => {
+    const glass = built.display;
+    // Dead ahead is the middle of the glass; the bearing of the glass's own edge is its edge.
+    expect(glassAcross(0, glass)).toBe(0);
+    expect(glassAcross(Math.atan(glass.tanHalfWidth), glass)).toBeCloseTo(1, 9);
+    expect(glassAcross(-Math.atan(glass.tanHalfWidth), glass)).toBeCloseTo(-1, 9);
+    // The glass is where the bridge was built: its edge as the eye sees it is the edge of the display's own pane.
+    const pane = built.group.getObjectByName('display') as THREE.Mesh, p = pane.geometry.getAttribute('position');
+    let widest = 0, highest = -Infinity, lowest = Infinity;
+    for (let i = 0; i < p.count; i++) { widest = Math.max(widest, Math.abs(p.getX(i) / p.getZ(i))); highest = Math.max(highest, p.getY(i) / -p.getZ(i)); lowest = Math.min(lowest, p.getY(i) / -p.getZ(i)); }
+    expect(widest).toBeCloseTo(glass.tanHalfWidth, 6);
+    expect(highest).toBeCloseTo(glass.tanUp, 6);
+    expect(-lowest).toBeCloseTo(glass.tanDown, 6);
+    // A contact's bearing is read off the plot, which is turned to the bow: ahead, to starboard, to port.
+    expect(bearingOf({ x: 0, y: 0.5 })).toBe(0);
+    expect(bearingOf({ x: 0.5, y: 0.5 })).toBeCloseTo(Math.PI / 4, 9);
+    expect(bearingOf({ x: -0.5, y: 0.5 })).toBeCloseTo(-Math.PI / 4, 9);
+  });
+
+  it('shows the bow’s bearing, the target and its range, the main battery and both sides’ numbers; it is not the HUD’s', () => {
+    const sim = battle(), ship = sim.ships.find((s) => s.role === 'dreadnought')!, enemy = sim.ships.find((s) => s.faction === 'reaper')!;
+    ship.heading = { x: 1, y: 0, z: 0 };
+    enemy.pos = { x: ship.pos.x + 20 * BATTLESPACE_SCALE, y: ship.pos.y, z: ship.pos.z - 4 * BATTLESPACE_SCALE };
+    const read = readInstruments(ship, enemy, sim.ships), ink = inkOf(built.spec.palette, built.spec.navy);
+    const { ctx, calls, texts } = recorder();
+    paintDisplay(ctx, read, ink, 1, built.display);
+    const text = texts();
+    expect(text).toContain('090');
+    expect(text).toContain('RANGE KM');
+    expect(text).toContain('CLOSING KM/S');
+    expect(text.some((t) => t.startsWith('FRIENDLY '))).toBe(true);
+    expect(text.some((t) => t.startsWith('HOSTILE '))).toBe(true);
+    expect(text.some((t) => t.endsWith(' KM') && t.startsWith(read.target!.range.toFixed(1)))).toBe(true);
+    expect(text).toContain(read.guns[0].name.toUpperCase().slice(0, 26).replace(/^(.{25}).$/, '$1…'));
+    // The canvas is cleared, not filled: the display adds its light to the battle behind it.
+    expect(calls[0]).toMatchObject({ op: 'clearRect', args: [0, 0, DISPLAY_SIZE[0], DISPLAY_SIZE[1]] });
+    // The target is to starboard of the bow (11° off): its brackets are drawn right of the middle, inside the glass.
+    const bearing = Math.atan2(4, 20), want = DISPLAY_SIZE[0] / 2 + glassAcross(bearing, built.display) * DISPLAY_SIZE[0] / 2;
+    const label = calls.find((c) => c.op === 'fillText' && String(c.args[0]).startsWith(read.target!.range.toFixed(1)) && String(c.args[0]).endsWith(' KM') && Number(c.args[2]) < 200)!;
+    expect(Number(label.args[1])).toBeCloseTo(want, 3);
+    expect(want).toBeGreaterThan(DISPLAY_SIZE[0] / 2 + 50);
+    expect(want).toBeLessThan(DISPLAY_SIZE[0]);
+    // With the target astern, it is off the glass: no bracket, and the word TARGET at the strip's end.
+    enemy.pos = { x: ship.pos.x - 20 * BATTLESPACE_SCALE, y: ship.pos.y, z: ship.pos.z - 4 * BATTLESPACE_SCALE };
+    const astern = recorder();
+    paintDisplay(astern.ctx, readInstruments(ship, enemy, sim.ships), ink, 1, built.display);
+    expect(astern.texts()).toContain('TARGET');
+    // With no target the ladders say so and nothing throws.
+    const none = recorder();
+    paintDisplay(none.ctx, readInstruments(ship, undefined, sim.ships), ink, 1, built.display);
+    expect(none.texts()).toContain('NO TARGET');
+  });
+});
+
+describe('what is seen from a seat aboard', () => {
+  it('a missile leaving the ship’s own bow is a point of light, not a ball that fills the picture', () => {
+    // Far off it is drawn at its full size, as it always was.
+    expect(missileScale(500)).toBeCloseTo(2.2, 6);
+    expect(missileScale(60)).toBeCloseTo(2.2, 6);
+    // Close to, it is held to an angle: at 30 m (0.3 units) it is under half a metre across, where it was 53 m.
+    const near = missileScale(0.3);
+    expect(near * 0.12 * 2 * 100).toBeLessThan(0.5);
+    for (const d of [0.05, 0.3, 1, 5, 20]) expect((missileScale(d) * 0.12) / d).toBeLessThanOrEqual(0.4 + 1e-9);
+    for (const d of [1, 5, 20]) expect((missileScale(d) * 0.12) / d).toBeCloseTo(0.006, 6);
+    // It grows with distance and never shrinks.
+    let last = 0;
+    for (let d = 0.01; d < 100; d *= 1.5) { const s = missileScale(d); expect(s).toBeGreaterThanOrEqual(last); last = s; }
   });
 });

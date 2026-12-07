@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased — the long rail, four new classes, fighters made more Mass Effect's
+
+- New AU weapon: the ARTEMIS long rail. Its round is not stopped by the hull it strikes: it goes on through the line behind, up to five hulls, each taking seven tenths of the last. It out-ranges and out-runs every other gun and is drawn as a green-white lance.
+- New AU ship: the Agincourt-class rail ship (Alliance, 1,450 m), the only ship that carries the long rail: a gun with little protection.
+- New AU ship: the Praetor-class assault carrier (turian, 1,300 m): 48 fighters from a hull that stands in the line.
+- New AU ship: the Phantom-class stealth raider (Cerberus, 310 m): the hardest warship to hit, with six torpedo tubes.
+- New ship: the Republics frigate. The asari now have one, under strict lore too.
+- Two new AU chapters: "APEX — The Long Rail" and "CERBERUS — Phantom Wolfpack".
+- Fighters keep their jet outlines and gain what Mass Effect's fighters have: long guns ahead of the nose, a dark belly, the navy's flash down the flank, barrel nozzles.
+- Nothing canon is changed. See `docs/apex/NEW_SHIPS_2026-12-07.md`.
+
+## Unreleased — the black squares, a proper bridge, a calmer light
+
+- Fixed: the large grey or black squares that flickered over the picture in heavy action. One bad pixel from a barrier flare or a detonation was being spread across the screen by the bloom. The effects that made such pixels are corrected, and a guard now stops any such pixel before the bloom. Checked in software rendering; not yet seen on a graphics card. See `docs/apex/BLACK_SQUARES_2026-12-07.md`.
+- The bridge (the Cockpit camera on a warship) is rebuilt as a combat information centre: a dark, framed room lit by its instruments; an upper deck with the commanding officer's console; a pit with a large holographic plot over its projector; the helm and officers' stations with their displays in the air; crew at their stations; each navy in its own colours.
+- The bridge's windows are one unbroken sweep of glass with no bars. The glass across the bow carries a tactical display of its own: a strip of bearings on which every contact ahead is marked where it is seen, the main battery's boresight ringed by its reload, and ladders for the target's range and rate of closing.
+- Fixed from a seat aboard: the white glare on the ship's own deck; a launched missile filling the picture as a pale ball; the ship's name written across the Camera panel; a doubled reticle.
+- Hulls are lit to show their form: less fill light, so a hull has a lit side and a shaded one.
+- The sky is the galaxy's band with dust lanes and a bright core, where it was streaks; the sun is a star with rays, where it was a pale disc.
+- Nothing in the simulation is changed. See `docs/apex/BRIDGE_CIC_2026-12-07.md`.
+
 ## Unreleased — every hull in its template's likeness
 
 - The AU capital ships are the Alliance dreadnought's design scaled up, each with its own fittings: the Omaha's bare HADES gun in its cradle, armour belt and casemates; the Aegis's flagship bridge and command spine; the Valkyrie's lance rails and NOVA emitter; the Titan's KRONOS Lance showing between nine yokes, with turrets and ten drives. The Black Fleet Omaha is the Omaha in Cerberus's dark plating, strakes and fins.

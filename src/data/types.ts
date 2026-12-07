@@ -76,6 +76,13 @@ export interface WeaponDef {
    * rule.
    */
   barrierOverload?: number;
+  /**
+   * A round that the hull it strikes does not stop. It carries on along its line and strikes each enemy hull it
+   * meets, up to `hulls` of them in all; each after the first takes `keep` of what the one before it took.
+   * Through its first hull the round is no longer one dart: it and what it has torn loose go on as a spray about
+   * its line, and a hull behind is struck if its plating is within `spread` km of that line.
+   */
+  pierce?: { hulls: number; keep: number; spread: number };
   /** Whether this weapon can target fighters/missiles. */
   antiSmall: boolean;
   /** Prefer firing at larger targets. */

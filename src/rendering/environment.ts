@@ -188,7 +188,7 @@ varying vec3 vView;
 varying vec3 vSun;
 void main(){
   float horizon = clamp(1.0 - dot(normalize(vNormal), normalize(vView)), 0.0, 1.0);
-  float limb = pow(horizon, 2.6);
+  float limb = pow(max(horizon, 0.0), 2.6);
   float day = smoothstep(-0.25, 0.48, dot(normalize(vNormal), normalize(vSun)));
   float forward = pow(max(0.0, dot(normalize(vSun), normalize(vView))), 12.0);
   // No wide veil over the planet: scattering stays confined to its sunlit limb.
@@ -259,43 +259,73 @@ export function makeStarfield(count = 6000, radius = 180_000, hdr = false): THRE
   return pts;
 }
 
-/** Soft galaxy band and nebula haze on a huge sphere. */
+/**
+ * The sky behind everything: the galaxy's band with its dust lanes and its bright core, and two faint clouds of
+ * gas, on a huge sphere.
+ *
+ * The noise is read by the way each point of the sky faces, not by its place on the map the sphere is wrapped
+ * in. (Read by the map, the picture was stretched toward the sphere's poles and showed as long streaks down the
+ * sky; and it had a seam.)
+ */
 export function makeGalaxyBand(radius = 170_000): THREE.Mesh {
+  const W = 1024, H = 512;
   const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 512;
+  canvas.width = W;
+  canvas.height = H;
   const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#000';
-  ctx.fillRect(0, 0, 1024, 512);
   const rng = new Rng('galaxy');
   const noise = makeNoise(rng, 48);
-  const img = ctx.createImageData(1024, 512);
+  const img = ctx.createImageData(W, H);
   const d = img.data;
-  for (let y = 0; y < 512; y++) {
-    const lat = (y / 512 - 0.5) * 2;
-    for (let x = 0; x < 1024; x++) {
-      const u = x / 1024;
-      const nx = Math.cos(u * Math.PI * 2) * 2 + 5;
-      const ny = Math.sin(u * Math.PI * 2) * 2 + 5;
-      const n = fbm(noise, nx * 2, ny * 2 + lat * 3, 5);
-      const band = Math.exp(-Math.pow(lat * 3.2 + 0.3 * Math.sin(u * Math.PI * 4), 2));
-      const v = band * (0.25 + n * 0.75) * 0.75;
-      const i = (y * 1024 + x) * 4;
-      d[i] = 110 * v + 30 * n * band;
-      d[i + 1] = 100 * v + 20 * n * band;
-      d[i + 2] = 150 * v + 40 * n * band;
-      d[i + 3] = Math.min(255, 255 * v * 1.1);
+  const sky = paintSky(noise);
+  for (let y = 0; y < H; y++) {
+    const lat = (0.5 - (y + 0.5) / H) * Math.PI, cl = Math.cos(lat), sl = Math.sin(lat);
+    for (let x = 0; x < W; x++) {
+      const lon = ((x + 0.5) / W) * Math.PI * 2;
+      const [r, g, b] = sky(cl * Math.cos(lon), sl, cl * Math.sin(lon));
+      const i = (y * W + x) * 4;
+      d[i] = r; d[i + 1] = g; d[i + 2] = b; d[i + 3] = 255;
     }
   }
   ctx.putImageData(img, 0, 0);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending });
-  const m = new THREE.Mesh(new THREE.SphereGeometry(radius, 32, 16), mat);
+  const m = new THREE.Mesh(new THREE.SphereGeometry(radius, 48, 24), mat);
   m.rotation.z = 0.5;
   m.rotation.x = 0.2;
   m.renderOrder = -10;
   return m;
+}
+
+/**
+ * The colour of the sky (0 to 255 a channel) in the direction (x, y, z), of length one, with the galaxy's band
+ * round the sphere's own equator. Pure, given the noise, so that it can be tested without a canvas.
+ */
+export function paintSky(noise: (x: number, y: number) => number): (x: number, y: number, z: number) => [number, number, number] {
+  // Three readings of flat noise, one for each pair of axes: a cloud with no grain toward any pole.
+  const cloud = (x: number, y: number, z: number, scale: number, shift: number, octaves: number): number =>
+    (fbm(noise, x * scale + shift, y * scale + shift * 0.7, octaves) + fbm(noise, y * scale + shift * 1.3, z * scale + shift * 0.4, octaves) + fbm(noise, z * scale + shift * 0.9, x * scale + shift * 1.7, octaves)) / 3;
+  const step = (a: number, b: number, v: number): number => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+  // Where the galaxy's core lies along the band.
+  const coreX = Math.cos(1.1), coreZ = Math.sin(1.1);
+  return (x, y, z) => {
+    const lon = Math.atan2(z, x);
+    const fine = Math.min(1, Math.max(0, (cloud(x, y, z, 3.4, 5, 5) - 0.48) * 3.2 + 0.5));
+    const band = Math.exp(-((y * 4.4 + 0.14 * Math.sin(lon * 2)) ** 2));
+    const lanes = step(0.49, 0.6, cloud(x, y, z, 6.2, 31, 4)) * band;
+    const core = band * Math.exp(-(1 - (x * coreX + z * coreZ)) / 0.3);
+    const lum = band * (0.22 + 0.78 * fine) * (1 - 0.8 * lanes);
+    const warm = core * (0.45 + 0.55 * fine) * (1 - 0.6 * lanes);
+    // Two clouds of gas off the band: one blue-green, one red-violet, both faint.
+    const teal = step(0.5, 0.62, cloud(x, y, z, 1.4, 57, 3)) * (0.35 + 0.65 * fine) * (1 - 0.6 * band);
+    const rose = step(0.51, 0.64, cloud(x, y, z, 1.7, 83, 3)) * (0.35 + 0.65 * fine) * (1 - 0.6 * band);
+    return [
+      Math.min(255, 62 * lum + 96 * warm + 5 * teal + 36 * rose),
+      Math.min(255, 66 * lum + 80 * warm + 24 * teal + 9 * rose),
+      Math.min(255, 104 * lum + 62 * warm + 32 * teal + 30 * rose),
+    ];
+  };
 }
 
 /**
@@ -489,21 +519,39 @@ export function buildEnvironment(env: Environment, hdr = false): EnvironmentBuil
       break;
   }
 
-  // Sun glare sprite far along the sun direction.
+  // The sun, far along the way to it: a small hard core, a glow that falls away fast, and fine rays. (It was a
+  // glow that fell away slowly, which the picture showed as a flat pale disc.)
   const sunCanvas = document.createElement('canvas');
-  sunCanvas.width = sunCanvas.height = 256;
+  sunCanvas.width = sunCanvas.height = 512;
   const sctx = sunCanvas.getContext('2d')!;
-  const grad = sctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+  const grad = sctx.createRadialGradient(256, 256, 0, 256, 256, 256);
   grad.addColorStop(0, 'rgba(255,255,250,1)');
-  grad.addColorStop(0.08, 'rgba(255,250,230,1)');
-  grad.addColorStop(0.2, 'rgba(255,230,180,0.5)');
+  grad.addColorStop(0.03, 'rgba(255,252,240,1)');
+  grad.addColorStop(0.07, 'rgba(255,236,190,0.5)');
+  grad.addColorStop(0.16, 'rgba(255,214,150,0.14)');
+  grad.addColorStop(0.4, 'rgba(255,200,130,0.035)');
   grad.addColorStop(1, 'rgba(255,200,120,0)');
   sctx.fillStyle = grad;
-  sctx.fillRect(0, 0, 256, 256);
+  sctx.fillRect(0, 0, 512, 512);
+  sctx.globalCompositeOperation = 'lighter';
+  for (const [angle, reach, strength] of [[0, 250, 0.5], [Math.PI / 2, 250, 0.5], [Math.PI / 4, 120, 0.16], [-Math.PI / 4, 120, 0.16]] as const) {
+    sctx.save();
+    sctx.translate(256, 256);
+    sctx.rotate(angle);
+    for (const [thick, share] of [[2, 1], [9, 0.22]] as const) {
+      const ray = sctx.createLinearGradient(-reach, 0, reach, 0);
+      ray.addColorStop(0, 'rgba(255,236,200,0)');
+      ray.addColorStop(0.5, `rgba(255,244,220,${strength * share})`);
+      ray.addColorStop(1, 'rgba(255,236,200,0)');
+      sctx.fillStyle = ray;
+      sctx.fillRect(-reach, -thick / 2, reach * 2, thick);
+    }
+    sctx.restore();
+  }
   const sunTex = new THREE.CanvasTexture(sunCanvas);
   const sun = new THREE.Sprite(new THREE.SpriteMaterial({ map: sunTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
   sun.position.copy(sunDirection).multiplyScalar(150_000);
-  sun.scale.setScalar(26_000);
+  sun.scale.setScalar(34_000);
   sun.name = 'sun';
   group.add(sun);
   sky.push(sun);
