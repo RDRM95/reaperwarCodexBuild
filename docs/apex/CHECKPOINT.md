@@ -20,7 +20,9 @@ Read this section first. Everything below it is older.
 - A test that checks a mesh's vertex count (`< 10000`, in `hyper-dreadnought.test.ts`) bounds how fine the grain can go: the ports are one mesh.
 - Anything left in `tests/` is type-checked by `npm run build`, which the browser suite's web server runs: a scratch test file there stops the suite from starting.
 
-**Not done, and why:** salarian hulls, the quarian heavy cruiser and liveship, and the crossover and AU-world stand-ins have no template in the owner's pictures and were left; nothing was seen on a graphics card; this work is on `claude/beautiful-volta-kq8793` only until the owner asks for it to be merged (the last merge was #106).
+**Not done, and why:** salarian hulls, the quarian heavy cruiser and liveship, and the crossover and AU-world stand-ins have no template in the owner's pictures and were left; nothing was seen on a graphics card; nothing was seen on the live site from the session (the network policy blocks it).
+
+**Since then (7 Dec):** the owner said "merge it". Pull request #107 carried this work into `codex/apex-combat-overhaul` as a merge commit (`26f2e0f`), its three checks green, and the Pages deploy run for `26f2e0f` succeeded.
 
 ## State on 4 Dec 2026 — the atlas, second pass, and a build to play
 
