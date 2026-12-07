@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased — the player's own orders to any ship, movement, sound
+
+- New: take the helm of any of your ships with C (W/S throttle, A/D turn, R/F climb, X all stop, C gives it back).
+- New: one ship selected and a right-click on open space sends that ship there by itself (Alt: every selected ship). X holds a ship; V sends it back to its fleet. The overlay marks each order.
+- New: L, then a click, and the long rails fire down the line through that point.
+- Fixed: ships are drawn deck-up. A ship heading away and climbing a little was drawn on its back, fleets rolled as they came about, and from a bridge the planet could be overhead.
+- Sound rebuilt: every sound is placed left or right by where it is, has a share of a space about it and is never twice the same; guns, impacts and explosions are built of more parts; new sounds for the long rail, a barrier collapsing, a wing launching and the helm; quiet beds for a bridge's air and hum and a ship's drive. Not listened to in the build session.
+- Fighters leave by and return to their carrier's bays, where they appeared ahead of its bow.
+- New ships: the Republics fighter (the Destiny Ascension carries twelve) and the Patrol Fleet frigate. Every organic navy has a fighter and a frigate.
+- The bridge's crew move. Drives throw plumes astern. A round in flight is a tapered bolt.
+- See `docs/apex/CONTROL_SOUND_2026-12-07.md`.
+
 ## Unreleased — the long rail, four new classes, fighters made more Mass Effect's
 
 - New AU weapon: the ARTEMIS long rail. Its round is not stopped by the hull it strikes: it goes on through the line behind, up to five hulls, each taking seven tenths of the last. It out-ranges and out-runs every other gun and is drawn as a green-white lance.

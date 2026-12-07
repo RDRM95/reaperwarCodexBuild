@@ -881,12 +881,22 @@ export class BattleSimulation implements AiContext {
           const wing = Math.floor(number / 4);
           // It leaves by a bay (carrierBays.ts): the one on its side of the wing, thrown the way that bay faces
           // with the carrier's own way on it. (It used to appear in the space ahead of the bow.)
-          const bay = bayInBattle(ship, lane >= 0 ? 0 : 1);
-          f.pos = bay.at;
+          if (oculus) {
+            // A Reaper has no bays: its Oculus form ahead of it, as they always did.
+            f.pos = add(ship.pos, rotateY(v3(lane * 0.30, -0.06, 0.18 + wing * 0.11), Math.atan2(ship.heading.x, ship.heading.z)));
+            f.heading = clone(ship.heading);
+            f.vel = scale(ship.heading, 0.6);
+          } else {
+            const bay = bayInBattle(ship, lane >= 0 ? 0 : 1);
+            // Two leave a bay together: side by side across its mouth, never from one point. (Two craft in one
+            // place have no way to give way to each other.)
+            const across = rotateY(v3(Math.sign(lane) * (Math.abs(lane) - 1) * 0.14, 0, 0), Math.atan2(ship.heading.x, ship.heading.z));
+            f.pos = add(add(bay.at, across), scale(bay.out, 0.03));
+            f.heading = clone(bay.out);
+            f.vel = add(scale(bay.out, 0.6), ship.vel);
+          }
           f.prevPos = clone(f.pos);
-          f.heading = clone(bay.out);
-          f.prevHeading = clone(bay.out);
-          f.vel = add(scale(bay.out, 0.6), ship.vel);
+          f.prevHeading = clone(f.heading);
           // Repeatable four-craft wing structure, with spacing across wings.
           f.slot = v3(lane * 1.45 * S, (1.1 + wing * 0.65 + (number % 2) * 0.25) * S,
             (2.5 + wing * 1.30) * S);

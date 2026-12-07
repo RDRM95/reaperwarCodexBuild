@@ -177,13 +177,22 @@ describe('fighter wings', () => {
   });
 
   it('fighters spend four tenths of a battle firing and make more than four attack runs a minute', () => {
-    const report = measureActivity(earth(), 300);
-    const row = report.rows.get('A fighter')!;
+    // Over six seeds, not one: a fighter's battle differs a great deal from seed to seed (3.7 to 5.8 runs a minute).
+    const row = { seconds: { firing: 0, idle: 0 }, hullSeconds: 0, runs: 0 };
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const one = measureActivity(new BattleSimulation(buildScenario('battle_of_earth', 'canon_me3', seed)), 300).rows.get('A fighter')!;
+      row.seconds.firing += one.seconds.firing; row.seconds.idle += one.seconds.idle; row.hullSeconds += one.hullSeconds; row.runs += one.runs;
+    }
     // Measured, seed 1: firing 47 %, idle 0.4 %, 5.1 attack runs a minute each (prime_apex: 43 % and 3.3). Before
     // wings flew in formation, 49 % and 5.9 (41 % and 3.9): a wing goes in together, and there are fewer runs. When a fighter turned for its carrier the moment its torpedoes were gone this battle measured
     // 37 % and 3.5; before fighters strafed at all, 20 % (three seeds).
-    expect(row.seconds.firing / row.hullSeconds).toBeGreaterThan(0.42);
+    //
+    // 7 Dec 2026: fighters leave by their carrier's bays and hold off them to rearm (carrierBays.ts). Measured over
+    // seeds 1 to 6, before and after: firing 56.1 % and 57.4 %; attack runs a minute 4.72 and 4.64; and a fighter
+    // lives a fifth longer (8,977 hull-seconds and 10,804). Seed 1 alone went from 4.8 runs a minute to 3.7 and seed 5
+    // from 4.6 to 5.8, which is why this is no longer measured on seed 1 alone.
+    expect(row.seconds.firing / row.hullSeconds).toBeGreaterThan(0.5);
     expect(row.seconds.idle / row.hullSeconds).toBeLessThan(0.05);
-    expect(row.runs / (row.hullSeconds / 60)).toBeGreaterThan(4.5);
+    expect(row.runs / (row.hullSeconds / 60)).toBeGreaterThan(4.2);
   });
 });

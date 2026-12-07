@@ -45,6 +45,9 @@ export interface MovementGoal {
   sprint?: number;
 }
 
+/** How far off a bay's mouth a returning fighter holds, as a share of its carrier's length. */
+export const BAY_STANDOFF = 0.35;
+
 /** How far ahead of a hull under the player's helm its goal is put: far past any stopping distance, so that it never slows for it. */
 export const HELM_REACH = 400 * S;
 
@@ -955,8 +958,13 @@ export function movementGoal(ctx: AiContext, ship: ShipState, fleet: FleetState)
   }
   if (ship.role === 'fighter' && (!fleet.orders.fightersDeployed || ship.rearming) && ship.carrierId) {
     const carrier = ctx.getShip(ship.carrierId);
-    // It comes back to a bay of its carrier, not to the carrier's middle.
-    if (carrier?.alive && !carrier.escaped) return { position: bayInBattle(carrier, bayOfFighter(ship)).at, speedFraction: 1 };
+    // It comes back to a bay of its carrier, not to the carrier's middle: to a place just off the bay's mouth,
+    // clear of the hull, which a fighter will not fly into. (An Oculus has no bay: it returns to its Reaper.)
+    if (carrier?.alive && !carrier.escaped) {
+      if (carrier.faction === 'reaper') return { position: carrier.pos, speedFraction: 1 };
+      const bay = bayInBattle(carrier, bayOfFighter(ship));
+      return { position: add(bay.at, scale(bay.out, carrier.lengthKm * BAY_STANDOFF)), speedFraction: 1 };
+    }
     if (ship.rearming) ship.rearming = false;
   }
   if (!noRetreat && fleet.orders.order === 'retreat') {

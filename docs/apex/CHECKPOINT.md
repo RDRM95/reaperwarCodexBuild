@@ -29,6 +29,14 @@ Read this section first. Everything below it is older.
 - The owner authorised publishing when done ("and authorised to update when done").
 - **Published.** Pull request #108 carried all of 7 Dec's work into `codex/apex-combat-overhaul` as a merge commit (`e0778a3`), its three checks green, and the Pages deploy run for `e0778a3` succeeded. The live site cannot be fetched from the session (the network policy blocks it), so it was not looked at there.
 
+**Then the owner asked for the plan and more** ("yeah do it, and make good player control any unit, improve movements, subtle sounds, improve existing sound effects"; `docs/apex/CONTROL_SOUND_2026-12-07.md`):
+- `ShipCommand` / `orderShips` (`battle.ts`, `ai.ts`, the worker protocol): move, hold, helm, line. `src/ui/helm.ts`; keys C, X, V, L and the single-ship right-click in `app.ts`; `OrderMark` in `overlay.ts`.
+- `hullAttitude` (`attitude.ts`): hulls are drawn deck-up, in the simulation's own frame. Used wherever a hull's attitude is derived.
+- `src/audio/engine.ts` rebuilt: `spaceOf`, `detuneOf`, `panOf`, `sceneLevels`, `setScene`. `tests/audio.test.ts` plays every sound against a stand-in for Web Audio.
+- `carrierBays.ts`; `asari_fighter`, `quarian_frigate`; the bridge's `crew` mesh and `crewMaterial`; `plumes.ts`; `boltGeometry`.
+- Worth knowing: an order to a ship stands until it is cleared, and a fleet's orders do not clear it; the helm is sent to the simulation at most every 80 ms and only when it has changed; nothing in the session can be heard, so sound is checked by structure and level only.
+- **Not published.** The owner's authority to publish on 7 Dec was for the work merged as #108. This work is on `claude/beautiful-volta-kq8793` and waits for their word.
+
 **Not done, and why:** nothing was seen on a graphics card, so the black-square fix is unproven on the owner's machine; the crew do not move; the wider "more impressive everything" is begun (the room, the lights, the seat, the sky and sun) and not finished: drive plumes, weapon effects and the interface's finish were not touched.
 
 ## State on 5 Dec 2026 — every hull in its template's likeness

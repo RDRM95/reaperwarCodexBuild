@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildCustomBattle } from '@/scenarios';
-import { movementGoal } from '@/simulation/ai';
+import { BAY_STANDOFF, movementGoal } from '@/simulation/ai';
 import { BattleSimulation } from '@/simulation/battle';
 import { bayInBattle, bayOfFighter, baysOf } from '@/simulation/carrierBays';
 import type { BattleEvent, ShipState } from '@/simulation/types';
@@ -39,10 +39,12 @@ describe('a carrier’s bays', () => {
   it.each([['alliance_carrier', 'alliance'], ['turian_praetor', 'turian']])('%s: every fighter leaves by a bay, the two sides in turn, thrown ahead with the carrier’s way on it', (id, faction) => {
     const sim = battle(id, faction), carrier = sim.ships.find((s) => s.classId === id)!;
     const left: { bay: number; off: number; ahead: number; side: number }[] = [];
+    const launchedAt: number[][] = [];
     sim.onEvent = (e: BattleEvent) => {
       if (e.type !== 'ship_deployed') return;
       const f = sim.getShip(e.shipId)!;
       if (f.carrierId !== carrier.id) return;
+      launchedAt.push([f.pos.x - carrier.pos.x, f.pos.y - carrier.pos.y, f.pos.z - carrier.pos.z, sim.time]);
       const bays = [0, 1].map((i) => bayInBattle(carrier, i)), nearest = dist(f.pos, bays[0].at) <= dist(f.pos, bays[1].at) ? 0 : 1;
       const rel = { x: f.pos.x - carrier.pos.x, z: f.pos.z - carrier.pos.z };
       left.push({ bay: nearest, off: dist(f.pos, bays[nearest].at), ahead: rel.x * carrier.heading.x + rel.z * carrier.heading.z,
@@ -54,8 +56,9 @@ describe('a carrier’s bays', () => {
     for (let i = 0; i < 400; i++) sim.step();
     expect(left.length).toBeGreaterThanOrEqual(20);
     for (const f of left) {
-      // At a bay's mouth exactly, and on the hull: not in the space ahead of the bow, where they used to appear.
-      expect(f.off).toBeLessThan(1e-9);
+      // At a bay's mouth (two leave together, side by side across it), and on the hull: not in the space ahead of
+      // the bow, where they used to appear.
+      expect(f.off).toBeLessThan(0.09);
       expect(f.ahead).toBeLessThan(carrier.lengthKm * 0.5);
     }
     // Both bays are used, about equally.
@@ -63,9 +66,13 @@ describe('a carrier’s bays', () => {
     expect(starboard).toBeGreaterThan(left.length * 0.3);
     expect(starboard).toBeLessThan(left.length * 0.7);
     expect(new Set(left.map((f) => f.side)).size).toBe(2);
+    // No two craft were ever launched from one point, and none has a place that is not a number.
+    const fighters = sim.ships.filter((s) => s.carrierId === carrier.id);
+    for (const f of fighters) expect(Number.isFinite(f.pos.x + f.pos.y + f.pos.z + f.vel.x + f.vel.y + f.vel.z), f.id).toBe(true);
+    expect(new Set(launchedAt.map((p) => p.map((v) => v.toFixed(6)).join(','))).size).toBe(launchedAt.length);
   });
 
-  it('a fighter coming back to rearm steers for the bay on its own side of the wing, not for the carrier’s middle', () => {
+  it('a fighter coming back to rearm steers for a place just off the bay on its own side of the wing, not for the carrier’s middle', () => {
     const sim = battle('alliance_carrier', 'alliance'), carrier = sim.ships.find((s) => s.classId === 'alliance_carrier')!;
     for (let i = 0; i < 300; i++) sim.step();
     const fighters = sim.ships.filter((s) => s.carrierId === carrier.id && s.alive);
@@ -74,12 +81,36 @@ describe('a carrier’s bays', () => {
       const f = fighters.find((s) => Math.sign(s.slot.x || 1) === side)!;
       f.rearming = true;
       const goal = movementGoal(sim, f, fleet), bay = bayInBattle(carrier, bayOfFighter(f));
-      expect(dist(goal.position, bay.at)).toBeLessThan(1e-9);
-      expect(dist(goal.position, carrier.pos)).toBeGreaterThan(carrier.lengthKm * 0.2);
+      // Off the bay's mouth by a share of the carrier's length, the way the bay faces: clear of the hull, which a
+      // fighter will not fly into, and near enough to be rearmed.
+      const off = { x: goal.position.x - bay.at.x, y: goal.position.y - bay.at.y, z: goal.position.z - bay.at.z };
+      expect(Math.hypot(off.x, off.y, off.z)).toBeCloseTo(carrier.lengthKm * BAY_STANDOFF, 9);
+      expect((off.x * bay.out.x + off.y * bay.out.y + off.z * bay.out.z) / Math.hypot(off.x, off.y, off.z)).toBeCloseTo(1, 9);
+      expect(dist(goal.position, carrier.pos)).toBeGreaterThan(carrier.lengthKm * 0.5);
+      expect(dist(goal.position, carrier.pos)).toBeLessThan(carrier.lengthKm * 1.5);
       // The bay on its side: to starboard of the carrier for a place to starboard in the wing.
       const rel = { x: bay.at.x - carrier.pos.x, z: bay.at.z - carrier.pos.z };
       expect(Math.sign(rel.x * carrier.heading.z - rel.z * carrier.heading.x)).toBe(side);
     }
+  });
+
+  it('a Reaper has no bays: its Oculus form ahead of it and return to it, as they always did', () => {
+    const sim = new BattleSimulation(buildCustomBattle({ seed: 4, rulesId: 'reaper_hardcore', environment: 'deep_space', startingDistanceKm: 120, maxDuration: 300,
+      sideA: { faction: 'alliance', name: 'A', formation: 'line_abreast', counts: { alliance_cruiser: 4 } },
+      sideB: { faction: 'reaper', name: 'B', formation: 'line_abreast', counts: { reaper_capital: 1 } } } as never));
+    const reaper = sim.ships.find((s) => s.classId === 'reaper_capital')!;
+    const ahead: number[] = [];
+    sim.onEvent = (e: BattleEvent) => {
+      if (e.type !== 'ship_deployed') return;
+      const f = sim.getShip(e.shipId)!;
+      if (f.carrierId === reaper.id) ahead.push((f.pos.x - reaper.pos.x) * reaper.heading.x + (f.pos.z - reaper.pos.z) * reaper.heading.z);
+    };
+    for (let i = 0; i < 300; i++) sim.step();
+    expect(ahead.length).toBeGreaterThan(0);
+    for (const a of ahead) expect(a).toBeGreaterThanOrEqual(0.17);
+    const oculus = sim.ships.find((s) => s.carrierId === reaper.id && s.alive)!;
+    oculus.rearming = true;
+    expect(dist(movementGoal(sim, oculus, sim.fleets.get(reaper.fleetId)!).position, reaper.pos)).toBeLessThan(1e-9);
   });
 
   it('fighters still rearm: one that has spent its torpedoes comes back, reloads at the bay and flies again', () => {

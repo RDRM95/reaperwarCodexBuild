@@ -270,7 +270,10 @@ describe('what hulls spend a battle doing', () => {
     // from 74 km: a capital has four seconds more to close before its beam reaches, and closes on a line that
     // stands further off. Measured over the four seeds: 0.713.
     expect(capital / capitalSeconds).toBeGreaterThan(0.66);
-    expect(destroyer / destroyerSeconds).toBeGreaterThan(0.82);
+    // 0.82 until 7 Dec 2026, when fighters began to leave by their carrier's bays and to live longer (the carrier
+    // and its wing about half as long again in this fight): destroyers spend more of the battle turning onto
+    // fighters. Measured over the four seeds: 0.806.
+    expect(destroyer / destroyerSeconds).toBeGreaterThan(0.76);
     // A hull keeps a target for about half a minute at a time: 2.3 changes a hull-minute (2.7).
     expect(totals.targetChangesPerMinute).toBeLessThan(3);
   });
