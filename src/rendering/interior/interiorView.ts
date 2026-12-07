@@ -154,6 +154,43 @@ function glassTexture(): THREE.CanvasTexture | undefined {
   return texture;
 }
 
+/**
+ * The crew's material: cloth, not plating, and it moves. Each part of each of the crew carries where it turns
+ * about and what kind of part it is (bridge.ts), and the vertex shader moves it: a body shifts its weight a little,
+ * a head turns from its console to its neighbour's and back, an arm works at the keys. Each has a number of their
+ * own, so no two move together, and all of it is slow: people at work, not puppets.
+ */
+export function crewMaterial(clock: { value: number }): THREE.MeshStandardMaterial {
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.05, roughness: 0.85 });
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uCrewTime = clock;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>
+        attribute vec3 aPivot; attribute vec3 aMove; uniform float uCrewTime;
+        // How far a part is turned about the upright through its pivot, and how far an arm is lifted.
+        float crewTurn() {
+          float who = aMove.x, rate = 0.23 + 0.17 * fract(who * 0.618);
+          float slow = sin(uCrewTime * rate + who * 2.4);
+          if (aMove.y < 0.5) return aMove.z * slow;
+          // A head rests on its own console most of the time and turns away now and then.
+          if (aMove.y < 1.5) return aMove.z * slow * smoothstep(0.35, 0.9, abs(sin(uCrewTime * rate * 0.37 + who * 5.1)));
+          return 0.0;
+        }
+        float crewLift() {
+          if (aMove.y < 1.5) return 0.0;
+          float who = aMove.x;
+          return aMove.z * 0.5 * sin(uCrewTime * (1.7 + fract(who * 0.37)) + who * 9.0) * step(0.0, sin(uCrewTime * 0.31 + who * 3.3));
+        }
+        vec3 crewAbout(vec3 p, float a) { float c = cos(a), s = sin(a); return vec3(c * p.x + s * p.z, p.y, c * p.z - s * p.x); }`)
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+        objectNormal = crewAbout(objectNormal, crewTurn());`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        transformed = aPivot + crewAbout(transformed - aPivot, crewTurn());
+        transformed.y += crewLift() * 0.12;`);
+  };
+  return material;
+}
+
 const INSTRUMENT_SECONDS = 1 / 8;
 /** How much of what is behind it a pane takes away. */
 export const GLASS_SHADE = 0.32;
@@ -195,6 +232,8 @@ export class InteriorView {
   private readonly lampColour = new THREE.Color();
   private readonly alertColour = new THREE.Color();
   private nextPaint = 0;
+  /** The clock the crew move by. */
+  private readonly crewClock = { value: 0 };
 
   constructor() {
     if (typeof document !== 'undefined') {
@@ -219,6 +258,7 @@ export class InteriorView {
     }
     this.materials = {
       structure: new THREE.MeshStandardMaterial({ vertexColors: true, map: this.panel ?? null, bumpMap: this.panel ?? null, bumpScale: 0.6, metalness: 0.35, roughness: 0.62 }),
+      crew: crewMaterial(this.crewClock),
       lights: new THREE.MeshBasicMaterial({ vertexColors: true }),
       trims: new THREE.MeshBasicMaterial({ vertexColors: true }),
       screens: new THREE.MeshBasicMaterial({ map: this.atlas ?? null, color: this.atlas ? 0xffffff : 0x0a1420 }),
@@ -295,6 +335,7 @@ export class InteriorView {
     this.camera.rotation.set(frame.glancePitch, -frame.glanceYaw, 0, 'YXZ');
     this.camera.updateProjectionMatrix();
 
+    this.crewClock.value = frame.seconds;
     stepBridgeLight(this.light, frame.ship, dt);
     const lamps = bridgeLamps(this.light, frame.seconds);
     const colour = (this.materials.lights as THREE.MeshBasicMaterial).color.copy(this.lampColour).lerp(this.alertColour, lamps.alert).multiplyScalar(lamps.strips);

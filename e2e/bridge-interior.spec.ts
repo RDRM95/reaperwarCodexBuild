@@ -69,9 +69,9 @@ test('the Cockpit camera on a warship stands on a modelled bridge', async ({ pag
     return { calls, meshes: built.group.children.map((o: { name: string }) => o.name).sort() as string[], crew: built.crew as number, drawn: drawn / (canvas.width * canvas.height),
       reticle: getComputedStyle(document.querySelector('.cockpit-reticle')!).display, environment: v.scene.environmentIntensity as number };
   });
-  expect(room.meshes).toEqual(['display', 'glass', 'holograms', 'lights', 'screens', 'structure', 'trims']);
+  expect(room.meshes).toEqual(['crew', 'display', 'glass', 'holograms', 'lights', 'screens', 'structure', 'trims']);
   // One draw call a mesh: the glass and the holograms have two sides and are still drawn once.
-  expect(room.calls).toBe(7);
+  expect(room.calls).toBe(8);
   expect(room.crew).toBeGreaterThanOrEqual(10);
   // Lines and figures, not a filled panel: some of the glass, and by no means most of it.
   expect(room.drawn).toBeGreaterThan(0.01);
