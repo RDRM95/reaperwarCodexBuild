@@ -225,7 +225,31 @@ export interface ShipState {
   /** Ship-level overrides from player orders. */
   forcedTargetId?: string;
   escortId?: string;
+  /** The player's own order to this ship. While it stands the ship follows it and not its fleet's place for it. */
+  command?: ShipCommand;
 }
+
+/**
+ * A player's order to one ship. Positions and headings are in the simulation's own space.
+ * - `move`: go to a place and keep it, guns laid on its target as it would lay them from its fleet's place.
+ * - `hold`: keep the place it had when the order was given.
+ * - `helm`: the player has the helm. Steer for `heading` at `throttle` (0 stopped to 1 full); the hull turns at
+ *   its own rate and fights with its own guns.
+ * - `line`: keep its place, lay the bow on `point`, and send its piercing rounds down that line as they come
+ *   ready, whatever stands on it. For a ship with a piercing gun (the ARTEMIS long rail).
+ */
+export type ShipCommand =
+  | { kind: 'move'; position: Vec3 }
+  | { kind: 'hold'; position: Vec3 }
+  | { kind: 'helm'; heading: Vec3; throttle: number }
+  | { kind: 'line'; position: Vec3; point: Vec3 };
+
+/** A ship order as the player gives it: positions in catalogue kilometres (the simulation scales them), a heading of any length. */
+export type ShipOrder =
+  | { kind: 'move'; position: Vec3 }
+  | { kind: 'hold' }
+  | { kind: 'helm'; heading: Vec3; throttle: number }
+  | { kind: 'line'; point: Vec3 };
 
 export interface Projectile {
   id: number;

@@ -61,6 +61,7 @@ import type {
   FleetState,
   Missile,
   Projectile,
+  ShipOrder,
   ShipState,
   Side,
   WeaponState,
@@ -670,6 +671,37 @@ export class BattleSimulation implements AiContext {
     if (first) this.emit({ t: this.time, type: 'order_issued', fleetId: first.fleetId, order: `ships ${shipIds.length} attack ${targetId}` });
   }
 
+  /**
+   * The player's own order to one ship or several: go to a place, hold, take the helm, or fire down a line (see
+   * `ShipCommand`). `null` gives the ships back to their fleets. Each ship's order stands until another replaces it
+   * or it is cleared; a fleet's orders do not clear it. Dead and departed ships are passed over.
+   */
+  orderShips(shipIds: string[], order: ShipOrder | null): void {
+    let ordered = 0;
+    let fleetId: string | undefined;
+    for (const id of shipIds) {
+      const s = this.shipById.get(id);
+      if (!s || !s.alive || s.escaped) continue;
+      const had = s.command?.kind;
+      if (!order) s.command = undefined;
+      else if (order.kind === 'move') s.command = { kind: 'move', position: scale(order.position, S) };
+      else if (order.kind === 'hold') s.command = { kind: 'hold', position: clone(s.pos) };
+      else if (order.kind === 'helm') {
+        const heading = lengthSq(order.heading) > 1e-12 ? normalize(order.heading) : clone(s.heading);
+        s.command = { kind: 'helm', heading, throttle: Math.max(0, Math.min(1, Number.isFinite(order.throttle) ? order.throttle : 0)) };
+      } else {
+        // Only a ship with a piercing gun can be given a line; any other is told to hold.
+        const point = scale(order.point, S);
+        s.command = s.weapons.some((w) => w.def.pierce) && lengthSq(sub(point, s.pos)) > 1e-9
+          ? { kind: 'line', position: clone(s.pos), point } : { kind: 'hold', position: clone(s.pos) };
+      }
+      // The helm is steered many times a second: only taking it is reported, not every touch of it.
+      if (order?.kind !== 'helm' || had !== 'helm') { ordered++; fleetId ??= s.fleetId; }
+      s.aiTimer = 0;
+    }
+    if (ordered && fleetId) this.emit({ t: this.time, type: 'order_issued', fleetId, order: `ships ${ordered} ${order ? order.kind : 'rejoin'}` });
+  }
+
   private reassignSlots(fleet: FleetState): void {
     const mine = this.ships.filter((s) => s.fleetId === fleet.spec.id && s.alive && !s.escaped);
     const slots = assignSlots(
@@ -949,6 +981,8 @@ export class BattleSimulation implements AiContext {
       if (w.ammo !== undefined && w.ammo <= 0) continue;
       if (ship.overheated && w.def.heat > 0) continue;
       if (fleet.orders.order === 'retreat' && ship.role !== 'fighter' && w.def.arc < 180) continue;
+      // Under the player's order to fire down a line, a piercing gun fires down that line and at nothing else.
+      if (ship.command?.kind === 'line' && w.def.pierce) { this.fireDownLine(ship, fleet, w, ship.command.point); continue; }
       this.tryFire(ship, fleet, w);
     }
   }
@@ -1004,6 +1038,33 @@ export class BattleSimulation implements AiContext {
     }
     if (!cache.found) cache.scanned = this.missiles.length;
     return cache.found;
+  }
+
+  /**
+   * A piercing gun under the player's order to fire down a line: when the mount bears on the point given, a round
+   * is sent at it, aimed true (there is no target to miss), and flies on past it to the end of its reach. The gun
+   * is loaded, cooled and supplied as for any shot. What the round strikes on the way is the battle's affair.
+   */
+  private fireDownLine(ship: ShipState, fleet: FleetState, w: WeaponState, point: Vec3): void {
+    const def = w.def;
+    if (!this.inArc(ship, w, point)) return;
+    const origin = this.weaponWorldOffset(ship, w);
+    const way = sub(point, origin);
+    if (lengthSq(way) < 1e-9) return;
+    this.open(fleet);
+    w.cooldown = def.cooldown * (0.95 + 0.1 * this.rng.next());
+    ship.heat += def.heat;
+    ship.stats.shotsFired++;
+    if (w.ammo !== undefined) {
+      w.ammo--;
+      if (w.ammo <= 0 && !ship.weapons.some((o) => o.def.id === def.id && (o.ammo ?? 1) > 0)) this.emit({ t: this.time, type: 'ammunition_depleted', shipId: ship.id, weaponId: def.id });
+    }
+    ship.firstShotAt ??= this.time;
+    this.emit({ t: this.time, type: 'weapon_fired', shipId: ship.id, weaponId: def.id, targetId: ship.targetId ?? '', weaponIndex: w.index, kind: def.kind });
+    this.projectiles.push({
+      id: this.nextId++, shooterId: ship.id, side: ship.side, weapon: def, pos: clone(origin), prevPos: clone(origin),
+      vel: scale(normalize(way), def.projectileSpeed), ttl: (def.range * 1.6) / def.projectileSpeed + 0.5, intendedTargetId: ship.targetId ?? '',
+    });
   }
 
   private tryFire(ship: ShipState, fleet: FleetState, w: WeaponState): void {

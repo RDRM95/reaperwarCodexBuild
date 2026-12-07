@@ -2,7 +2,7 @@ import { BattleSimulation } from './battle';
 import type { FleetBatteryStatus, PrimaryBatteryStatus } from './fireControl';
 import type { FromWorker, ToWorker } from './simWorkerCore';
 import { SimMirror, SnapshotEncoder } from './snapshot';
-import type { BattleConfig, FleetOrders } from './types';
+import type { BattleConfig, FleetOrders, ShipOrder } from './types';
 
 /**
  * A battle that is simulated somewhere else. It is the drawing thread's mirror plus the commands and queries the
@@ -80,6 +80,8 @@ export class RemoteBattle extends SimMirror {
   }
 
   orderShipsAttack(shipIds: string[], targetId: string): void { this.post({ type: 'orderShipsAttack', shipIds, targetId }); }
+
+  orderShips(shipIds: string[], order: ShipOrder | null): void { this.post({ type: 'orderShips', shipIds, order }); }
 
   /** The watched ship's main battery as of the last answer; asking for a ship makes it the watched one. */
   primaryBatteryStatus(shipId: string): PrimaryBatteryStatus | undefined {

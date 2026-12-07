@@ -593,3 +593,8 @@ body.theatre-idle, body.theatre-idle * { cursor: none !important; }
 .sensor-interference { position: absolute; inset: 0; z-index: 3; opacity: 0; mix-blend-mode: screen;
   background: repeating-linear-gradient(to bottom, rgba(210, 228, 255, 0.5) 0 1px, transparent 1px 3px), linear-gradient(to bottom, transparent 0 38%, rgba(220, 235, 255, 0.35) 40% 41%, transparent 43% 71%, rgba(220, 235, 255, 0.25) 72% 72.6%, transparent 74%); }
 @media (prefers-reduced-motion: reduce) { .sensor-interference { display: none; } }
+
+/* The helm's readout, while the player has a ship's helm: one line at the foot of the picture, over the battle. */
+.helm-readout { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 6; padding: 6px 14px; pointer-events: none; white-space: nowrap;
+  font: 600 12px/1.2 Consolas, "Roboto Mono", monospace; letter-spacing: 0.08em; color: #eaf6ff; background: rgba(4, 14, 26, 0.78); border: 1px solid rgba(157, 255, 214, 0.55); border-radius: 3px;
+  text-shadow: 0 0 6px rgba(120, 200, 255, 0.5); }
