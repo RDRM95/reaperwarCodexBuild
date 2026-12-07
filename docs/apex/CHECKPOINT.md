@@ -27,6 +27,7 @@ Read this section first. Everything below it is older.
 - `fighterKit.ts`: `guns`, `belly`, `flash`, `nozzles`. A fighter with guns ahead of its nose is drawn in to its class's length.
 - Worth knowing: a model must be exactly its class's length (`ship-scale.test.ts`), the STG frigate must have the smallest signature of any organic warship (`salarian.test.ts`), and a fighter has a triangle budget (`fighter-models.test.ts`, now 520).
 - The owner authorised publishing when done ("and authorised to update when done").
+- **Published.** Pull request #108 carried all of 7 Dec's work into `codex/apex-combat-overhaul` as a merge commit (`e0778a3`), its three checks green, and the Pages deploy run for `e0778a3` succeeded. The live site cannot be fetched from the session (the network policy blocks it), so it was not looked at there.
 
 **Not done, and why:** nothing was seen on a graphics card, so the black-square fix is unproven on the owner's machine; the crew do not move; the wider "more impressive everything" is begun (the room, the lights, the seat, the sky and sun) and not finished: drive plumes, weapon effects and the interface's finish were not touched.
 
