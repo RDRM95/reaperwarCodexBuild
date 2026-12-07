@@ -13,6 +13,7 @@ Read this section first. Everything below it is older.
 - **The bridge** (`docs/apex/BRIDGE_CIC_2026-12-07.md`): `src/rendering/interior/bridge.ts` and `bridgeSpec.ts` rewritten as a combat information centre (upper deck, pit, plot over its projector, helm, officers' stations, crew, frames and strip lights). Windows with no bar anywhere. A seventh mesh, `display`, on the glass across the bow, painted by `paintDisplay` in `instruments.ts` onto a canvas of its own.
 - **From a seat:** `SEAT_ENVIRONMENT` in `battleView.ts` (the glare on the ship's own deck was the surroundings mirrored, not the sun); `missileScale` in `effects.ts`; the cockpit overlay's title clears the Camera panel and its reticle is hidden on a modelled bridge.
 - **Lights:** sun 2.3, sky 0.4, ambient 0.25, camera fill 0.45 (were 2.6, 0.7, 0.45, 0.9).
+- **Sky and sun** (`environment.ts`): `paintSky` paints the sky by the way each point faces (it was painted by the map, and streaked toward the poles); the sun sprite has a hard core and rays. `tests/sky.test.ts`.
 
 **Worth knowing:**
 - Software rendering returns a number where a graphics card returns none, so a fault of the black-square kind cannot be seen in this container's pictures. It can be provoked on purpose (the browser test does) and the shader rules can be checked in text (the unit test does).
@@ -20,7 +21,7 @@ Read this section first. Everything below it is older.
 - The bridge's panels and ribs are built by hand (`panel`, `beam` in `bridge.ts`); a panel is turned to face the point it is given, so its corners may be listed either way round.
 - `scripts/cockpit-views.mjs <outDir> <faction:class,...>` renders the Cockpit camera ahead and with the head turned four ways, in a battle being fought.
 
-**Not done, and why:** nothing was seen on a graphics card, so the black-square fix is unproven on the owner's machine; the crew do not move; the wider "more impressive everything" is begun (the room, the lights, the seat) and not finished: the backdrop, drive plumes and the interface's finish were not touched.
+**Not done, and why:** nothing was seen on a graphics card, so the black-square fix is unproven on the owner's machine; the crew do not move; the wider "more impressive everything" is begun (the room, the lights, the seat, the sky and sun) and not finished: drive plumes, weapon effects and the interface's finish were not touched.
 
 ## State on 5 Dec 2026 — every hull in its template's likeness
 

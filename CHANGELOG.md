@@ -7,6 +7,7 @@
 - The bridge's windows are one unbroken sweep of glass with no bars. The glass across the bow carries a tactical display of its own: a strip of bearings on which every contact ahead is marked where it is seen, the main battery's boresight ringed by its reload, and ladders for the target's range and rate of closing.
 - Fixed from a seat aboard: the white glare on the ship's own deck; a launched missile filling the picture as a pale ball; the ship's name written across the Camera panel; a doubled reticle.
 - Hulls are lit to show their form: less fill light, so a hull has a lit side and a shaded one.
+- The sky is the galaxy's band with dust lanes and a bright core, where it was streaks; the sun is a star with rays, where it was a pale disc.
 - Nothing in the simulation is changed. See `docs/apex/BRIDGE_CIC_2026-12-07.md`.
 
 ## Unreleased — every hull in its template's likeness

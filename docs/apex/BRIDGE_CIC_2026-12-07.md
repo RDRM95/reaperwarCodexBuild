@@ -1,4 +1,4 @@
-# The bridge as a combat information centre, and what is seen from a seat — 7 Dec 2026
+# The bridge as a combat information centre, what is seen from a seat, the lights and the sky — 7 Dec 2026
 
 **The owner's requests, in their words:**
 
@@ -53,14 +53,22 @@ The HUD's own labels are still cut to the windows as before; its flat reticle is
 
 The battle's lights were a sun of 2.6 with fills that together came to four fifths of it (a sky light of 0.7, an ambient of 0.45 and a fill of 0.9 riding with the camera), so a pale hull was near white from every side. The sun is now 2.3 and the fills 0.4, 0.25 and 0.45: a hull has a lit side and a shaded one. Dark hulls (Reaper, geth) were checked and still read (`outside-four-navies.jpg`).
 
+## The sky and the sun
+
+- **The sky** (`makeGalaxyBand`, `paintSky` in `environment.ts`) was painted by its place on the map a sphere is wrapped in, so toward the sphere's poles it was drawn out into long streaks down the picture (they are in every earlier picture of open space), and it had a seam. It is now painted by the way each point of the sky faces: the galaxy's band with dark dust lanes across it and a brighter, warmer core, and two faint clouds of gas off the band. Same size of texture, same brightness overall.
+- **The sun** was a glow that fell away slowly, which showed as a flat pale disc. It is a small hard core, a glow that falls away fast, and fine rays.
+- `sky-before-after.jpg`: the old sky above (the streaks), the new below from two sides, with the sun.
+- `tests/sky.test.ts`: every colour finite; no seam; one colour all the way round close to a pole; a band round the equator, brightest toward its core.
+
 ## Measured and verified
 
 All rendering here is software (SwiftShader) in a cloud container. **Nothing was seen on a graphics card.**
 
-- `npx tsc --noEmit -p .` clean. Unit suite: 859 passed in 115 files (851 in 114 at the last note). `tests/bridge-interior.test.ts` is rewritten for the new room: seven meshes, every instrument, the crew counted, no bar or post anywhere across the bow from the eye's level upward, every hand-built panel with sound normals; the display's marks are checked to stand where a bearing is seen through the display's own pane, and its contents are checked on a canvas that records what is drawn; `missileScale` is checked near and far.
+- `npx tsc --noEmit -p .` clean. Unit suite: 863 passed in 116 files (851 in 114 at the last note). `tests/bridge-interior.test.ts` is rewritten for the new room: seven meshes, every instrument, the crew counted, no bar or post anywhere across the bow from the eye's level upward, every hand-built panel with sound normals; the display's marks are checked to stand where a bearing is seen through the display's own pane, and its contents are checked on a canvas that records what is drawn; `missileScale` is checked near and far.
 - Browser suite: 61 passed, on a build of this tree. `e2e/bridge-interior.spec.ts` now also checks in the real game that the room is crewed, that the display on the glass has been painted (lines and figures: between 1 % and 20 % of it), that the flat reticle is hidden on a modelled bridge and back without one, and that the surroundings are turned down in a seat.
 - **Cost of the room** (a flag bridge, 1920 by 1080, a battle of 228 ships): seven draw calls and 8,780 triangles (six and about 2,900 before). Both canvases together repaint in 0.57 ms, eight times a second, so under 5 ms in each second. Nothing is drawn or painted when the camera is not on a bridge.
 - Frame benchmark (`scripts/frame-benchmark.mjs`, High, bloom off, an Alliance line against Reapers): at 2,129 ships the view update took 1.64 ms and the render call 0.92 ms in 215 draw calls and 2.90 M triangles; at 489 ships 1.34 ms and 1.39 ms in 161 draw calls. As on 5 Dec within the spread: the lights' strengths cost nothing.
+- The sky is painted once at the start of a battle. Starting a battle took 771 to 814 ms in all here with the new sky (software rendering, one core); the sky's share is its 0.5 million points of noise, three readings each where there was one.
 - Pictures: `before-after.jpg` (the old room above, the new below, the same ship and moment); `alliance-dreadnought-ahead.jpg`; `alliance-dreadnought-glances.jpg` (the head turned to port, to starboard, up, down); `navies-and-sizes.jpg` (an Alliance frigate, a turian cruiser, an asari dreadnought, a geth cruiser, a Cerberus cruiser, a quarian cruiser); `outside-four-navies.jpg` (the new lights on pale and dark hulls).
 
 ## Limits
