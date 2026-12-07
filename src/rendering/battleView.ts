@@ -92,6 +92,10 @@ export interface GraphicsSettings {
 
 const INITIAL_FAR_POINTS = 2048;
 const INTERIOR_KEEP_SECONDS = 30;
+/** The sun on a hull, and the fill that rides with the camera. */
+const SUN_LIGHT = 2.3, FILL_LIGHT = 0.45;
+/** How strongly hulls mirror their surroundings: from outside, and from a seat aboard. */
+const ENVIRONMENT = 0.35, SEAT_ENVIRONMENT = 0.06;
 /** A detonation smaller than this in the picture (its size over its distance) is drawn as its flash alone. */
 export const DETONATION_DETAIL_ANGLE = 0.0016;
 /** With the reduced-flash setting: this much of every flash's brightness and of every dip in exposure. */
@@ -216,7 +220,7 @@ export class BattleView {
     // black: a neutral PMREM environment at low intensity.
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.35;
+    this.scene.environmentIntensity = ENVIRONMENT;
     pmrem.dispose();
     this.sim = sim;
 
@@ -231,12 +235,15 @@ export class BattleView {
     ctx.fillRect(0, 0, 64, 64);
     this.glowTex = new THREE.CanvasTexture(c);
 
-    this.sunLight = new THREE.DirectionalLight(0xfff2e0, 2.6);
+    // The sun does the lighting; what fills the shade is kept low, so that a hull has a lit side and a shaded
+    // one and its form is read. (Until 7 Dec 2026 the fills together were four fifths of the sun, and a pale
+    // hull was near white from every side.)
+    this.sunLight = new THREE.DirectionalLight(0xfff2e0, SUN_LIGHT);
     this.scene.add(this.sunLight);
-    this.scene.add(new THREE.HemisphereLight(0x8fb4ff, 0x1a1420, 0.7));
-    this.scene.add(new THREE.AmbientLight(0x404a60, 0.45));
+    this.scene.add(new THREE.HemisphereLight(0x8fb4ff, 0x1a1420, 0.4));
+    this.scene.add(new THREE.AmbientLight(0x404a60, 0.25));
     // Camera-relative fill so hulls stay readable when viewed against the sun.
-    this.fillLight = new THREE.DirectionalLight(0xb8c8e8, 0.9);
+    this.fillLight = new THREE.DirectionalLight(0xb8c8e8, FILL_LIGHT);
     this.scene.add(this.fillLight, this.fillLight.target);
     this.scene.add(this.effects.group, this.instances.group, this.emitterLights.group);
     const farGeom = new THREE.BufferGeometry();
@@ -524,7 +531,7 @@ export class BattleView {
     // Effects from sim state.
     // GPU visuals read simulation-owned data directly. No per-shot allocations.
     this.effects.setTracers(sim.projectiles, alpha, SIM_DT);
-    this.effects.setMissiles(sim.missiles, alpha, SIM_DT);
+    this.effects.setMissiles(sim.missiles, alpha, SIM_DT, this.rig.camera.position);
     const beams: { start: THREE.Vector3; end: THREE.Vector3; kind: 'thanix' | 'reaper_beam'; intensity: number }[] = [];
     for (const ship of sim.ships) {
       if (!ship.alive) continue;
@@ -580,6 +587,9 @@ export class BattleView {
     // Camera.
     this.cine.age += dt;
     this.updateCamera(dt);
+    // From a seat the ship's own hull is seen along its length, and at that angle it mirrors the surroundings'
+    // lamps: a white glare where its deck should be. The surroundings are turned down for a seat.
+    this.scene.environmentIntensity = this.rig.mode === 'cockpit' ? SEAT_ENVIRONMENT : ENVIRONMENT;
     // Fill light rides with the camera.
     this.fillLight.position.copy(this.rig.camera.position);
     this.fillLight.target.position.copy(this.rig.camera.position).add(this.rig.camera.getWorldDirection(this.tmpB).multiplyScalar(100));

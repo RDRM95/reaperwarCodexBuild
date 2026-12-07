@@ -36,11 +36,18 @@ for (const entry of list.split(',')) {
       if (frame % 3 !== 2) sim.step();
       view.followId = s.id;
       view.update(1 / 30, (frame % 3 + 1) / 3);
-      if (frame === Math.round(frames / 3) || frame === frames - 1) { view.render(); out.push(view.renderer.domElement.toDataURL('image/jpeg', 0.9)); }
+      if (frame === frames - 1) { view.render(); out.push(view.renderer.domElement.toDataURL('image/jpeg', 0.9)); }
     }
+    // The head turned: to port, to starboard, up and down.
+    for (const [yaw, pitch] of [[-1, 0], [1, 0], [0, 1], [0, -1]]) {
+      view.rig.glance(yaw, pitch);
+      for (let frame = 0; frame < 30; frame++) { view.followId = s.id; view.update(1 / 30, 1); }
+      view.render(); out.push(view.renderer.domElement.toDataURL('image/jpeg', 0.9));
+    }
+    view.rig.glance(0, 0);
     return { out, mode: view.rig.mode, interior: !!view.interior?.active };
   }, { cfg: config, classId, seconds: Number(seconds) });
-  shots.out.forEach((data, i) => writeFileSync(`${outDir}/${classId}-${i}.jpg`, Buffer.from(data.split(',')[1], 'base64')));
+  shots.out.forEach((data, i) => writeFileSync(`${outDir}/${classId}-${['ahead', 'port', 'starboard', 'up', 'down'][i]}.jpg`, Buffer.from(data.split(',')[1], 'base64')));
   console.log(classId, 'mode', shots.mode, 'bridge', shots.interior);
   await page.close();
 }

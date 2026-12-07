@@ -1,5 +1,7 @@
 # The bridge: a modelled interior for the Cockpit camera on a warship (25 Nov 2026)
 
+> **7 Dec 2026:** the room described here was replaced at the owner's request by a combat information centre with unbroken windows and a tactical display on the glass: see `BRIDGE_CIC_2026-12-07.md`. What this note says of the seat, the separate pass and the lamps still holds.
+
 Owner's request: "Prioritise improvements to spacecraft interiors, first-person views, camera positioning, lighting,
 materials and instrumentation." And, during the work: "its systems alliance ship not a plane cockpit".
 

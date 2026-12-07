@@ -8,7 +8,8 @@
 - Fighters are rendered at 2× scale for visibility.
 - Earth is at compressed scale; cloud layer is baked into the surface texture (no separate cloud sphere).
 - Manual fire commands are deterministic under identical command schedules, but the existing replay feature reruns the initial battle configuration and does not record/reapply interactive order history.
-- A warship's bridge (the Cockpit camera) is a modelled room with no crew and no shadows; fighters and Reapers keep their flat canopy and optic. Hulls heading away from "ahead" are drawn rolled, so from a bridge the planet may be overhead. Crossover and AU factions use the Alliance bridge.
+- A warship's bridge (the Cockpit camera) is a modelled combat information centre with a crew of simple figures that do not move, and no shadows; fighters and Reapers keep their flat canopy and optic. The tactical display on its glass marks bearings truly while the ship is level and is off by the roll in a hard roll. Hulls heading away from "ahead" are drawn rolled, so from a bridge the planet may be overhead. Crossover and AU factions use the Alliance bridge.
+- The black squares (one bad pixel spread by the bloom) are fixed at their known sources and guarded against in general, but the fix has been checked in software rendering only, not on a graphics card (`docs/apex/BLACK_SQUARES_2026-12-07.md`).
 - Beam cylinders are flat-shaded; very close to the camera they look like ribbons.
 - Level of detail hides detail meshes and glow sprites by distance and draws far ships as points; there are no intermediate simplified hull meshes, so mid-range ships still cost two draw calls each (about 590 draw calls for a 206-ship Final Battle in the tactical view).
 

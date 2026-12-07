@@ -129,6 +129,10 @@ export const SCREENS = {
   comms: [768, 512, 256, 256],
   plate: [0, 768, 768, 128],
   keys: [768, 768, 256, 256],
+  /** A band of figures that runs round the plot, the light its projector throws up under it, and the lock on the door. */
+  band: [0, 896, 512, 128],
+  beam: [512, 896, 128, 128],
+  lock: [640, 896, 128, 128],
 } as const satisfies Record<string, readonly [number, number, number, number]>;
 export type ScreenName = keyof typeof SCREENS;
 
@@ -157,20 +161,34 @@ function bar(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: 
   ctx.globalAlpha = 1;
 }
 
+/** A display's ground and header: dark glass washed with its own colour, a filled header with a cut corner, brackets at the corners. */
 function frame(ctx: CanvasRenderingContext2D, [x, y, w, h]: readonly [number, number, number, number], title: string, colour: string): void {
   ctx.fillStyle = 'rgba(2, 6, 12, 0.92)';
   ctx.fillRect(x, y, w, h);
+  const wash = ctx.createLinearGradient(0, y, 0, y + h);
+  wash.addColorStop(0, colour); wash.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.globalAlpha = 0.16;
+  ctx.fillStyle = wash;
+  ctx.fillRect(x + 4, y + 4, w - 8, h - 8);
+  // The header, its far corner cut.
+  ctx.globalAlpha = 0.3;
+  ctx.fillStyle = colour;
+  ctx.beginPath(); ctx.moveTo(x + 6, y + 6); ctx.lineTo(x + w - 22, y + 6); ctx.lineTo(x + w - 6, y + 22); ctx.lineTo(x + w - 6, y + 36); ctx.lineTo(x + 6, y + 36); ctx.closePath(); ctx.fill();
+  ctx.globalAlpha = 0.7;
   ctx.strokeStyle = colour;
-  ctx.globalAlpha = 0.55;
   ctx.lineWidth = 2;
-  ctx.strokeRect(x + 6, y + 6, w - 12, h - 12);
+  ctx.beginPath(); ctx.moveTo(x + 6, y + 6); ctx.lineTo(x + w - 22, y + 6); ctx.lineTo(x + w - 6, y + 22); ctx.lineTo(x + w - 6, y + h - 6); ctx.lineTo(x + 6, y + h - 6); ctx.closePath(); ctx.stroke();
+  // Brackets at the lower corners, and a fine rule of ticks down the left edge.
   ctx.globalAlpha = 1;
   ctx.fillStyle = colour;
+  ctx.fillRect(x + 6, y + h - 10, 26, 4); ctx.fillRect(x + w - 32, y + h - 10, 26, 4);
+  ctx.globalAlpha = 0.45;
+  for (let ty = y + 48; ty < y + h - 16; ty += 12) ctx.fillRect(x + 8, ty, 4, 1);
+  ctx.globalAlpha = 1;
   ctx.font = `bold 15px ${FONT}`;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
-  ctx.fillText(title, x + 16, y + 28);
-  ctx.fillRect(x + 16, y + 34, w - 32, 1);
+  ctx.fillText(title, x + 16, y + 27);
 }
 
 const clip = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
@@ -189,13 +207,14 @@ export function paintInstruments(ctx: CanvasRenderingContext2D, d: InstrumentDat
     ctx.fillStyle = '#000';
     ctx.fillRect(x, y, w, w);
     const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
-    glow.addColorStop(0, 'rgba(60, 130, 200, 0.20)');
-    glow.addColorStop(1, 'rgba(20, 60, 110, 0.05)');
+    glow.addColorStop(0, 'rgba(60, 130, 200, 0.30)');
+    glow.addColorStop(0.8, 'rgba(30, 80, 140, 0.14)');
+    glow.addColorStop(1, 'rgba(60, 130, 200, 0.30)');
     ctx.fillStyle = glow;
     ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = ink.plot;
     ctx.lineWidth = 2;
-    for (const ring of [1, 2 / 3, 1 / 3]) { ctx.globalAlpha = ring === 1 ? 0.9 : 0.35; ctx.beginPath(); ctx.arc(cx, cy, r * ring, 0, Math.PI * 2); ctx.stroke(); }
+    for (const ring of [1, 2 / 3, 1 / 3]) { ctx.globalAlpha = ring === 1 ? 1 : 0.5; ctx.lineWidth = ring === 1 ? 4 : 2; ctx.beginPath(); ctx.arc(cx, cy, r * ring, 0, Math.PI * 2); ctx.stroke(); }
     ctx.globalAlpha = 0.3;
     ctx.beginPath(); ctx.moveTo(cx - r, cy); ctx.lineTo(cx + r, cy); ctx.moveTo(cx, cy - r); ctx.lineTo(cx, cy + r); ctx.stroke();
     // The sweep.
@@ -376,4 +395,234 @@ export function paintInstruments(ctx: CanvasRenderingContext2D, d: InstrumentDat
     }
     ctx.globalAlpha = 1;
   }
+  // --- The band that runs round the plot: a scale of ticks and figures, moving. Each mark is drawn where it is
+  // and once more a band's length away, so that the band has no seam.
+  {
+    const [x, y, w, h] = SCREENS.band, shift = (seconds * 14) % w;
+    ctx.fillStyle = '#000'; ctx.fillRect(x, y, w, h);
+    ctx.save();
+    ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+    ctx.fillStyle = ink.plot;
+    ctx.globalAlpha = 0.75; ctx.fillRect(x, y + 10, w, 2); ctx.fillRect(x, y + h - 12, w, 2);
+    ctx.font = `bold 20px ${FONT}`; ctx.textAlign = 'center';
+    for (let i = 0; i < 32; i++) {
+      for (const lap of [0, -w]) {
+        const at = x + ((i * 16 + shift) % w) + lap, tall = i % 4 === 0;
+        ctx.globalAlpha = tall ? 0.95 : 0.5;
+        ctx.fillRect(at, y + 14, 2, tall ? 26 : 12);
+        if (tall) { ctx.globalAlpha = 0.9; ctx.fillText(`${(i / 4) * 45}`.padStart(3, '0'), at + 24, y + 72); }
+        // Lit blocks along the foot of the band, as if counting.
+        ctx.globalAlpha = Math.sin(i * 2.9 + Math.floor(seconds * 3) * 0.7) > 0.2 ? 0.8 : 0.18;
+        ctx.fillRect(at + 2, y + h - 34, 11, 14);
+      }
+    }
+    ctx.restore();
+    ctx.globalAlpha = 1;
+  }
+  // --- The projector's light: strong at the lens, gone by the plot, in fine rays.
+  {
+    const [x, y, w, h] = SCREENS.beam;
+    ctx.fillStyle = '#000'; ctx.fillRect(x, y, w, h);
+    const rise = ctx.createLinearGradient(0, y + h, 0, y);
+    rise.addColorStop(0, ink.plot); rise.addColorStop(0.55, 'rgba(0, 0, 0, 0)');
+    ctx.globalAlpha = 0.42; ctx.fillStyle = rise; ctx.fillRect(x, y, w, h);
+    ctx.globalAlpha = 0.16;
+    for (let i = 0; i < 32; i++) if ((i * 7) % 5 < 2) ctx.fillRect(x + i * 4, y, 2, h);
+    ctx.globalAlpha = 1;
+    // (The rays are cut by the same fall of light.)
+    const fall = ctx.createLinearGradient(0, y, 0, y + h);
+    fall.addColorStop(0, '#000'); fall.addColorStop(0.5, 'rgba(0, 0, 0, 0.55)'); fall.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = fall; ctx.fillRect(x, y, w, h);
+  }
+  // --- The lock on the door: a ring in three parts round a hub, as a door shows that it is shut.
+  {
+    const [x, y, w, h] = SCREENS.lock, cx = x + w / 2, cy = y + h / 2;
+    ctx.fillStyle = '#000'; ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = d.condition === 'steady' ? ink.haptic : ink.alert;
+    ctx.lineWidth = 7;
+    for (let i = 0; i < 3; i++) { const a = seconds * 0.4 + (i * Math.PI * 2) / 3; ctx.beginPath(); ctx.arc(cx, cy, 44, a, a + 1.6); ctx.stroke(); }
+    ctx.lineWidth = 3; ctx.globalAlpha = 0.7;
+    ctx.beginPath(); ctx.arc(cx, cy, 26, 0, Math.PI * 2); ctx.stroke();
+    ctx.globalAlpha = 1; ctx.fillStyle = ctx.strokeStyle;
+    ctx.beginPath(); ctx.arc(cx, cy, 9, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+// ------------------------------------------------------------------------------- the display on the glass
+
+/** The picture the glass across the bow carries, in pixels. */
+export const DISPLAY_SIZE = [1024, 704] as const;
+
+/** The glass as the eye sees it: half its width, and its height above and below the eye's level, as tangents. */
+export interface DisplayGlass { tanHalfWidth: number; tanUp: number; tanDown: number }
+
+const RANGE_MARKS = [1, 2, 5, 10, 25, 50, 100, 250, 500] as const;
+const CLOSING_SCALES = [0.5, 1, 2, 5, 10, 25] as const;
+
+/**
+ * Where on the glass a thing on a bearing is seen, as a share of the glass's half width: 0 dead ahead, 1 at its
+ * starboard edge. `bearing` is in radians off the bow, to starboard positive. Pure, so that it can be tested.
+ */
+export function glassAcross(bearing: number, glass: DisplayGlass): number {
+  return Math.tan(bearing) / glass.tanHalfWidth;
+}
+
+/** A contact's bearing off the bow, in radians: read off the plot, which is turned to the bow. */
+export const bearingOf = (c: Pick<PlotContact, 'x' | 'y'>): number => Math.atan2(c.x, c.y);
+
+/**
+ * Paint the tactical display that the glass across the bow carries. It is the bridge's own instrument and is
+ * drawn in the bridge's own inks: a strip of bearings along the head of the glass on which every contact ahead
+ * is marked where it is seen through the glass under it; the main battery's boresight at the eye's level, ringed
+ * by its reload; the range to the target and the rate of closing on ladders at either edge. The canvas is clear
+ * where nothing is drawn: the display adds its light to the battle behind it.
+ */
+export function paintDisplay(ctx: CanvasRenderingContext2D, d: InstrumentData, ink: InstrumentInk, seconds: number, glass: DisplayGlass): void {
+  const [W, H] = DISPLAY_SIZE, cx = W / 2, eye = H * glass.tanUp / (glass.tanUp + glass.tanDown);
+  const hostile = '#ff4a3a', marked = '#ffe08a';
+  ctx.clearRect(0, 0, W, H);
+  ctx.lineCap = 'butt';
+  ctx.textBaseline = 'alphabetic';
+  const across = (bearing: number): number => cx + glassAcross(bearing, glass) * (W / 2);
+  const reach = Math.atan(glass.tanHalfWidth), deg = Math.PI / 180;
+
+  // --- Brackets at the corners of the glass.
+  ctx.strokeStyle = ink.plot; ctx.lineWidth = 3; ctx.globalAlpha = 0.55;
+  for (const [x, y, sx, sy] of [[14, 14, 1, 1], [W - 14, 14, -1, 1], [14, H - 14, 1, -1], [W - 14, H - 14, -1, -1]] as const) {
+    ctx.beginPath(); ctx.moveTo(x + sx * 46, y); ctx.lineTo(x, y); ctx.lineTo(x, y + sy * 46); ctx.stroke();
+  }
+
+  // --- The strip of bearings: a tick every two degrees and a figure every ten, each where that bearing is seen.
+  const stripY = 70;
+  ctx.globalAlpha = 0.5; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(70, stripY); ctx.lineTo(W - 70, stripY); ctx.stroke();
+  ctx.fillStyle = ink.plot; ctx.textAlign = 'center'; ctx.font = `15px ${FONT}`;
+  const first = Math.ceil((d.bearing - reach / deg) / 2) * 2;
+  for (let mark = first; mark <= d.bearing + reach / deg; mark += 2) {
+    const px = across((mark - d.bearing) * deg);
+    if (px < 74 || px > W - 74 || Math.abs(px - cx) < 58) continue;
+    const tall = mark % 10 === 0;
+    ctx.globalAlpha = tall ? 0.85 : 0.4;
+    ctx.fillRect(px - 1, stripY - (tall ? 14 : 7), 2, tall ? 14 : 7);
+    if (tall) ctx.fillText(`${((mark % 360) + 360) % 360}`.padStart(3, '0'), px, stripY - 20);
+  }
+  // The bow's own bearing, boxed, with a caret down onto the strip.
+  ctx.globalAlpha = 0.9;
+  ctx.fillStyle = 'rgba(2, 8, 16, 0.8)'; ctx.fillRect(cx - 50, 18, 100, 34);
+  ctx.strokeStyle = ink.plot; ctx.lineWidth = 2; ctx.strokeRect(cx - 50, 18, 100, 34);
+  ctx.fillStyle = '#ffffff'; ctx.font = `bold 24px ${FONT}`;
+  ctx.fillText(d.bearing.toFixed(0).padStart(3, '0'), cx, 44);
+  ctx.fillStyle = ink.plot;
+  ctx.beginPath(); ctx.moveTo(cx, stripY - 2); ctx.lineTo(cx - 8, 54); ctx.lineTo(cx + 8, 54); ctx.closePath(); ctx.fill();
+
+  // --- Every contact ahead, marked under the strip where it is seen: friends as the plot shows them, hostiles red.
+  let targetOff = 0;
+  for (const c of d.contacts) {
+    const bearing = bearingOf(c);
+    if (c.y <= 0 || Math.abs(bearing) > reach * 0.985) { if (c.target) targetOff = bearing >= 0 ? 1 : -1; continue; }
+    const px = across(bearing), py = stripY + 18, size = c.weight === 2 ? 8 : c.weight === 1 ? 5 : 3;
+    ctx.globalAlpha = c.friend ? 0.7 : 0.95;
+    ctx.fillStyle = c.friend ? ink.plot : hostile;
+    ctx.beginPath();
+    if (c.friend) { ctx.moveTo(px, py - size); ctx.lineTo(px + size, py + size); ctx.lineTo(px - size, py + size); }
+    else { ctx.moveTo(px, py - size); ctx.lineTo(px + size, py); ctx.lineTo(px, py + size); ctx.lineTo(px - size, py); }
+    ctx.closePath(); ctx.fill();
+    if (c.target && d.target) {
+      // The target: bracketed, a line dropped from the strip, and its range under it.
+      ctx.globalAlpha = 1; ctx.strokeStyle = marked; ctx.lineWidth = 2.5;
+      for (const side of [-1, 1]) { ctx.beginPath(); ctx.moveTo(px + side * 9, py - 13); ctx.lineTo(px + side * 16, py - 13); ctx.lineTo(px + side * 16, py + 13); ctx.lineTo(px + side * 9, py + 13); ctx.stroke(); }
+      ctx.globalAlpha = 0.5; ctx.setLineDash([4, 6]);
+      ctx.beginPath(); ctx.moveTo(px, py + 16); ctx.lineTo(px, py + 44); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1; ctx.fillStyle = marked; ctx.font = `bold 15px ${FONT}`;
+      const label = `${d.target.range >= 100 ? d.target.range.toFixed(0) : d.target.range.toFixed(1)} KM`;
+      ctx.textAlign = px < 130 ? 'left' : px > W - 130 ? 'right' : 'center';
+      ctx.fillText(label, px, py + 62);
+      ctx.textAlign = 'center';
+    }
+  }
+  if (targetOff !== 0 && d.target) {
+    // The target is off the glass: an arrow at that end of the strip.
+    const px = targetOff > 0 ? W - 46 : 46;
+    ctx.globalAlpha = 0.6 + 0.4 * Math.sin(seconds * 5); ctx.fillStyle = marked;
+    ctx.beginPath(); ctx.moveTo(px + targetOff * 16, stripY); ctx.lineTo(px - targetOff * 6, stripY - 12); ctx.lineTo(px - targetOff * 6, stripY + 12); ctx.closePath(); ctx.fill();
+    ctx.globalAlpha = 1; ctx.font = `bold 14px ${FONT}`; ctx.textAlign = targetOff > 0 ? 'right' : 'left';
+    ctx.fillText('TARGET', px - targetOff * 14, stripY + 32);
+    ctx.textAlign = 'center';
+  }
+
+  // --- The boresight: where the main battery lies, at the eye's level, ringed by its reload.
+  const gun = d.guns[0];
+  ctx.strokeStyle = ink.plot; ctx.lineWidth = 2; ctx.globalAlpha = 0.5;
+  ctx.beginPath(); ctx.arc(cx, eye, 40, 0, Math.PI * 2); ctx.stroke();
+  for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * 28, eye + Math.sin(a) * 28); ctx.lineTo(cx + Math.cos(a) * 12, eye + Math.sin(a) * 12); ctx.stroke(); }
+  ctx.globalAlpha = 0.35;
+  for (const side of [-1, 1]) { ctx.beginPath(); ctx.moveTo(cx + side * 70, eye); ctx.lineTo(cx + side * 190, eye); ctx.lineTo(cx + side * 190, eye + 10); ctx.stroke(); }
+  ctx.globalAlpha = 0.8; ctx.fillStyle = ink.plot; ctx.font = `14px ${FONT}`; ctx.textAlign = 'left';
+  ctx.fillText(`CLIMB ${d.climb >= 0 ? '+' : '−'}${Math.abs(d.climb).toFixed(0).padStart(2, '0')}`, cx + 200, eye + 5);
+  ctx.textAlign = 'right';
+  ctx.fillText(`${d.speed.toFixed(2)} KM/S`, cx - 200, eye + 5);
+  if (gun) {
+    const ready = gun.ready >= 1, colour = gun.firing ? '#ffffff' : ready ? ink.plot : ink.haptic;
+    ctx.strokeStyle = colour; ctx.lineWidth = 5; ctx.globalAlpha = gun.firing ? 1 : ready ? 0.7 + 0.25 * Math.sin(seconds * 4) : 0.9;
+    ctx.beginPath(); ctx.arc(cx, eye, 52, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.02, gun.ready)); ctx.stroke();
+    ctx.globalAlpha = 0.9; ctx.fillStyle = colour; ctx.textAlign = 'center'; ctx.font = `bold 13px ${FONT}`;
+    ctx.fillText(clip(gun.name.toUpperCase(), 26), cx, eye + 84);
+    ctx.font = `13px ${FONT}`;
+    ctx.fillText(gun.firing ? 'FIRING' : ready ? 'READY' : `CHARGING ${pct(gun.ready)}`, cx, eye + 102);
+  }
+
+  // --- The range to the target, on a ladder at the port edge: each step is as far again, more or less.
+  {
+    const x = 58, y0 = 190, y1 = H - 250, at = (km: number): number => y1 - (Math.log(Math.min(500, Math.max(1, km))) / Math.log(500)) * (y1 - y0);
+    ctx.globalAlpha = 0.5; ctx.strokeStyle = ink.plot; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, y1); ctx.stroke();
+    ctx.fillStyle = ink.plot; ctx.font = `12px ${FONT}`; ctx.textAlign = 'left';
+    for (const mark of RANGE_MARKS) { ctx.globalAlpha = 0.6; ctx.fillRect(x - 8, at(mark) - 1, 8, 2); ctx.fillText(`${mark}`, x - 40, at(mark) + 4); }
+    ctx.globalAlpha = 0.9; ctx.font = `bold 13px ${FONT}`;
+    ctx.fillText('RANGE KM', x - 40, y0 - 18);
+    if (d.target) {
+      const py = at(d.target.range);
+      ctx.fillStyle = marked; ctx.globalAlpha = 1;
+      ctx.beginPath(); ctx.moveTo(x + 4, py); ctx.lineTo(x + 18, py - 9); ctx.lineTo(x + 18, py + 9); ctx.closePath(); ctx.fill();
+      ctx.font = `bold 20px ${FONT}`;
+      ctx.fillText(d.target.range >= 100 ? d.target.range.toFixed(0) : d.target.range.toFixed(1), x + 24, py + 7);
+    } else { ctx.globalAlpha = 0.5; ctx.font = `13px ${FONT}`; ctx.fillText('NO TARGET', x + 12, (y0 + y1) / 2); }
+  }
+  // --- The rate of closing, on a ladder at the starboard edge: closing above the middle, opening below.
+  {
+    const x = W - 58, y0 = 190, y1 = H - 250, mid = (y0 + y1) / 2, closing = d.target?.closing ?? 0;
+    const full = CLOSING_SCALES.find((s) => s >= Math.abs(closing)) ?? CLOSING_SCALES[CLOSING_SCALES.length - 1];
+    const at = (v: number): number => mid - (Math.max(-1, Math.min(1, v / full))) * (y1 - y0) / 2;
+    ctx.globalAlpha = 0.5; ctx.strokeStyle = ink.plot; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, y1); ctx.stroke();
+    ctx.fillStyle = ink.plot; ctx.font = `12px ${FONT}`; ctx.textAlign = 'right';
+    for (const v of [-1, -0.5, 0, 0.5, 1]) { ctx.globalAlpha = 0.6; ctx.fillRect(x, at(v * full) - 1, 8, 2); ctx.fillText(`${v * full > 0 ? '+' : ''}${(v * full).toString()}`, x + 44, at(v * full) + 4); }
+    ctx.globalAlpha = 0.9; ctx.font = `bold 13px ${FONT}`;
+    ctx.fillText('CLOSING KM/S', x + 44, y0 - 18);
+    if (d.target) {
+      const py = at(closing);
+      ctx.globalAlpha = 0.55; ctx.fillStyle = closing >= 0 ? ink.haptic : ink.plot;
+      ctx.fillRect(x - 6, Math.min(py, mid), 5, Math.abs(py - mid));
+      ctx.globalAlpha = 1; ctx.fillStyle = marked;
+      ctx.beginPath(); ctx.moveTo(x - 4, py); ctx.lineTo(x - 18, py - 9); ctx.lineTo(x - 18, py + 9); ctx.closePath(); ctx.fill();
+      ctx.font = `bold 20px ${FONT}`;
+      ctx.fillText(`${closing >= 0 ? '+' : '−'}${Math.abs(closing).toFixed(2)}`, x - 24, py + 7);
+    }
+  }
+
+  // --- The count of each side, at the foot of the glass, and the ship's condition when it is not steady.
+  ctx.font = `bold 14px ${FONT}`; ctx.globalAlpha = 0.85;
+  ctx.textAlign = 'left'; ctx.fillStyle = ink.plot; ctx.fillText(`FRIENDLY ${d.friends}`, 18, H - 200);
+  ctx.textAlign = 'right'; ctx.fillStyle = hostile; ctx.fillText(`HOSTILE ${d.hostiles}`, W - 18, H - 200);
+  ctx.font = `12px ${FONT}`; ctx.globalAlpha = 0.55; ctx.fillStyle = ink.plot;
+  ctx.textAlign = 'left'; ctx.fillText(`WITHIN ${d.plotRange} KM`, 18, H - 182);
+  if (d.condition !== 'steady') {
+    ctx.textAlign = 'center'; ctx.font = `bold 18px ${FONT}`;
+    ctx.fillStyle = d.condition === 'critical' ? ink.alert : ink.haptic;
+    ctx.globalAlpha = d.condition === 'critical' ? 0.55 + 0.45 * Math.sin(seconds * 7) : 0.9;
+    ctx.fillText(d.condition === 'critical' ? 'HULL FAILING' : 'ACTION STATIONS', cx, 150);
+  }
+  ctx.globalAlpha = 1;
+  ctx.textAlign = 'left';
 }

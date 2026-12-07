@@ -572,7 +572,8 @@ body.theatre-idle, body.theatre-idle * { cursor: none !important; }
 /* A modelled bridge is drawn round the camera (src/rendering/interior): its windows are its own, and the words
    stand clear of its instruments. */
 .cockpit[data-style="bridge"][data-interior="modelled"] .cockpit-frame { background: none; }
-.cockpit[data-style="bridge"][data-interior="modelled"] .cockpit-reticle { opacity: 0.45; }
+/* The glass across the bow carries the boresight (the tactical display): a second one drawn over it would double it. */
+.cockpit[data-style="bridge"][data-interior="modelled"] .cockpit-reticle { display: none; }
 /* The ship's state, its name and its target are on the rail's own displays. */
 .cockpit[data-style="bridge"][data-interior="modelled"] .cockpit-read.left, .cockpit[data-style="bridge"][data-interior="modelled"] .cockpit-read.right,
 .cockpit[data-style="bridge"][data-interior="modelled"] .cockpit-read.target, .cockpit[data-style="bridge"][data-interior="modelled"] .cockpit-title { display: none; }

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — the black squares, a proper bridge, a calmer light
+
+- Fixed: the large grey or black squares that flickered over the picture in heavy action. One bad pixel from a barrier flare or a detonation was being spread across the screen by the bloom. The effects that made such pixels are corrected, and a guard now stops any such pixel before the bloom. Checked in software rendering; not yet seen on a graphics card. See `docs/apex/BLACK_SQUARES_2026-12-07.md`.
+- The bridge (the Cockpit camera on a warship) is rebuilt as a combat information centre: a dark, framed room lit by its instruments; an upper deck with the commanding officer's console; a pit with a large holographic plot over its projector; the helm and officers' stations with their displays in the air; crew at their stations; each navy in its own colours.
+- The bridge's windows are one unbroken sweep of glass with no bars. The glass across the bow carries a tactical display of its own: a strip of bearings on which every contact ahead is marked where it is seen, the main battery's boresight ringed by its reload, and ladders for the target's range and rate of closing.
+- Fixed from a seat aboard: the white glare on the ship's own deck; a launched missile filling the picture as a pale ball; the ship's name written across the Camera panel; a doubled reticle.
+- Hulls are lit to show their form: less fill light, so a hull has a lit side and a shaded one.
+- Nothing in the simulation is changed. See `docs/apex/BRIDGE_CIC_2026-12-07.md`.
+
 ## Unreleased — every hull in its template's likeness
 
 - The AU capital ships are the Alliance dreadnought's design scaled up, each with its own fittings: the Omaha's bare HADES gun in its cradle, armour belt and casemates; the Aegis's flagship bridge and command spine; the Valkyrie's lance rails and NOVA emitter; the Titan's KRONOS Lance showing between nine yokes, with turrets and ten drives. The Black Fleet Omaha is the Omaha in Cerberus's dark plating, strakes and fins.

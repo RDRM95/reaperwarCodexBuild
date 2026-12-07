@@ -3,7 +3,7 @@ import type { ShipState } from '@/simulation/types';
 import { buildBridge, type BridgeMaterials, type BuiltBridge } from './bridge';
 import { bridgeNavy, bridgeSpec, bridgeTier } from './bridgeSpec';
 import { clipPathOf, paneOutlines } from './panes';
-import { ATLAS_SIZE, conditionOf, inkOf, paintInstruments, readInstruments } from './instruments';
+import { ATLAS_SIZE, DISPLAY_SIZE, conditionOf, inkOf, paintDisplay, paintInstruments, readInstruments } from './instruments';
 
 /**
  * The bridge the cockpit camera stands on: a room of its own, lit by its own lamps, drawn in a pass of its own
@@ -16,7 +16,7 @@ import { ATLAS_SIZE, conditionOf, inkOf, paintInstruments, readInstruments } fro
  * lamps light nothing else. The battle is drawn first; the room is drawn over it with a fresh depth buffer, so
  * what shows through the windows is the battle and the ship's own hull can never come through the deck.
  *
- * It costs six draw calls and one small canvas repainted eight times a second while the eye is on a bridge, and
+ * It costs seven draw calls and two small canvases repainted eight times a second while the eye is on a bridge, and
  * nothing at any other time.
  */
 
@@ -155,9 +155,11 @@ function glassTexture(): THREE.CanvasTexture | undefined {
 }
 
 const INSTRUMENT_SECONDS = 1 / 8;
+/** How much of what is behind it a pane takes away. */
+export const GLASS_SHADE = 0.32;
 /**
- * Glass and holograms add their light and leave the picture's alpha alone. Where the room is laid over the
- * battle by its alpha (bloom.ts), a hologram that wrote its alpha would black out the battle behind it.
+ * Holograms add their light and leave the picture's alpha alone. Where the room is laid over the battle by its
+ * alpha (bloom.ts), a hologram that wrote its alpha would black out the battle behind it.
  */
 const LIGHT_ONLY = { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor,
   blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor } as const;
@@ -177,12 +179,18 @@ export class InteriorView {
   private readonly canvas?: HTMLCanvasElement;
   private readonly ctx?: CanvasRenderingContext2D;
   private readonly atlas?: THREE.CanvasTexture;
+  /** The tactical display on the glass across the bow: a canvas and a picture of its own. */
+  private readonly glassCtx?: CanvasRenderingContext2D;
+  private readonly tactical?: THREE.CanvasTexture;
   private readonly ambient = new THREE.AmbientLight(0xffffff, 0.3);
   private readonly sky = new THREE.HemisphereLight(0xffffff, 0x202020, 0.55);
   private readonly room = new THREE.PointLight(0xffffff, 9, 16, 1.6);
-  private readonly helm = new THREE.PointLight(0xffffff, 3, 7, 1.8);
-  private readonly plot = new THREE.PointLight(0xffffff, 1.2, 4, 1.8);
+  private readonly helm = new THREE.PointLight(0xffffff, 4.5, 10, 1.6);
+  private readonly plot = new THREE.PointLight(0xffffff, 6, 9, 1.6);
   private readonly windows = new THREE.PointLight(0xffffff, 0, 14, 1.4);
+  /** What the officers at either bow work at lights them and the wall beside them. */
+  private readonly port = new THREE.PointLight(0xffffff, 3, 7, 1.6);
+  private readonly starboard = new THREE.PointLight(0xffffff, 3, 7, 1.6);
   private readonly sun = new THREE.DirectionalLight(0xfff2e0, 0);
   private readonly lampColour = new THREE.Color();
   private readonly alertColour = new THREE.Color();
@@ -199,16 +207,29 @@ export class InteriorView {
         this.atlas.generateMipmaps = false;
         this.atlas.minFilter = THREE.LinearFilter;
       }
+      const glass = document.createElement('canvas');
+      glass.width = DISPLAY_SIZE[0]; glass.height = DISPLAY_SIZE[1];
+      this.glassCtx = glass.getContext('2d') ?? undefined;
+      if (this.glassCtx) {
+        this.tactical = new THREE.CanvasTexture(glass);
+        this.tactical.colorSpace = THREE.SRGBColorSpace;
+        this.tactical.generateMipmaps = false;
+        this.tactical.minFilter = THREE.LinearFilter;
+      }
     }
     this.materials = {
       structure: new THREE.MeshStandardMaterial({ vertexColors: true, map: this.panel ?? null, bumpMap: this.panel ?? null, bumpScale: 0.6, metalness: 0.35, roughness: 0.62 }),
       lights: new THREE.MeshBasicMaterial({ vertexColors: true }),
       trims: new THREE.MeshBasicMaterial({ vertexColors: true }),
       screens: new THREE.MeshBasicMaterial({ map: this.atlas ?? null, color: this.atlas ? 0xffffff : 0x0a1420 }),
-      holograms: new THREE.MeshBasicMaterial({ map: this.atlas ?? null, color: this.atlas ? 0xffffff : 0x000000, transparent: true, depthWrite: false, side: THREE.DoubleSide, ...LIGHT_ONLY }),
-      glass: new THREE.MeshBasicMaterial({ map: this.reflection ?? null, color: 0x8fb4e0, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, ...LIGHT_ONLY }),
+      // (Seen from both sides, and drawn once: a see-through thing with two sides is otherwise drawn twice.)
+      holograms: new THREE.MeshBasicMaterial({ map: this.atlas ?? null, color: this.atlas ? 0xffffff : 0x000000, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, ...LIGHT_ONLY }),
+      // The glass is smoked: it takes a share of what is behind it and gives the room's lights back in its place,
+      // so that what hangs in the air before a window is read against it.
+      glass: new THREE.MeshBasicMaterial({ map: this.reflection ?? null, color: 0x8fb4e0, transparent: true, opacity: GLASS_SHADE, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }),
+      display: new THREE.MeshBasicMaterial({ map: this.tactical ?? null, color: this.tactical ? 0xffffff : 0x000000, transparent: true, depthWrite: false, ...LIGHT_ONLY }),
     };
-    this.scene.add(this.ambient, this.sky, this.room, this.helm, this.plot, this.windows, this.sun, this.sun.target, this.camera);
+    this.scene.add(this.ambient, this.sky, this.room, this.helm, this.plot, this.windows, this.port, this.starboard, this.sun, this.sun.target, this.camera);
   }
 
   /** Light the room's metal from the same surroundings as the hulls outside. */
@@ -237,6 +258,8 @@ export class InteriorView {
     this.helm.position.copy(built.lamps.helm); this.helm.color.setHex(p.haptic);
     this.plot.position.copy(built.lamps.plot); this.plot.color.setHex(p.plot);
     this.windows.position.copy(built.lamps.windows);
+    this.port.position.copy(built.lamps.port); this.port.color.setHex(p.haptic);
+    this.starboard.position.copy(built.lamps.starboard); this.starboard.color.setHex(p.haptic);
     this.sky.groundColor.setRGB(p.deck[0], p.deck[1], p.deck[2]);
     this.active = true;
     this.nextPaint = 0;
@@ -290,8 +313,10 @@ export class InteriorView {
 
     if (this.ctx && this.atlas && frame.seconds >= this.nextPaint) {
       this.nextPaint = frame.seconds + INSTRUMENT_SECONDS;
-      paintInstruments(this.ctx, readInstruments(frame.ship, frame.target, frame.ships), inkOf(bridge.spec.palette, bridge.spec.navy), frame.seconds);
+      const read = readInstruments(frame.ship, frame.target, frame.ships), ink = inkOf(bridge.spec.palette, bridge.spec.navy);
+      paintInstruments(this.ctx, read, ink, frame.seconds);
       this.atlas.needsUpdate = true;
+      if (this.glassCtx && this.tactical) { paintDisplay(this.glassCtx, read, ink, frame.seconds, bridge.display); this.tactical.needsUpdate = true; }
     }
   }
 
@@ -302,5 +327,6 @@ export class InteriorView {
     this.panel?.dispose();
     this.reflection?.dispose();
     this.atlas?.dispose();
+    this.tactical?.dispose();
   }
 }

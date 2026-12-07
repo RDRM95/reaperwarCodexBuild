@@ -56,6 +56,13 @@ interface Fragment {
 /** Loose plating in flight at once: past this a new piece is not thrown. */
 const MAX_FRAGMENTS = 700;
 
+/** A missile's point of light: its radius in render units, its scale at a distance, and the widest it is drawn as an angle (radians). */
+const MISSILE_RADIUS = 0.12, MISSILE_SCALE = 2.2, MISSILE_ANGLE = 0.006;
+/** The scale a missile is drawn at from `distance` away (render units): never wider than MISSILE_ANGLE. */
+export function missileScale(distance: number): number {
+  return Math.min(MISSILE_SCALE, Math.max(0.02, (distance * MISSILE_ANGLE) / MISSILE_RADIUS));
+}
+
 export class EffectsSystem {
   readonly group = new THREE.Group();
   private readonly rng = new Rng('fx');
@@ -145,7 +152,7 @@ export class EffectsSystem {
     this.pdGeometry.setDrawRange(0, 0);
     this.group.add(this.pdLines);
 
-    const mGeo = new THREE.SphereGeometry(0.12, 6, 4);
+    const mGeo = new THREE.SphereGeometry(MISSILE_RADIUS, 10, 6);
     const mMat = new THREE.MeshBasicMaterial({ color: 0x9fd0ff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
     this.missileMesh = new THREE.InstancedMesh(mGeo, mMat, 512);
     this.missileMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -509,7 +516,12 @@ export class EffectsSystem {
     if (this.tracerMesh.instanceColor) this.tracerMesh.instanceColor.needsUpdate = true;
   }
 
-  setMissiles(items: readonly { pos: { x: number; y: number; z: number }; vel: { x: number; y: number; z: number }; alive?: boolean }[], alpha: number, dt: number): void {
+  /**
+   * A missile is drawn as a point of light. From a seat on the ship that launched it, it was a ball a few dozen
+   * metres across leaving the bow, and filled the picture: `eye` is where the camera is, and a missile is drawn no
+   * larger than a few pixels' worth of the way to it.
+   */
+  setMissiles(items: readonly { pos: { x: number; y: number; z: number }; vel: { x: number; y: number; z: number }; alive?: boolean }[], alpha: number, dt: number, eye?: THREE.Vector3): void {
     let n = 0;
     const stride=Math.max(1,Math.ceil(items.length/512));
     for(let i=0;i<items.length;i+=stride){
@@ -518,7 +530,7 @@ export class EffectsSystem {
       if (n >= 512) break;
       this.tracerDummy.position.set((it.pos.x + it.vel.x * alpha * dt) * KM, (it.pos.y + it.vel.y * alpha * dt) * KM, (it.pos.z + it.vel.z * alpha * dt) * KM);
       this.tracerDummy.rotation.set(0, 0, 0);
-      this.tracerDummy.scale.setScalar(2.2);
+      this.tracerDummy.scale.setScalar(eye ? missileScale(this.tracerDummy.position.distanceTo(eye)) : MISSILE_SCALE);
       this.tracerDummy.updateMatrix();
       this.missileMesh.setMatrixAt(n++, this.tracerDummy.matrix);
     }
