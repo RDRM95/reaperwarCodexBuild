@@ -2,16 +2,16 @@ import * as THREE from 'three';
 import { SHIP_CLASSES } from '@/data/ships';
 import { buildNormandySR1 } from './normandySR1';
 import { buildAxiomAncient, buildAxiomWarden, buildExileArk, buildExileRaider, buildCompactSiege, buildCompactGunship } from './expansion';
-import { buildAllianceAegis, buildAllianceCruiser, buildAllianceDreadnought, buildAllianceOmaha, buildAllianceTitan, buildAllianceValkyrie, buildCerberusCruiser, buildCerberusDreadnought, buildCerberusOmaha } from './humanLine';
+import { buildAllianceAegis, buildAllianceAgincourt, buildAllianceCruiser, buildAllianceDreadnought, buildAllianceOmaha, buildAllianceTitan, buildAllianceValkyrie, buildCerberusCruiser, buildCerberusDreadnought, buildCerberusOmaha } from './humanLine';
 import { buildAllianceCarrier, buildAllianceFighter, buildAllianceFrigate } from './alliance';
-import { buildAsariCruiser, buildAsariDreadnought, buildDestinyAscension } from './asari';
-import { buildCerberusFighter, buildCerberusFrigate } from './cerberus';
+import { buildAsariCruiser, buildAsariDreadnought, buildAsariFrigate, buildDestinyAscension } from './asari';
+import { buildCerberusFighter, buildCerberusFrigate, buildCerberusPhantom } from './cerberus';
 import { buildGethCruiser, buildGethDreadnought, buildGethFighter, buildGethFrigate } from './geth';
 import { buildQuarianCruiser, buildQuarianFighter, buildQuarianHeavy, buildQuarianLiveship } from './quarian';
 import { buildHarbinger, buildReaperAscendant, buildReaperCapital, buildReaperDestroyer } from './reaper';
 import { buildReaperOculus } from './oculus';
 import { buildSalarianCruiser, buildSalarianDreadnought, buildSalarianFighter, buildStgFrigate } from './salarian';
-import { buildTurianCruiser, buildTurianDreadnought, buildTurianFighter, buildTurianFrigate, buildTurianImperator } from './turian';
+import { buildTurianCruiser, buildTurianDreadnought, buildTurianFighter, buildTurianFrigate, buildTurianImperator, buildTurianPraetor } from './turian';
 import type { BuiltShip } from './types';
 import { plateHull } from '../plating';
 import { healNormals } from '../geometry';
@@ -34,6 +34,7 @@ const BUILDERS: Record<string, () => BuiltShip> = {
   alliance_valkyrie: buildAllianceValkyrie,
   alliance_aegis_command: buildAllianceAegis,
   alliance_titan: buildAllianceTitan,
+  alliance_agincourt: buildAllianceAgincourt,
   alliance_carrier: buildAllianceCarrier,
   alliance_cruiser: buildAllianceCruiser,
   alliance_frigate: () => buildAllianceFrigate(false),
@@ -41,11 +42,13 @@ const BUILDERS: Record<string, () => BuiltShip> = {
   alliance_fighter: buildAllianceFighter,
   turian_dreadnought: buildTurianDreadnought,
   turian_imperator: buildTurianImperator,
+  turian_praetor: buildTurianPraetor,
   turian_cruiser: buildTurianCruiser,
   turian_frigate: buildTurianFrigate,
   turian_fighter: buildTurianFighter,
   asari_dreadnought: buildAsariDreadnought,
   asari_cruiser: buildAsariCruiser,
+  asari_frigate: buildAsariFrigate,
   destiny_ascension: buildDestinyAscension,
   salarian_dreadnought: buildSalarianDreadnought,
   salarian_cruiser: buildSalarianCruiser,
@@ -55,6 +58,7 @@ const BUILDERS: Record<string, () => BuiltShip> = {
   cerberus_dreadnought: buildCerberusDreadnought,
   cerberus_cruiser: buildCerberusCruiser,
   cerberus_frigate: buildCerberusFrigate,
+  cerberus_phantom: buildCerberusPhantom,
   cerberus_fighter: buildCerberusFighter,
   geth_dreadnought: buildGethDreadnought,
   geth_cruiser: buildGethCruiser,

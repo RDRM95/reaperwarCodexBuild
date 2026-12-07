@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased — the long rail, four new classes, fighters made more Mass Effect's
+
+- New AU weapon: the ARTEMIS long rail. Its round is not stopped by the hull it strikes: it goes on through the line behind, up to five hulls, each taking seven tenths of the last. It out-ranges and out-runs every other gun and is drawn as a green-white lance.
+- New AU ship: the Agincourt-class rail ship (Alliance, 1,450 m), the only ship that carries the long rail: a gun with little protection.
+- New AU ship: the Praetor-class assault carrier (turian, 1,300 m): 48 fighters from a hull that stands in the line.
+- New AU ship: the Phantom-class stealth raider (Cerberus, 310 m): the hardest warship to hit, with six torpedo tubes.
+- New ship: the Republics frigate. The asari now have one, under strict lore too.
+- Two new AU chapters: "APEX — The Long Rail" and "CERBERUS — Phantom Wolfpack".
+- Fighters keep their jet outlines and gain what Mass Effect's fighters have: long guns ahead of the nose, a dark belly, the navy's flash down the flank, barrel nozzles.
+- Nothing canon is changed. See `docs/apex/NEW_SHIPS_2026-12-07.md`.
+
 ## Unreleased — the black squares, a proper bridge, a calmer light
 
 - Fixed: the large grey or black squares that flickered over the picture in heavy action. One bad pixel from a barrier flare or a detonation was being spread across the screen by the bloom. The effects that made such pixels are corrected, and a guard now stops any such pixel before the bloom. Checked in software rendering; not yet seen on a graphics card. See `docs/apex/BLACK_SQUARES_2026-12-07.md`.

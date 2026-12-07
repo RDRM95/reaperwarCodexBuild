@@ -1,4 +1,4 @@
-import { explosionSize, explosionSmoke, impactSize, impactSparks, pointDefenceBrightness, tracerColour, tracerShown, tracerSize } from './visualWeight';
+import { RAIL_STREAK, explosionSize, explosionSmoke, impactSize, impactSparks, pointDefenceBrightness, tracerColour, tracerShown, tracerSize } from './visualWeight';
 import * as THREE from 'three';
 import { Rng } from '@/core/rng';
 import { KM } from './geometry';
@@ -55,6 +55,16 @@ interface Fragment {
 
 /** Loose plating in flight at once: past this a new piece is not thrown. */
 const MAX_FRAGMENTS = 700;
+
+/**
+ * How long a piercing round's lance is drawn: `full` at most, and no longer than the way the round has flown
+ * (`speed` in render units a second; its age is read from what is left of the life it was fired with).
+ */
+export function railStreak(full: number, speed: number, ttl: number | undefined, weapon: { range?: number; projectileSpeed?: number }): number {
+  if (ttl === undefined || !weapon.range || !weapon.projectileSpeed) return full;
+  const flown = Math.max(0, (weapon.range * 1.6) / weapon.projectileSpeed + 0.5 - ttl) * speed;
+  return Math.max(0.05, Math.min(full, flown));
+}
 
 /** A missile's point of light: its radius in render units, its scale at a distance, and the widest it is drawn as an angle (radians). */
 const MISSILE_RADIUS = 0.12, MISSILE_SCALE = 2.2, MISSILE_ANGLE = 0.006;
@@ -478,7 +488,7 @@ export class EffectsSystem {
   // --------------------------------------------------------- per-frame sync
 
   /** Update tracers from simulation projectiles (positions in km). */
-  setTracers(items: readonly { id?: number; pos: { x: number; y: number; z: number }; vel: { x: number; y: number; z: number }; big?: boolean; weapon?: { damage: number; blast?: unknown; projectileSpeed?: number } }[], alpha: number, dt: number): void {
+  setTracers(items: readonly { id?: number; pos: { x: number; y: number; z: number }; vel: { x: number; y: number; z: number }; big?: boolean; ttl?: number; weapon?: { damage: number; blast?: unknown; pierce?: unknown; projectileSpeed?: number; range?: number } }[], alpha: number, dt: number): void {
     let n = 0;
     const dir = new THREE.Vector3();
     const stride=Math.max(1,Math.ceil(items.length/this.tracerMax));
@@ -504,7 +514,15 @@ export class EffectsSystem {
         Math.min(2.7,1.6+Math.log10(calibre/10000)*0.55):1;
       // Secondary guns are fine streaks, so the main batteries read first (see visualWeight.ts).
       const size = tracerSize(calibre);
-      const len = Math.max(big ? 1.5 : 0.8, speed * 0.06) * size.length * Math.sqrt(superHeavy);
+      // A piercing round is drawn as a long lance of light: it is through the line before the eye has followed it.
+      let len = Math.max(big ? 1.5 : 0.8, speed * 0.06) * size.length * Math.sqrt(superHeavy) * (it.weapon?.pierce ? RAIL_STREAK : 1);
+      if (it.weapon?.pierce) {
+        // The lance trails the round and is never longer than the way the round has come: it does not reach back
+        // through the ship that fired it.
+        len = railStreak(len, speed, it.ttl, it.weapon);
+        this.tracerDummy.position.addScaledVector(dir, -len / 2);
+        this.tracerDummy.updateMatrix();
+      }
       const w = size.width*superHeavy;
       this.tracerDummy.scale.set(w, w, len);
       this.tracerDummy.updateMatrix();

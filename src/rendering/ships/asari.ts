@@ -123,6 +123,9 @@ function asariLine(L: number, fit: AsariFit): BuiltShip {
 /** Asari cruiser, about 500 m: a lens hull with a deep blade hanging below it, a low crest above and two short swept wings. */
 export const buildAsariCruiser = (): BuiltShip => asariLine(5.0, { girth: 1, lateral: 0.5, dorsal: 0.3, ventral: 0.72, rows: 1 });
 
+/** Asari frigate, about 170 m: the line at its smallest. A fuller lens for its length, two swept wings and one blade below. */
+export const buildAsariFrigate = (): BuiltShip => asariLine(1.7, { girth: 1.2, lateral: 0.46, dorsal: 0, ventral: 0.5, rows: 1 });
+
 /** Asari dreadnought, about 900 m: a fuller hull with a collar, a tall blade above, a deep one below and broad swept wings: a cross from ahead, as the Destiny Ascension is. */
 export const buildAsariDreadnought = (): BuiltShip => asariLine(9.0, { girth: 1.15, lateral: 0.66, dorsal: 0.8, ventral: 0.6, collar: true, rows: 2 });
 

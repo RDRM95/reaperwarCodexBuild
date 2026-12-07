@@ -412,6 +412,30 @@ export const AU_CHAPTERS:readonly AUChapter[]=[
     b:f('reaper','Reaper battle line','strike_wedge','reaper_capital=40,reaper_destroyer=120')
   },
   {
+    id:'apex_long_rail',
+    name:'APEX — The Long Rail',
+    subtitle:'Agincourt rail ships fire down a Reaper column',
+    era:'2188 CE · Apex AU',category:'apex',rules:'prime_apex',
+    environment:'deep_space',distance:190,maxDuration:520,
+    description:'Four Agincourt-class rail ships stand behind an Alliance line with a Hierarchy Praetor carrier group and an asari screen on their flanks. The Reapers come on in column. An ARTEMIS round is not stopped by the hull it strikes: it goes on through the ships behind, up to five, and it out-ranges every other gun. The rail ships have little protection and thirty rounds each. Fictional Apex designs; the outcome is not scripted.',
+    objective:'Break the head of the Reaper column with the long rails before it reaches the line; keep the rail ships screened.',
+    a:f('alliance','Long rail group','line_abreast','alliance_agincourt=4,alliance_dreadnought=4,alliance_cruiser=16,alliance_frigate_thanix=24'),
+    extraA:[f('turian','Praetor carrier group','strike_wedge','turian_praetor=2,turian_cruiser=10,turian_frigate=16'),
+      f('asari','Republics screen','line_abreast','asari_dreadnought=2,asari_cruiser=8,asari_frigate=16')],
+    b:f('reaper','Reaper column','capital_column','reaper_capital=14,reaper_destroyer=60')
+  },
+  {
+    id:'cerberus_phantom_wolfpack',
+    name:'CERBERUS — Phantom Wolfpack',
+    subtitle:'Stealth raiders against an Alliance carrier group',
+    era:'2187 CE · Apex AU',category:'cerberus',rules:'prime_apex',
+    environment:'deep_space',distance:120,maxDuration:420,
+    description:'Twelve Phantom-class stealth raiders, with four Cerberus cruisers behind them, go in against an Alliance carrier group. A Phantom is the hardest warship there is to hit and carries six torpedo tubes; it has a frigate\'s hull. Fictional Apex designs; the outcome is not scripted.',
+    objective:'Reach the carriers with torpedoes before the escorts and the fighters find the range.',
+    a:f('cerberus','Phantom wolfpack','strike_wedge','cerberus_phantom=12,cerberus_cruiser=4'),
+    b:f('alliance','Carrier group','line_abreast','alliance_carrier=2,alliance_cruiser=8,alliance_frigate=12')
+  },
+  {
     id:'iron_dawn_twelve_reapers',
     name:'IRON DAWN — Twelve Reapers',
     subtitle:'A hostile first contact meets an independent military superpower',

@@ -365,6 +365,26 @@ export const WEAPONS: Record<string, WeaponDef> = {
     arc: 16,
     provenance: estimate('Asari cruiser main gun.', 'Not established.'),
   },
+  asari_frigate_main: {
+    id: 'asari_frigate_main',
+    name: 'Republics frigate mass accelerator',
+    kind: 'mass_accelerator',
+    damageType: 'kinetic',
+    damage: 64,
+    cooldown: 1.4,
+    range: 42,
+    projectileSpeed: 24,
+    accuracy: 0.74,
+    penetration: 0.42,
+    heat: 7,
+    antiSmall: false,
+    antiCapital: false,
+    arc: 30,
+    provenance: inferred(
+      'Asari frigates carry light mass accelerators for screening work; asari gunnery favours accuracy over weight of shot.',
+      'SIMULATION_ESTIMATE yield.',
+    ),
+  },
   salarian_dn_main: {
     id: 'salarian_dn_main',
     name: 'Union dreadnought accelerator',
@@ -730,6 +750,32 @@ export const WEAPONS: Record<string, WeaponDef> = {
     blast: { radius: 10, damage: 14000, armourShred: 0.35 },
     provenance: {
       value: 'Alternate-universe Hierarchy siege accelerator: two rails fired in turn, each round a fraction of a KRONOS strike and reloaded in less than half the time.',
+      provenance: 'AU_MODIFIED',
+      note: 'Not a canon Mass Effect weapon. Figures are AU simulation estimates.'
+    },
+  },
+  artemis_rail: {
+    id: 'artemis_rail',
+    name: 'ARTEMIS long rail — through-and-through penetrator (AU)',
+    kind: 'mass_accelerator',
+    damageType: 'kinetic',
+    // AU-only, and carried by one class. The longest reach and the fastest round in the catalogue, and the only
+    // round that the hull it strikes does not stop: it goes on through the line behind (see `pierce`). One round
+    // does a fraction of a NOVA or KRONOS strike to a single hull; its worth is in what stands behind that hull.
+    damage: 9000,
+    cooldown: 14,
+    range: 150,
+    projectileSpeed: 400,
+    accuracy: 0.94,
+    penetration: 2.2,
+    heat: 45,
+    antiSmall: false,
+    antiCapital: true,
+    arc: 4,
+    magazine: 30,
+    pierce: { hulls: 5, keep: 0.7, spread: 3 },
+    provenance: {
+      value: 'Alternate-universe Alliance long rail: a kilometre of rail throwing a slender tungsten-iridium dart at a speed no barrier or hull stops outright. Built to be fired down the length of an enemy line from beyond its reach.',
       provenance: 'AU_MODIFIED',
       note: 'Not a canon Mass Effect weapon. Figures are AU simulation estimates.'
     },

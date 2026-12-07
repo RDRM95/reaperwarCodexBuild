@@ -21,6 +21,13 @@ Read this section first. Everything below it is older.
 - The bridge's panels and ribs are built by hand (`panel`, `beam` in `bridge.ts`); a panel is turned to face the point it is given, so its corners may be listed either way round.
 - `scripts/cockpit-views.mjs <outDir> <faction:class,...>` renders the Cockpit camera ahead and with the head turned four ways, in a battle being fought.
 
+**Then, the same day, the owner asked for more** ("add more ships, special railgun (make it super special offensive option) , special au ships, fighters should be correct to mass effect style, although i do love the fighter jet look, maybe mass effect them up a bit, what else can we add, plan and add likely"; `docs/apex/NEW_SHIPS_2026-12-07.md`):
+- `WeaponDef.pierce` and the loop in `updateProjectiles` (`battle.ts`): a round that goes on through the hulls behind the one it strikes. One weapon has it, `artemis_rail`; one class carries that, `alliance_agincourt`.
+- Classes `alliance_agincourt`, `turian_praetor`, `cerberus_phantom`, `asari_frigate` with models (`humanLine.ts`, `turian.ts` with `bays`, `cerberus.ts` with palette `cerberus_stealth`, `asari.ts`); chapters `apex_long_rail` and `cerberus_phantom_wolfpack` in `auLibrary.ts`.
+- `fighterKit.ts`: `guns`, `belly`, `flash`, `nozzles`. A fighter with guns ahead of its nose is drawn in to its class's length.
+- Worth knowing: a model must be exactly its class's length (`ship-scale.test.ts`), the STG frigate must have the smallest signature of any organic warship (`salarian.test.ts`), and a fighter has a triangle budget (`fighter-models.test.ts`, now 520).
+- The owner authorised publishing when done ("and authorised to update when done").
+
 **Not done, and why:** nothing was seen on a graphics card, so the black-square fix is unproven on the owner's machine; the crew do not move; the wider "more impressive everything" is begun (the room, the lights, the seat, the sky and sun) and not finished: drive plumes, weapon effects and the interface's finish were not touched.
 
 ## State on 5 Dec 2026 — every hull in its template's likeness

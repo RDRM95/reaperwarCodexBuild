@@ -467,6 +467,39 @@ export const buildAllianceTitan = (): BuiltShip => buildLineDreadnought(52, ALLI
   name: 'Titan-class hyper-dreadnought - Systems Alliance / APEX',
 });
 
+/**
+ * Agincourt-class rail ship, 1,450 m (AU): a gun with a ship behind it. The line dreadnought's hull made lean (the
+ * keels narrow and shallow, the structure between them cut back to frames), and ahead of it the ARTEMIS long rail:
+ * two open rails run out past the bow for a third of the ship's length, braced by rings, with the coils that
+ * charge them lit between, a lit collar at the muzzle, and the capacitor drums that feed it along the keels.
+ */
+export const buildAllianceAgincourt = (): BuiltShip => buildLineDreadnought(14.5, ALLIANCE, {
+  grain: 0.6, beam: 0.72, depth: 0.84, yokes: 6, tower: 'bridge', gunHouses: 3, casemates: 2, drives: { high: 1, low: 2 },
+  gun: { radius: 0.013, from: -0.34 },
+  extra: (b) => {
+    const y = -0.012, from = 0.2, to = 0.82;
+    for (const side of [-1, 1]) {
+      // A rail, deep and narrow, tapering to the muzzle; and a dark liner on its inner face.
+      b.add('hull', slab([{ z: from, w: 0.005, top: 0.013, bottom: 0.013, x: side * 0.016, y }, { z: to - 0.06, w: 0.0045, top: 0.01, bottom: 0.01, x: side * 0.016, y }, { z: to, w: 0.003, top: 0.006, bottom: 0.006, x: side * 0.016, y }], 0.25));
+      b.add('hullDark', at(new THREE.BoxGeometry(0.0016, 0.012, to - from - 0.04), side * 0.0105, y, (from + to) / 2));
+      // Capacitor drums along the keel's flank, banded.
+      for (const z of [-0.16, -0.05, 0.06]) {
+        b.add('hullDark', at(zCylinder(0.017, 0.017, 0.085, 12), side * 0.074, 0.03, z));
+        b.add('accent', at(zCylinder(0.0178, 0.0178, 0.006, 12), side * 0.074, 0.03, z + 0.03));
+      }
+    }
+    // Bracing rings along the rails, the charging coils lit between them, and the collar at the muzzle.
+    const rings = 9;
+    for (let i = 0; i < rings; i++) {
+      const z = from + 0.03 + (to - from - 0.07) * i / (rings - 1);
+      b.add('hullDark', at(new THREE.TorusGeometry(0.026, 0.0034, 6, 18), 0, y, z));
+      if (i < rings - 1) b.add('windows', at(new THREE.BoxGeometry(0.019, 0.0028, 0.03), 0, y, z + 0.035));
+    }
+    b.add('accent', at(new THREE.TorusGeometry(0.02, 0.003, 6, 18), 0, y, to - 0.004));
+  },
+  name: 'Agincourt-class rail ship - Systems Alliance / APEX',
+});
+
 /** SSV Omaha in Black Fleet service, 1,800 m: the Omaha's hull in Cerberus's dark plating, with the strakes, fins and raked bow blade Cerberus adds. */
 export const buildCerberusOmaha = (): BuiltShip => buildLineDreadnought(18, { palette: 'cerberus_black_fleet', glow: 0x65b9ff, cerberus: true }, {
   grain: 0.5, beam: 1.12, depth: 1.08, belt: true, tower: 'citadel', gunHouses: 6, casemates: 6, drives: { high: 1, low: 2 },

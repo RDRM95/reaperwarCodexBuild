@@ -237,6 +237,9 @@ export interface Projectile {
   vel: Vec3;
   ttl: number;
   intendedTargetId: string;
+  /** A piercing round (see `WeaponDef.pierce`): the hulls it has gone through, and what share of its blow is left. */
+  struck?: string[];
+  power?: number;
 }
 
 export interface Missile {
@@ -311,7 +314,8 @@ export type BattleEvent =
   | { t: number; type: 'blast'; shipId: string; weaponId: string; pos: Vec3; radius: number; caught: number; destroyed: number }
   | { t: number; type: 'primary_volley_issued'; fleetId: string; side: Side }
   | { t: number; type: 'weapon_fired'; shipId: string; weaponId: string; targetId: string; weaponIndex: number; kind: string }
-  | { t: number; type: 'projectile_impact'; shipId: string; targetId: string; damage: number; damageType: DamageType; barrierDamage: number; hullDamage: number; pos: Vec3; glancing?: boolean; weaponId?: string }
+  | { t: number; type: 'projectile_impact'; shipId: string; targetId: string; damage: number; damageType: DamageType; barrierDamage: number; hullDamage: number; pos: Vec3; glancing?: boolean; weaponId?: string;
+      /** A piercing round's strike: how many hulls it had already gone through (0 for the first it met). */ through?: number }
   | { t: number; type: 'barrier_damaged'; shipId: string; remaining: number }
   | { t: number; type: 'barriers_down'; shipId: string }
   | { t: number; type: 'subsystem_disabled'; shipId: string; subsystem: keyof Subsystems; level: number }

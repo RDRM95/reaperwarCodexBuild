@@ -46,6 +46,16 @@ export const PALETTES: Record<string, FactionPalette> = {
     windows: new THREE.MeshStandardMaterial({ color: 0xb4dcff, emissive: 0x8bc9ef, emissiveIntensity: 1.3 }),
     glow: new THREE.MeshBasicMaterial({ color: 0x64b7ff, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }),
   },
+  cerberus_stealth: {
+    // The Phantom raider: plating made not to be seen. Darker than the Black Fleet's, matt, with a thin orange edge.
+    // Not so dark that the hull is a hole in the picture: it must still show its facets in sunlight.
+    hull: std(0x3a4048, { metalness: 0.5, roughness: 0.62 }),
+    hullDark: std(0x131519, { metalness: 0.7, roughness: 0.5 }),
+    accent: std(0xd9781f, { metalness: 0.3, roughness: 0.45 }),
+    engine: new THREE.MeshStandardMaterial({ color: 0x6fbfff, emissive: 0x3d9be8, emissiveIntensity: 2.4, roughness: 0.3 }),
+    windows: new THREE.MeshStandardMaterial({ color: 0xffd9a0, emissive: 0xffb060, emissiveIntensity: 1.2 }),
+    glow: new THREE.MeshBasicMaterial({ color: 0x64b7ff, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false }),
+  },
   reaper: {
     // Graphite and charcoal metal that still reads in deep space. The §7.8 values (0x0e1016 at metalness 0.85) put
     // the albedo near 1 % with almost no diffuse term: rendered, every Reaper was a flat black cut-out. These are a

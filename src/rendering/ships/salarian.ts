@@ -98,6 +98,7 @@ export const SALARIAN_FIGHTER: FighterSpec = {
   wing: { span: 0.22, root: 0.24, tip: 0.06, sweep: 0.16, z: -0.08, rise: 0.02 },
   engines: { count: 1, x: 0, radius: 0.07, length: 0.24 },
   fins: { count: 2, height: 0.1, root: 0.12, tip: 0.04, sweep: 0.08, x: 0.03, z: -0.28, cant: 0.6 },
+  guns: { x: 0.032, y: -0.014, from: 0.26, to: 0.55, radius: 0.008 }, flash: true, nozzles: true,
 };
 export function buildSalarianFighter(): BuiltShip {
   return buildFighter(SALARIAN_FIGHTER);
