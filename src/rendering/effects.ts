@@ -88,6 +88,8 @@ export function missileScale(distance: number): number {
   return Math.min(MISSILE_SCALE, Math.max(0.02, (distance * MISSILE_ANGLE) / MISSILE_RADIUS));
 }
 
+/** How a beam is drawn: the Reapers' red, the Collectors' yellow, or a Thanix gun's blue. */
+export type BeamLook = 'thanix' | 'reaper_beam' | 'collector';
 export class EffectsSystem {
   readonly group = new THREE.Group();
   private readonly rng = new Rng('fx');
@@ -134,6 +136,9 @@ export class EffectsSystem {
   private readonly beamMid = new THREE.Vector3();
   private readonly beamCoreMatReaper = new THREE.MeshBasicMaterial({ color: 0xfff0e0, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
   private readonly beamGlowMatReaper = new THREE.MeshBasicMaterial({ color: 0xff1738, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false });
+  // The Collectors' particle beam: a hot yellow, as it is seen cutting the first Normandy apart.
+  private readonly beamCoreMatCollector = new THREE.MeshBasicMaterial({ color: 0xfffbe0, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
+  private readonly beamGlowMatCollector = new THREE.MeshBasicMaterial({ color: 0xffb21e, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false });
   private readonly beamCoreMatThanix = new THREE.MeshBasicMaterial({ color: 0xf0f8ff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
   private readonly beamGlowMatThanix = new THREE.MeshBasicMaterial({ color: 0x4fa0ff, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false });
 
@@ -573,7 +578,7 @@ export class EffectsSystem {
 
   /** Active beams: reuse geometry, meshes and impact sprites instead of
    * searching the pool and spawning a short-lived spark on every frame. */
-  setBeams(beams: { start: THREE.Vector3; end: THREE.Vector3; kind: 'thanix' | 'reaper_beam'; intensity: number }[]): void {
+  setBeams(beams: { start: THREE.Vector3; end: THREE.Vector3; kind: BeamLook; intensity: number }[]): void {
     let used = 0;
     for (const beam of beams) {
       let slot = this.beamPool[used++];
@@ -590,9 +595,9 @@ export class EffectsSystem {
         slot = { core, glow, impact };
         this.beamPool.push(slot);
       }
-      const reaper = beam.kind === 'reaper_beam';
-      slot.core.material = reaper ? this.beamCoreMatReaper : this.beamCoreMatThanix;
-      slot.glow.material = reaper ? this.beamGlowMatReaper : this.beamGlowMatThanix;
+      const collector = beam.kind === 'collector', reaper = beam.kind === 'reaper_beam' || collector;
+      slot.core.material = collector ? this.beamCoreMatCollector : reaper ? this.beamCoreMatReaper : this.beamCoreMatThanix;
+      slot.glow.material = collector ? this.beamGlowMatCollector : reaper ? this.beamGlowMatReaper : this.beamGlowMatThanix;
       const len = beam.start.distanceTo(beam.end);
       const mid = this.beamMid.copy(beam.start).add(beam.end).multiplyScalar(0.5);
       const coreR = (reaper ? 0.09 : 0.05) * beam.intensity;
@@ -718,6 +723,7 @@ export class EffectsSystem {
     this.nuclear.setHdr(boost);
     this.beamCoreMatReaper.color.setRGB(1.0 * boost, 0.42 * boost, 0.3 * boost);
     this.beamCoreMatThanix.color.setRGB(0.4 * boost, 0.62 * boost, 1.0 * boost);
+    this.beamCoreMatCollector.color.setRGB(1.0 * boost, 0.78 * boost, 0.24 * boost);
   }
 
   dispose(): void {

@@ -274,6 +274,28 @@ export const WEAPONS: Record<string, WeaponDef> = {
       'Codex: Reaper Destroyer; ME3 Earth/Rannoch cinematics. Figures SIMULATION_ESTIMATE.',
     ),
   },
+  collector_particle_beam: {
+    id: 'collector_particle_beam',
+    name: 'Collector particle beam',
+    kind: 'reaper_beam',
+    damageType: 'reaper_beam',
+    // Between a destroyer's beam and a capital ship's: the weapon that cut the first Normandy apart in passes.
+    damage: 900,
+    cooldown: 8.5,
+    range: 42,
+    projectileSpeed: Infinity,
+    accuracy: 0.9,
+    penetration: 1.0,
+    beamDuration: 2.2,
+    heat: 0,
+    antiSmall: false,
+    antiCapital: true,
+    arc: 50,
+    provenance: inferred(
+      'The Collector cruiser\'s main weapon is a particle beam fired from the mouth of its hull; it destroyed the SSV Normandy SR-1 (Mass Effect 2).',
+      'Mass Effect 2 opening and Collector ship missions. Figures SIMULATION_ESTIMATE.',
+    ),
+  },
   reaper_point_defence: {
     id: 'reaper_point_defence',
     name: 'Reaper anti-fighter emitters',

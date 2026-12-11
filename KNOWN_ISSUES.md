@@ -13,6 +13,7 @@
 - Beam cylinders are flat-shaded; very close to the camera they look like ribbons.
 - Level of detail hides detail meshes and glow sprites by distance and draws far ships as points; there are no intermediate simplified hull meshes, so mid-range ships still cost two draw calls each (about 590 draw calls for a 206-ship Final Battle in the tactical view).
 
+- The Reaper troop transport and processor ship are canon types with invented hulls and figures; the Collector cruiser's length and figures are estimates. Transports land nothing and processor ships process nothing: they are ships to be guarded or caught. The Oculus setting applies to battles started from the game; a comparison's headless runs fly Oculus by the rules only, so watching a compared battle shows what was compared.
 - The ARTEMIS long rail's ship fires at its target as any gun does unless the player gives it a line (L, then a click). A carrier's fighters leave by and return to its bays, but the bays do not open and nothing is seen inside them. The Phantom raider's stealth is that it is hard to hit, not that it is hidden.
 - Under the player's helm a ship fights with its own guns at its own targets: the player steers and chooses the target, and does not pull a trigger. The helm is taken on the player's own side only.
 - Sound is synthesised and was rebuilt on 7 Dec 2026 without being listened to (the build session has no audio output): its levels and structure are tested, its sound is not.

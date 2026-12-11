@@ -69,6 +69,8 @@ import type {
 } from './types';
 
 export const SIM_DT = 0.05;
+/** The most Oculus one ship can be given by its fleet's orders, and the most a fleet so ordered puts in the air. */
+export const OCULUS_SHIP_LIMIT = 24, OCULUS_FLEET_LIMIT = 160;
 
 /** Stable per-fleet layout identity. Do not consume combat RNG or hash user
  * account data: only the battle seed and authored anonymous fleet ID. */
@@ -395,7 +397,8 @@ export class BattleSimulation implements AiContext {
       carrierId,
     };
     if (cls.fighterComplement) {
-      ship.hangar = { classId: cls.fighterComplement.classId, remaining: cls.fighterComplement.count, launchTimer: 2 };
+      const asked = cls.fighterComplement.classId === 'reaper_oculus' && spec.oculus !== undefined;
+      ship.hangar = { classId: cls.fighterComplement.classId, remaining: asked ? Math.max(0, Math.min(OCULUS_SHIP_LIMIT, Math.floor(spec.oculus!))) : cls.fighterComplement.count, launchTimer: 2 };
     }
     if (carrierId) {
       let fighters = this.carrierFighters.get(carrierId);
@@ -863,12 +866,14 @@ export class BattleSimulation implements AiContext {
     if (!ship.hangar) return;
     const h = ship.hangar;
     const oculus = h.classId === 'reaper_oculus';
-    const oculusRoom = oculus ? Math.max(0, 24 - (this.oculusLaunchCount.get(fleet.spec.id) ?? 0)) : Infinity;
+    // A fleet that was given its Oculus by its orders (FleetSpec.oculus) launches them under any rules.
+    const asked = fleet.spec.oculus !== undefined;
+    const oculusRoom = oculus ? Math.max(0, (asked ? OCULUS_FLEET_LIMIT : 24) - (this.oculusLaunchCount.get(fleet.spec.id) ?? 0)) : Infinity;
     // Generic canon scenarios preserve their existing fleet roster. Oculus
     // wings auto-deploy only in explicit Reaper Hardcore engagements; scenario
     // designers may still place Oculus fighters directly in any battle.
     if (fleet.orders.fightersDeployed && h.remaining > 0 && oculusRoom > 0 &&
-        (!oculus || !!this.rules.special.reaperHardcore)) {
+        (!oculus || asked || !!this.rules.special.reaperHardcore)) {
       h.launchTimer -= dt;
       if (h.launchTimer <= 0) {
         h.launchTimer = 0.4;

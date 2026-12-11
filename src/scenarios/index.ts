@@ -625,6 +625,7 @@ SCENARIOS.push(...AU_CHAPTERS.map(chapter=>({
       heading:v3(0,0,side==='A'?1:-1),
       arrivalTime:spec.arrivalTime,
       techOverride:spec.tech,
+      ...(spec.oculus!==undefined?{oculus:spec.oculus}:{}),
       playerControlled:side==='A'
     });
     return {
@@ -672,6 +673,8 @@ export interface CustomFleetInput {
   techOverride?: Partial<TechModifiers>;
   /** Seconds after battle start when this fleet arrives (0 or undefined = present from the start). */
   arrivalTime?: number;
+  /** A Reaper fleet: Oculus carried by each ship that carries them, launched under any rules (see FleetSpec.oculus). */
+  oculus?: number;
 }
 
 export interface CustomBattleInput {
@@ -733,7 +736,9 @@ export function buildCustomBattle(input: CustomBattleInput, rules?: RuleSet): Ba
     return Object.keys(out).length ? out : undefined;
   };
   const mk = (f: CustomFleetInput, side: Side, id: string, x: number, z: number, heading: number, arrivalTime?: number, counts?: Record<string, number>): FleetSpec =>
-    fleet(id, f.faction, r, { counts: countsForFaction(counts ?? f.counts, f.faction), techOverride: safeTech(f.techOverride), name: f.name, side, position: v3(x, 0, z), heading: v3(0, 0, heading), formation: f.formation, mult: 1, arrivalTime: arrivalTime && arrivalTime > 0 ? arrivalTime : undefined, playerControlled: side === 'A' });
+    ({ ...fleet(id, f.faction, r, { counts: countsForFaction(counts ?? f.counts, f.faction), techOverride: safeTech(f.techOverride), name: f.name, side, position: v3(x, 0, z), heading: v3(0, 0, heading), formation: f.formation, mult: 1, arrivalTime: arrivalTime && arrivalTime > 0 ? arrivalTime : undefined, playerControlled: side === 'A' }),
+      // A Reaper fleet's Oculus, when its orders give it them.
+      ...(f.faction === 'reaper' && Number.isFinite(f.oculus) ? { oculus: Math.max(0, Math.floor(f.oculus!)) } : {}) });
   // United fleets: extra fleets of any faction sit beside the main fleet, alternating left and right, 20 km apart.
   const lateral = (i: number): number => (i % 2 === 0 ? 1 : -1) * Math.ceil((i + 1) / 2) * 20;
   const fleets: FleetSpec[] = [mk(input.sideA, 'A', 'custom-a', 0, -half, 1, input.sideA.arrivalTime), mk(input.sideB, 'B', 'custom-b', 0, half, -1, input.sideB.arrivalTime)];

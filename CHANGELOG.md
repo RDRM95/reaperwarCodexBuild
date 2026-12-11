@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — more Oculus, and the Reapers' other ships
+
+- Oculus: a battle started from the game gives the Reapers eight from each capital ship, Harbinger and Collector cruiser, under any rules. Before, they flew only under Reaper Hardcore rules, four a capital ship. Settings → Reaper Oculus chooses by the rules, wings (8) or swarm (16); a Reaper fleet in Custom Battle can be given its own number, up to 24 a ship.
+- New ship: the Collector cruiser (Mass Effect 2's): a particle beam from its bow, drawn yellow, and Oculus.
+- New ships: the Reaper troop transport and the Reaper processor ship. Both are canon types whose shapes canon does not give: these hulls are the simulator's own and say so. Point defence only.
+- New chapter: "REAPERS — The Harvest Convoy".
+- Battles built in code, comparisons, replays and the benchmark are unchanged. See `docs/apex/REAPER_AUXILIARIES_2026-12-11.md`.
+
 ## Unreleased — the player's own orders to any ship, movement, sound
 
 - New: take the helm of any of your ships with C (W/S throttle, A/D turn, R/F climb, X all stop, C gives it back).

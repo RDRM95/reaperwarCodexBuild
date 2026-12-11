@@ -14,6 +14,8 @@ export interface AUChapterFleet {
   faction:FactionId; name:string; formation:FormationType;
   counts:Record<string,number>; tech?:Partial<TechModifiers>;
   arrivalTime?:number;
+  /** A Reaper fleet: Oculus carried by each ship that carries them, launched under any rules. */
+  oculus?:number;
 }
 export interface AUChapter {
   id:string; name:string; subtitle:string; era:string; category:AUChapterCategory;
@@ -423,6 +425,19 @@ export const AU_CHAPTERS:readonly AUChapter[]=[
     extraA:[f('turian','Praetor carrier group','strike_wedge','turian_praetor=2,turian_cruiser=10,turian_frigate=16'),
       f('asari','Republics screen','line_abreast','asari_dreadnought=2,asari_cruiser=8,asari_frigate=16')],
     b:f('reaper','Reaper column','capital_column','reaper_capital=14,reaper_destroyer=60')
+  },
+  {
+    id:'reaper_harvest_convoy',
+    name:'REAPERS — The Harvest Convoy',
+    subtitle:'Raiders against the ships a harvest is for',
+    era:'2186 CE · Reaper War',category:'reaper',rules:'canon_me3',
+    environment:'deep_space',distance:130,maxDuration:600,
+    description:'A Reaper convoy between worlds: processor ships and troop transports, which carry no guns but point defence, behind an escort of two capital ships, eight destroyers and four Collector cruisers, with Oculus out. An Alliance and Hierarchy raiding group, four dreadnoughts among it, goes in after the convoy. The Collector cruiser is a Mass Effect 2 hull; transports and processor ships are canon types whose shapes here are the simulator\'s own. An invented engagement; the outcome is not scripted.',
+    objective:'Get through the escort to the processor ships and transports.',
+    a:f('alliance','Raiding group','strike_wedge','alliance_dreadnought=2,alliance_carrier=1,alliance_cruiser=14,alliance_frigate=24,alliance_frigate_thanix=6'),
+    extraA:[f('turian','Hierarchy raiders','strike_wedge','turian_dreadnought=2,turian_cruiser=10,turian_frigate=16')],
+    b:{...f('reaper','Convoy escort','strike_wedge','reaper_capital=2,reaper_destroyer=8,collector_cruiser=4'),oculus:12},
+    extraB:[f('reaper','Harvest convoy','defensive_screen','reaper_transport=8,reaper_processor=3')]
   },
   {
     id:'cerberus_phantom_wolfpack',

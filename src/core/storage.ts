@@ -22,6 +22,8 @@ export interface Preferences {
   overlayDetail: OverlayDetail;
   /** Where the battle simulation runs: on the thread that draws, or in a Web Worker (experimental). */
   simulationThread?: 'main' | 'worker';
+  /** Oculus the Reapers fly in a battle started from the game (scenarios/oculus.ts). Unset: wings. */
+  reaperOculus?: 'rules' | 'wings' | 'swarm';
   /** Set once the local-hardware profile has been applied, so it is not re-applied over the player's own changes. */
   hardwareProfile?: 'local-gpu';
 }

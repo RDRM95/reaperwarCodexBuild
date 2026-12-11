@@ -7,7 +7,7 @@ import { SIM_DT } from '@/simulation/battle';
 import type { BattleEvent, ShipState } from '@/simulation/types';
 import { getFaction } from '@/data/factions';
 import { CameraRig, type CameraSubject, type CinematicFrame, type ShotMove } from './cameras';
-import { EffectsSystem } from './effects';
+import { EffectsSystem, type BeamLook } from './effects';
 import type { DetonationMoment } from './nuclear';
 import { buildEnvironment, disposeEnvironment, type EnvironmentBuild } from './environment';
 import { KM } from './geometry';
@@ -512,7 +512,7 @@ export class BattleView {
           animateReaperRig(v.reaperRig, ship, sim.time, dt, this.reaperEngaged(ship));
         }
       }
-      if (v.reaperRig && v.built.muzzle) {
+      if ((v.reaperRig || ship.classId === 'collector_cruiser') && v.built.muzzle) {
         // Weapon light: full while the main beam fires, partial when a shot at a target is imminent.
         let firing = false, imminent = false;
         for (const w of ship.weapons) {
@@ -552,12 +552,12 @@ export class BattleView {
     // GPU visuals read simulation-owned data directly. No per-shot allocations.
     this.effects.setTracers(sim.projectiles, alpha, SIM_DT);
     this.effects.setMissiles(sim.missiles, alpha, SIM_DT, this.rig.camera.position);
-    const beams: { start: THREE.Vector3; end: THREE.Vector3; kind: 'thanix' | 'reaper_beam'; intensity: number }[] = [];
+    const beams: { start: THREE.Vector3; end: THREE.Vector3; kind: BeamLook; intensity: number }[] = [];
     for (const ship of sim.ships) {
       if (!ship.alive) continue;
       for (const w of ship.weapons) {
         if (w.beamRemaining > 0 && w.beamStart && w.beamEnd) {
-          const kind = w.def.kind === 'thanix' ? 'thanix' : 'reaper_beam';
+          const kind: BeamLook = w.def.kind === 'thanix' ? 'thanix' : w.def.id === 'collector_particle_beam' ? 'collector' : 'reaper_beam';
           const v = this.visuals.get(ship.id);
           // Eyes and narrow forward projectors use their model muzzle;
           // turreted lance decks use the actual visible-hull hardpoint.
@@ -586,7 +586,7 @@ export class BattleView {
             }
           }
           const intensity = w.def.id === 'oculus_beam' ? 0.055 :
-            kind === 'reaper_beam' ? (ship.role === 'reaper_capital' ? 1.3 : 0.7) : 0.9;
+            kind === 'reaper_beam' ? (ship.role === 'reaper_capital' ? 1.3 : 0.7) : kind === 'collector' ? 1.0 : 0.9;
           // Seen from its own gun camera a beam starts a few tenths of a unit from the lens: at full width it is a
           // wall of light across the picture. The gunner's own beam is drawn narrower (OWN_BEAM_IN_SIGHT).
           const own = this.rig.mode === 'gunnery' && ship.id === (this.gunneryLockedShipId ?? this.followId);

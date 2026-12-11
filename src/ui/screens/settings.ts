@@ -1,3 +1,4 @@
+import { OCULUS_DEFAULT, OCULUS_LABELS, type OculusSetting } from '@/scenarios/oculus';
 import { BENCHMARK_SCENES, type BenchmarkScene } from '../benchmark';
 import type { App } from '../app';
 import { el } from '../dom';
@@ -58,6 +59,11 @@ export function renderSettings(app: App): HTMLElement {
           p.simulationThread = (e.target as HTMLSelectElement).value === 'worker' ? 'worker' : 'main';
           void app.savePrefs();
         } }, [el('option', { value: 'main', selected: p.simulationThread !== 'worker' }, 'Main: simulate on the drawing thread'), el('option', { value: 'worker', selected: p.simulationThread === 'worker' }, 'Worker (experimental): simulate off it; applies to the next battle')])]),
+        el('label', { class: 'field' }, ['Reaper Oculus', el('select', { 'data-action': 'reaper-oculus', onchange: (e: Event) => {
+          p.reaperOculus = (e.target as HTMLSelectElement).value as OculusSetting;
+          void app.savePrefs();
+        } }, (Object.keys(OCULUS_LABELS) as OculusSetting[]).map(k => el('option', { value: k, selected: (p.reaperOculus ?? OCULUS_DEFAULT) === k }, OCULUS_LABELS[k])))]),
+        el('p', { class: 'dim', style: { fontSize: '12px' } }, 'The fighters the Reapers launch in a battle you start: from each capital ship and Collector cruiser, up to 160 in a fleet. Applies to the next battle; a replay keeps what its battle had.'),
         el('label', { class: 'field' }, ['Level of detail', el('select', { onchange: (e: Event) => {
           p.graphics.lod = (e.target as HTMLSelectElement).value === 'on';
           void app.savePrefs();

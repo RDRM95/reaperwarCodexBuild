@@ -43,7 +43,10 @@ function applyHinge(part: THREE.Object3D, angle: number): void {
 }
 const TAU = Math.PI * 2;
 
-export function isArticulatedReaper(ship: Pick<ShipState,'role'|'faction'>): boolean {
+/** Hulls in the Reapers' fleet that the Reapers did not build: no limbs, and seams that do not run red when hurt. */
+export const NOT_REAPER_BUILT: ReadonlySet<string> = new Set(['collector_cruiser']);
+export function isArticulatedReaper(ship: Pick<ShipState,'role'|'faction'> & { classId?: string }): boolean {
+  if (ship.classId !== undefined && NOT_REAPER_BUILT.has(ship.classId)) return false;
   return ship.faction === 'reaper' || String(ship.faction) === 'axiom_guard' ||
     ship.role === 'reaper_capital' || ship.role === 'reaper_destroyer';
 }

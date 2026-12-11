@@ -1,3 +1,4 @@
+import { OCULUS_DEFAULT, withOculus } from '@/scenarios/oculus';
 import { audio, panOf, type SoundId } from '@/audio/engine';
 import { deathSounds } from '@/rendering/deathSequence';
 import { installShipReferenceInspector } from '@/references/ShipReferenceInspector';
@@ -1447,6 +1448,8 @@ export class App {
 
   startBattle(config: BattleConfig, opts: { replay?: boolean; comparison?: ComparisonReport; comparisonSide?: 'a' | 'b'; campaign?: CampaignBattleLink; civilization?: CivilizationBattleLink } = {}): void {
     if (this.battle) this.battle.dispose();
+    // A replay is the battle that was fought: it keeps the Oculus that battle had.
+    if (!opts.replay) config = withOculus(config, this.prefs.reaperOculus ?? OCULUS_DEFAULT);
     clear(this.ui);
     this.screen = 'battle';
     this.canvas.style.visibility = 'visible';

@@ -46,6 +46,15 @@ export const PALETTES: Record<string, FactionPalette> = {
     windows: new THREE.MeshStandardMaterial({ color: 0xb4dcff, emissive: 0x8bc9ef, emissiveIntensity: 1.3 }),
     glow: new THREE.MeshBasicMaterial({ color: 0x64b7ff, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }),
   },
+  collector: {
+    // The Collector cruiser: plates like rough brown rock over dark structure, bare grey machinery aft, green light.
+    hull: std(0x4a392a, { metalness: 0.1, roughness: 0.95 }),
+    hullDark: std(0x241c15, { metalness: 0.3, roughness: 0.8 }),
+    accent: std(0x6f747b, { metalness: 0.7, roughness: 0.45 }),
+    engine: new THREE.MeshStandardMaterial({ color: 0x9dffb4, emissive: 0x58e889, emissiveIntensity: 2.8, roughness: 0.3, metalness: 0 }),
+    windows: new THREE.MeshStandardMaterial({ color: 0x9ad94a, emissive: 0x7fd23a, emissiveIntensity: 1.05 }),
+    glow: new THREE.MeshBasicMaterial({ color: 0x8dffb0, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }),
+  },
   cerberus_stealth: {
     // The Phantom raider: plating made not to be seen. Darker than the Black Fleet's, matt, with a thin orange edge.
     // Not so dark that the hull is a hole in the picture: it must still show its facets in sunlight.
