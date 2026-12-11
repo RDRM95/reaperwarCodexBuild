@@ -10,7 +10,7 @@ import { engineGlowSize } from '@/rendering/visualWeight';
  * six boxes with a canopy drawn as a cube in the lit-window material, and each of its engines carried a 30 m glow
  * on a 36 m craft: at any distance a white spark in a blue ball, whatever the faction's colours.
  */
-const FIGHTERS = ['alliance_fighter', 'turian_fighter', 'salarian_fighter', 'cerberus_fighter', 'geth_fighter', 'quarian_fighter'] as const;
+const FIGHTERS = ['alliance_fighter', 'turian_fighter', 'salarian_fighter', 'cerberus_fighter', 'geth_fighter', 'quarian_fighter', 'asari_fighter'] as const;
 const meshes = (id: string) => getShipTemplate(id).group.children.filter((c): c is THREE.Mesh => (c as THREE.Mesh).isMesh);
 /** Signed volume of a triangle soup: positive when its faces wind outward. */
 const volume = (geometry: THREE.BufferGeometry): number => {

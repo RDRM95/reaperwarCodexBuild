@@ -1,3 +1,4 @@
+import { hullAttitude } from './attitude';
 import type { ShipState, WeaponState } from '@/simulation/types';
 import * as THREE from 'three';
 import { weaponBeamOrigin, weaponFlashPose } from './weaponFlash';
@@ -12,7 +13,7 @@ export function gunneryFrame(ship: ShipState, weapon: WeaponState, alpha: number
   const t = Math.max(0, Math.min(1, alpha));
   const heading = new THREE.Vector3(ship.prevHeading.x, ship.prevHeading.y, ship.prevHeading.z)
     .lerp(new THREE.Vector3(ship.heading.x, ship.heading.y, ship.heading.z), t).normalize();
-  const rotation = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), heading);
+  const rotation = hullAttitude(heading, new THREE.Quaternion());
   let position: THREE.Vector3;
   let bore: THREE.Vector3;
   if (rendered) {

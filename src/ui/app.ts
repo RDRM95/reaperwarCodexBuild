@@ -1,4 +1,4 @@
-import { audio, type SoundId } from '@/audio/engine';
+import { audio, panOf, type SoundId } from '@/audio/engine';
 import { deathSounds } from '@/rendering/deathSequence';
 import { installShipReferenceInspector } from '@/references/ShipReferenceInspector';
 import { DEFAULT_PREFERENCES, storage, type Preferences } from '@/core/storage';
@@ -10,7 +10,7 @@ import type { BattleLike } from '@/simulation/battleLike';
 import { RemoteBattle } from '@/simulation/remoteBattle';
 import type { FromWorker } from '@/simulation/simWorkerCore';
 import { BATTLESPACE_SCALE } from '@/simulation/constants';
-import type { BattleConfig, BattleEvent, BattleResult, FleetOrders, ShipState } from '@/simulation/types';
+import type { BattleConfig, BattleEvent, BattleResult, FleetOrders, ShipOrder, ShipState } from '@/simulation/types';
 import { PRESETS, getPreset } from '@/timelines/presets';
 import { cloneRules, type RuleSet } from '@/timelines/rules';
 import type { ComparisonReport } from '@/scenarios/comparison';
@@ -19,7 +19,8 @@ import { assignAreaTargets, isArea, meanLevel, rectBetween, type ScreenRect } fr
 import { clear, el } from './dom';
 import { BENCHMARK_MEASURE_SECONDS, BENCHMARK_SCENES, BENCHMARK_WARM_UP_BATTLE_SECONDS, formatBenchmark, summariseBenchmark, type BenchmarkReport, type BenchmarkScene, type FrameSample } from './benchmark';
 import { applyUiScale, normaliseUiScale } from './tvDisplay';
-import { TacticalOverlay } from './overlay';
+import { helmDue, helmSent, steerHelm, takeHelm, type Helm } from './helm';
+import { TacticalOverlay, type OrderMark } from './overlay';
 import { createHud, type Hud } from './screens/hud';
 import { renderMenu } from './screens/menu';
 import { renderBriefing } from './screens/briefing';
@@ -110,6 +111,13 @@ export class BattleController {
   private readonly areaBox = document.createElement('div');
   /** While on, a plain left-drag marks an area; otherwise it takes Shift or Ctrl. Toggled with B. */
   areaMode = false;
+  /** The ship whose helm the player has, if any (see helm.ts). */
+  helm?: Helm;
+  /** The player's own orders to ships, as given: for the overlay's marks and the HUD. The simulation holds the orders themselves. */
+  readonly shipOrders = new Map<string, OrderMark>();
+  /** Set by L: the next left-click on the battle gives the long rails their line. */
+  railLineArmed = false;
+  private readonly helmBox = document.createElement('div');
   private hudTimer = 0;
   /** Where the pointer last rested over the battle, until the next frame has looked up what is under it. */
   private hoverAt?: { x: number; y: number; width: number; height: number };
@@ -174,6 +182,9 @@ export class BattleController {
     this.areaBox.className = 'select-box';
     this.areaBox.style.display = 'none';
     app.ui.appendChild(this.areaBox);
+    this.helmBox.className = 'helm-readout';
+    this.helmBox.style.display = 'none';
+    app.ui.appendChild(this.helmBox);
     this.resize();
     this.bindInput();
     this.loop = this.loop.bind(this);
@@ -457,6 +468,162 @@ export class BattleController {
     return point;
   }
 
+  // ------------------------------------------------------------ one ship's own orders
+
+  /** The selected ships that are ours to order, or (with none selected) the ship the camera is with. */
+  private orderable(): ShipState[] {
+    const own = (id: string | undefined): ShipState | undefined => {
+      const s = id ? this.sim.getShip(id) : undefined;
+      return s && s.alive && !s.escaped && s.side === this.config.perspectiveSide ? s : undefined;
+    };
+    const selected = [...this.view.selectedIds].map(own).filter((s): s is ShipState => !!s);
+    if (selected.length) return selected;
+    const with_ = own(this.view.followId);
+    return with_ ? [with_] : [];
+  }
+
+  /** Give ships the player's own order, and remember it for the overlay. `to` is where it points, in the simulation's space. */
+  orderShips(ships: readonly ShipState[], order: ShipOrder | null, to?: { x: number; y: number; z: number }): void {
+    if (!ships.length) return;
+    this.sim.orderShips(ships.map((s) => s.id), order);
+    for (const s of ships) {
+      if (!order) this.shipOrders.delete(s.id);
+      else this.shipOrders.set(s.id, { shipId: s.id, kind: order.kind, to });
+    }
+    this.overlay.orders = [...this.shipOrders.values()];
+  }
+
+  /** Send ships to a point of the screen, each to its own place about it as they stand about their middle now. */
+  moveShipsTo(ships: readonly ShipState[], x: number, y: number, width: number, height: number): boolean {
+    if (!ships.length) return false;
+    const point = this.view.pointOnLevel(x, y, width, height, meanLevel(ships));
+    if (!point) return false;
+    const mid = { x: 0, y: 0, z: 0 };
+    for (const s of ships) { mid.x += s.pos.x / ships.length; mid.y += s.pos.y / ships.length; mid.z += s.pos.z / ships.length; }
+    for (const s of ships) {
+      const to = { x: point.x + s.pos.x - mid.x, y: point.y + s.pos.y - mid.y, z: point.z + s.pos.z - mid.z };
+      // Orders take positions in catalogue kilometres; the simulation scales them.
+      this.orderShips([s], { kind: 'move', position: { x: to.x / BATTLESPACE_SCALE, y: to.y / BATTLESPACE_SCALE, z: to.z / BATTLESPACE_SCALE } }, to);
+    }
+    if (this.helm && ships.some((s) => s.id === this.helm!.shipId)) this.helm = undefined;
+    this.app.playUi('ui_confirm');
+    this.hud.refresh();
+    this.hud.toast(ships.length === 1 ? `MOVE: ${ships[0].name.toUpperCase()}` : `MOVE: ${ships.length} SHIPS`);
+    return true;
+  }
+
+  /** X: the ships hold where they are (under the helm: all stop). */
+  holdSelection(): void {
+    if (this.helm) { this.helm.throttle = 0; this.hud.toast('HELM: ALL STOP'); return; }
+    const ships = this.orderable();
+    if (!ships.length) return;
+    for (const s of ships) this.orderShips([s], { kind: 'hold' }, { ...s.pos });
+    this.app.playUi('ui_confirm');
+    this.hud.refresh();
+    this.hud.toast(ships.length === 1 ? `HOLD: ${ships[0].name.toUpperCase()}` : `HOLD: ${ships.length} SHIPS`);
+  }
+
+  /** V: the ships go back to their fleets' places for them. */
+  rejoinSelection(): void {
+    const ships = this.orderable().filter((s) => this.shipOrders.has(s.id));
+    if (!ships.length) return;
+    if (this.helm && ships.some((s) => s.id === this.helm!.shipId)) this.helm = undefined;
+    this.orderShips(ships, null);
+    this.app.playUi('ui_confirm');
+    this.hud.refresh();
+    this.hud.toast(ships.length === 1 ? `REJOIN: ${ships[0].name.toUpperCase()}` : `REJOIN: ${ships.length} SHIPS`);
+  }
+
+  /** C: take the helm of the ship the camera is with (or the one ship selected), or give it back. */
+  toggleHelm(): void {
+    if (this.helm) { this.releaseHelm(); return; }
+    const ships = this.orderable();
+    const ship = ships.length === 1 ? ships[0] : ships.find((s) => s.id === this.view.followId);
+    if (!ship) { this.hud.toast('HELM: SELECT ONE OF YOUR SHIPS'); return; }
+    const speed = Math.hypot(ship.vel.x, ship.vel.y, ship.vel.z);
+    this.helm = takeHelm(ship.id, ship.heading, ship.maxSpeed > 0 ? speed / ship.maxSpeed : 0);
+    this.view.selectedIds.clear();
+    this.view.selectedIds.add(ship.id);
+    this.view.followId = ship.id;
+    // The helm is steered from with the ship: behind it, or on its bridge.
+    if (!['follow', 'chase', 'cockpit'].includes(this.view.rig.mode)) this.setCamera('chase');
+    this.sendHelm(ship, true);
+    audio.play('helm_bell');
+    this.hud.refresh();
+    this.hud.toast(`YOU HAVE THE HELM: ${ship.name.toUpperCase()}`);
+  }
+
+  releaseHelm(lost = false): void {
+    const helm = this.helm;
+    if (!helm) return;
+    this.helm = undefined;
+    const ship = this.sim.getShip(helm.shipId);
+    if (ship && ship.alive && !ship.escaped) this.orderShips([ship], null);
+    else this.shipOrders.delete(helm.shipId);
+    this.overlay.orders = [...this.shipOrders.values()];
+    this.helmBox.style.display = 'none';
+    this.hud.refresh();
+    this.hud.toast(lost ? 'HELM LOST: SHIP DESTROYED' : 'HELM GIVEN BACK');
+  }
+
+  private sendHelm(ship: ShipState, force = false): void {
+    const helm = this.helm;
+    if (!helm) return;
+    const now = performance.now() / 1000;
+    if (!force && !helmDue(helm, now)) return;
+    this.orderShips([ship], { kind: 'helm', heading: helm.heading, throttle: helm.throttle });
+    helmSent(helm, now);
+  }
+
+  /** Each frame while the player has a helm: the keys, the order, and the readout. */
+  private steer(dt: number): void {
+    const helm = this.helm;
+    if (!helm) return;
+    const ship = this.sim.getShip(helm.shipId);
+    if (!ship || !ship.alive || ship.escaped) { this.releaseHelm(true); return; }
+    const k = this.keys, withShip = ['follow', 'chase', 'cockpit', 'cinematic', 'gunnery'].includes(this.view.rig.mode) && !this.paused;
+    // From the tactical, command and free cameras the same keys move the camera: the ship keeps its last heading.
+    if (withShip) steerHelm(helm, { turn: (k.has('d') ? 1 : 0) - (k.has('a') ? 1 : 0), climb: (k.has('r') ? 1 : 0) - (k.has('f') ? 1 : 0),
+      power: (k.has('w') ? 1 : 0) - (k.has('s') ? 1 : 0), stop: false }, ship.heading, dt);
+    this.sendHelm(ship);
+    const speed = Math.hypot(ship.vel.x, ship.vel.y, ship.vel.z) / BATTLESPACE_SCALE;
+    const bearing = ((Math.atan2(ship.heading.x, ship.heading.z) * 180) / Math.PI + 360) % 360;
+    this.helmBox.style.display = this.hudHidden ? 'none' : 'block';
+    this.helmBox.textContent = `HELM · ${ship.name.toUpperCase()} · THROTTLE ${Math.round(helm.throttle * 100)}% · ${speed.toFixed(2)} KM/S · BRG ${bearing.toFixed(0).padStart(3, '0')}`
+      + (withShip ? ' · W/S A/D R/F · X STOP · C RELEASE' : ' · CAMERA KEYS ACTIVE (0: CHASE, 9: BRIDGE)');
+  }
+
+  /** L: arm the long rails. The next left-click on the battle is the point their line is laid through. */
+  armRailLine(): void {
+    const rails = this.railShips();
+    if (!rails.length) { this.hud.toast('NO LONG RAIL IN YOUR FLEET'); return; }
+    this.railLineArmed = !this.railLineArmed;
+    this.hud.toast(this.railLineArmed ? `LONG RAIL: CLICK A POINT TO FIRE DOWN THE LINE (${rails.length} SHIP${rails.length === 1 ? '' : 'S'})` : 'LONG RAIL: CANCELLED');
+  }
+
+  /** The selected ships that carry a piercing gun, or every one of ours that does. */
+  private railShips(): ShipState[] {
+    const piercing = (s: ShipState): boolean => s.alive && !s.escaped && s.side === this.config.perspectiveSide && s.weapons.some((w) => !!w.def.pierce);
+    const selected = [...this.view.selectedIds].map((id) => this.sim.getShip(id)).filter((s): s is ShipState => !!s && piercing(s));
+    return selected.length ? selected : this.sim.ships.filter(piercing);
+  }
+
+  /** Lay the long rails' line through a point of the screen: the ship under it, or the point on the rail ships' level. */
+  railLineAt(x: number, y: number, width: number, height: number): boolean {
+    this.railLineArmed = false;
+    const rails = this.railShips();
+    if (!rails.length) return false;
+    const hit = this.view.pick(x, y, width, height), under = hit ? this.sim.getShip(hit.id) : undefined;
+    const point = under ? { ...under.pos } : this.view.pointOnLevel(x, y, width, height, meanLevel(rails));
+    if (!point) { this.hud.toast('LONG RAIL: NO POINT THERE'); return false; }
+    this.orderShips(rails, { kind: 'line', point: { x: point.x / BATTLESPACE_SCALE, y: point.y / BATTLESPACE_SCALE, z: point.z / BATTLESPACE_SCALE } }, point);
+    if (this.helm && rails.some((s) => s.id === this.helm!.shipId)) this.helm = undefined;
+    this.app.playUi('ui_confirm');
+    this.hud.refresh();
+    this.hud.toast(`LONG RAIL: ${rails.length} SHIP${rails.length === 1 ? '' : 'S'} FIRING DOWN THE LINE · V TO REJOIN`);
+    return true;
+  }
+
   /** A brief ring on the screen where an order was placed. */
   private ping(x: number, y: number, kind: 'move' | 'attack'): void {
     const mark = document.createElement('div');
@@ -537,39 +704,57 @@ export class BattleController {
     // Audio hooks with camera distance attenuation.
     const cam = this.view.rig.camera.position;
     const dist = (p: { x: number; y: number; z: number }) => Math.hypot(p.x * 10 - cam.x, p.y * 10 - cam.y, p.z * 10 - cam.z) / 10;
+    // Where it is heard from: how far to the camera's right it is, of how far away it is.
+    const right = this.view.rig.camera.matrixWorld.elements;
+    const side = (p: { x: number; y: number; z: number }): number => {
+      const dx = p.x * 10 - cam.x, dy = p.y * 10 - cam.y, dz = p.z * 10 - cam.z;
+      return panOf(dx * right[0] + dy * right[1] + dz * right[2], Math.hypot(dx, dy, dz));
+    };
     switch (e.type) {
       case 'weapon_fired': {
         const s = this.sim.getShip(e.shipId);
         if (!s) break;
-        const d = dist(s.pos);
+        const d = dist(s.pos), pan = side(s.pos);
         if (e.kind === 'mass_accelerator') {
           const w = s.weapons[e.weaponIndex];
-          if (w && w.def.damage >= 600) audio.play('ma_large', d);
-          else if (s.role !== 'fighter') audio.play('ma_small', d, 0.6);
-        } else if (e.weaponId === 'oculus_beam') audio.play('oculus_pulse', d, 0.42);
-        else if (e.kind === 'reaper_beam') audio.play('reaper_beam', d, s.role === 'reaper_capital' ? 1 : 0.6);
-        else if (e.kind === 'thanix') audio.play('thanix', d);
-        else if (e.kind === 'gardian') audio.play('gardian', d, 0.4);
-        else if (e.kind === 'disruptor_torpedo' || e.kind === 'missile') audio.play('torpedo', d, 0.5);
+          if (w?.def.pierce) audio.play('rail_fire', d, 1, pan);
+          else if (w && w.def.damage >= 600) audio.play('ma_large', d, 1, pan);
+          else if (s.role !== 'fighter') audio.play('ma_small', d, 0.6, pan);
+        } else if (e.weaponId === 'oculus_beam') audio.play('oculus_pulse', d, 0.42, pan);
+        else if (e.kind === 'reaper_beam') audio.play('reaper_beam', d, s.role === 'reaper_capital' ? 1 : 0.6, pan);
+        else if (e.kind === 'thanix') audio.play('thanix', d, 1, pan);
+        else if (e.kind === 'gardian') audio.play('gardian', d, 0.4, pan);
+        else if (e.kind === 'disruptor_torpedo' || e.kind === 'missile') audio.play('torpedo', d, 0.5, pan);
+        break;
+      }
+      case 'barriers_down': {
+        // A warship's barriers collapsing is heard; a fighter's is not.
+        const s = this.sim.getShip(e.shipId);
+        if (s && s.role !== 'fighter') audio.play('barrier_down', dist(s.pos), s.role === 'frigate' ? 0.45 : 0.8, side(s.pos));
+        break;
+      }
+      case 'fighters_launched': {
+        const s = this.sim.getShip(e.carrierId);
+        if (s) audio.play('fighter_launch', dist(s.pos), 0.8, side(s.pos));
         break;
       }
       case 'hades_detonation':
         // An escort's round is the short knock it always was; from a dreadnought's up, the warhead is heard as one
         // when it goes off (the view tells us when: a beat after the strike). See onDetonation below.
-        if (detonationTier(e.payloadDamage) < 2) audio.play('hades_internal', dist(e.pos), Math.min(1, Math.sqrt(e.payloadDamage / 1000)));
+        if (detonationTier(e.payloadDamage) < 2) audio.play('hades_internal', dist(e.pos), Math.min(1, Math.sqrt(e.payloadDamage / 1000)), side(e.pos));
         break;
       case 'projectile_impact': {
         if (e.damage < 100) break;
         const d = dist(e.pos);
-        if (e.barrierDamage > e.hullDamage) audio.play('impact_barrier', d, Math.min(1, e.damage / 800));
-        else audio.play('impact_hull', d, Math.min(1, e.damage / 600));
+        if (e.barrierDamage > e.hullDamage) audio.play('impact_barrier', d, Math.min(1, e.damage / 800), side(e.pos));
+        else audio.play('impact_hull', d, Math.min(1, e.damage / 600), side(e.pos));
         break;
       }
       case 'ship_destroyed': {
         const d = dist(e.pos);
         // A staged death (a Reaper) is heard dying now; its explosion follows at the breakup (see onBreakup).
         const cue = deathSounds(e.role);
-        audio.play(cue.atKill, d, cue.intensity);
+        audio.play(cue.atKill, d, cue.intensity, side(e.pos));
         break;
       }
       case 'reinforcement_arrival':
@@ -676,6 +861,11 @@ export class BattleController {
     this.pendingEvents = [];
     if (this.hudTimer <= 0) {
       this.hudTimer = 0.25;
+      // A ship that is gone has no order to show.
+      if (this.shipOrders.size) {
+        for (const id of [...this.shipOrders.keys()]) { const s = this.sim.getShip(id); if (!s || !s.alive || s.escaped) this.shipOrders.delete(id); }
+        this.overlay.orders = [...this.shipOrders.values()];
+      }
       this.hud.refresh();
     }
     if (probe) this.benchmarkFrame(probe, now, { frame: frameMs, sim: simMs, update: updateMs, render: renderMs, overlay: overlayMs, hud: lap(), drawCalls: this.view.drawCalls });
@@ -688,8 +878,19 @@ export class BattleController {
     this.raf = requestAnimationFrame(this.loop);
   }
 
+  /** What the listener is in, for the beds that sound all the time: the ship the camera is with, and whether it is on its bridge. */
+  private soundScene(dt: number): void {
+    const mode = this.view.rig.mode, ship = ['follow', 'chase', 'cockpit', 'gunnery'].includes(mode) && this.view.followId ? this.sim.getShip(this.view.followId) : undefined;
+    if (!ship || !ship.alive || this.paused) { audio.setScene({ seat: 'none', thrust: 0, alert: 0 }, dt); return; }
+    const hull = ship.maxHull > 0 ? ship.hull / ship.maxHull : 1;
+    audio.setScene({ seat: this.view.interiorActive ? 'bridge' : 'ship', thrust: ship.engineThrust ?? 0,
+      alert: hull < 0.35 ? 1 : hull < 0.75 || (ship.maxBarriers > 0 && ship.barriers <= 0) ? 0.5 : 0 }, dt);
+  }
+
   private handleKeys(dt: number): void {
     const k = this.keys;
+    this.steer(dt);
+    this.soundScene(dt);
     if (this.view.rig.mode === 'free') {
       const f = (k.has('w') ? 1 : 0) - (k.has('s') ? 1 : 0);
       const s = (k.has('d') ? 1 : 0) - (k.has('a') ? 1 : 0);
@@ -800,6 +1001,11 @@ export class BattleController {
       const d = pressed;
       this.dragging = null;
       if (d.moved) return;
+      if (d.button === 0 && this.railLineArmed) {
+        // The click the long rails were armed for.
+        if (this.railLineAt(e.clientX - rect.left, e.clientY - rect.top, rect.width, rect.height)) this.ping(e.clientX - rect.left, e.clientY - rect.top, 'attack');
+        return;
+      }
       const hit = this.view.pick(e.clientX - rect.left, e.clientY - rect.top, rect.width, rect.height);
       if (d.button === 0) {
         this.select(hit?.id, e.shiftKey);
@@ -810,9 +1016,14 @@ export class BattleController {
           this.select(hit.id);
           this.view.rig.setMode('follow');
           this.hud.refresh();
-        } else if (!hit && this.moveSelectionTo(e.clientX - rect.left, e.clientY - rect.top, rect.width, rect.height)) {
-          // Right-click on open space: the selection's fleets go there.
-          this.ping(e.clientX - rect.left, e.clientY - rect.top, 'move');
+        } else if (!hit) {
+          // Right-click on open space. One ship selected, or Alt held: those ships go there by themselves.
+          // Otherwise the selection's fleets go there.
+          const ships = [...this.view.selectedIds].map((id) => this.sim.getShip(id)).filter((s): s is ShipState => !!s && s.alive && !s.escaped && s.side === this.config.perspectiveSide);
+          const moved = (ships.length === 1 || e.altKey) && ships.length
+            ? this.moveShipsTo(ships, e.clientX - rect.left, e.clientY - rect.top, rect.width, rect.height)
+            : !!this.moveSelectionTo(e.clientX - rect.left, e.clientY - rect.top, rect.width, rect.height);
+          if (moved) this.ping(e.clientX - rect.left, e.clientY - rect.top, 'move');
         }
       }
     };
@@ -915,6 +1126,18 @@ export class BattleController {
       case 'g':
         if (!e.repeat) this.toggleAutoGunCam();
         break;
+      case 'c':
+        if (!e.repeat) this.toggleHelm();
+        break;
+      case 'x':
+        if (!e.repeat) this.holdSelection();
+        break;
+      case 'v':
+        if (!e.repeat) this.rejoinSelection();
+        break;
+      case 'l':
+        if (!e.repeat) this.armRailLine();
+        break;
       case 'tab':
         e.preventDefault();
         this.selectFleet();
@@ -994,6 +1217,9 @@ export class BattleController {
     this.app.overlayCanvas.style.clipPath = '';
     this.theatre.dispose();
     this.areaBox.remove();
+    this.helmBox.remove();
+    // The beds that sounded for the ship the camera was with fall silent with the battle.
+    audio.setScene({ seat: 'none', thrust: 0, alert: 0 }, 0);
     this.view.dispose();
     this.worker?.terminate();
     this.overlay.resize(1, 1, 1);

@@ -11,9 +11,10 @@ import { screenUv, type ScreenName } from './instruments';
  * officer's console, a pit ahead with the tactical plot over its projector, the helm under a framed canopy, and
  * officers at their stations.
  *
- * The whole room is seven meshes whatever its size: its structure (walls, decks, frames, consoles, chairs and
- * crew, tinted by vertex colour so that they share one material), its strip lights, its lit trims, its screens,
- * its holograms, its glass, and the tactical display on the glass across the bow. It is drawn in a pass of its own over the battle (interiorView.ts), so its cost is seven
+ * The whole room is eight meshes whatever its size (seven where no one is aboard): its structure (walls, decks,
+ * frames, consoles and chairs, tinted by vertex colour so that they share one material), its crew, its strip
+ * lights, its lit trims, its screens, its holograms, its glass, and the tactical display on the glass across the
+ * bow. It is drawn in a pass of its own over the battle (interiorView.ts), so its cost is eight
  * draw calls while the eye is on a bridge and nothing at any other time.
  */
 export interface BridgeMaterials {
@@ -26,6 +27,8 @@ export interface BridgeMaterials {
   glass: THREE.Material;
   /** The tactical display on the glass across the bow: a picture of its own (instruments.ts). */
   display: THREE.Material;
+  /** The crew: the structure's material, with the motion that makes them people at work (interiorView.ts). */
+  crew: THREE.Material;
 }
 
 export interface BuiltBridge {
@@ -113,18 +116,33 @@ const screen = (name: ScreenName, w: number, h: number): THREE.BufferGeometry =>
 
 interface Pose { x?: number; y?: number; z?: number; rx?: number; ry?: number; rz?: number }
 
+/**
+ * How a part of one of the crew moves: about which point of the room, which of the crew it is (a number of their
+ * own, so that no two move together), what kind of part (CREW_BODY sways, CREW_HEAD turns, CREW_ARM works a
+ * console), and how far.
+ */
+export interface Motion { pivot: readonly [number, number, number]; who: number; kind: number; reach: number }
+export const CREW_BODY = 0, CREW_HEAD = 1, CREW_ARM = 2;
+
 class Parts {
   private readonly list: THREE.BufferGeometry[] = [];
   private readonly m = new THREE.Matrix4();
   private readonly q = new THREE.Quaternion();
   private readonly e = new THREE.Euler();
   /** Add a part at a pose (turned about y first, then x, then z), painted one colour. */
-  add(g: THREE.BufferGeometry, pose: Pose = {}, colour: Rgb = [1, 1, 1]): void {
+  add(g: THREE.BufferGeometry, pose: Pose = {}, colour: Rgb = [1, 1, 1], motion?: Motion): void {
     this.q.setFromEuler(this.e.set(pose.rx ?? 0, pose.ry ?? 0, pose.rz ?? 0, 'YXZ'));
     g.applyMatrix4(this.m.compose(new THREE.Vector3(pose.x ?? 0, pose.y ?? 0, pose.z ?? 0), this.q, new THREE.Vector3(1, 1, 1)));
     const n = g.getAttribute('position').count, c = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { c[i * 3] = colour[0]; c[i * 3 + 1] = colour[1]; c[i * 3 + 2] = colour[2]; }
     g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    if (motion) {
+      // Every vertex of the part carries the part's motion: the shader moves the part as one.
+      const pivot = new Float32Array(n * 3), move = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { pivot.set(motion.pivot, i * 3); move.set([motion.who, motion.kind, motion.reach], i * 3); }
+      g.setAttribute('aPivot', new THREE.BufferAttribute(pivot, 3));
+      g.setAttribute('aMove', new THREE.BufferAttribute(move, 3));
+    }
     this.list.push(g);
   }
   mesh(material: THREE.Material, name: string): THREE.Mesh | undefined {
@@ -150,7 +168,7 @@ const placeAt = (x: number, y: number, z: number, ry: number): Place => {
 };
 
 export function buildBridge(spec: BridgeSpec, materials: BridgeMaterials): BuiltBridge {
-  const structure = new Parts(), lights = new Parts(), trims = new Parts(), screens = new Parts(), holograms = new Parts(), glass = new Parts(), display = new Parts();
+  const structure = new Parts(), lights = new Parts(), trims = new Parts(), screens = new Parts(), holograms = new Parts(), glass = new Parts(), display = new Parts(), people = new Parts();
   const { halfWidth: W, noseHalfWidth: N, nose: F, shoulder: S, aft: A, dais, deck, ceiling: top, sill, brow, knee, cant, palette } = spec;
   const k = W / 4; // the room's size against the standard bridge
   const front = -spec.front; // where the upper deck ends and the pit begins
@@ -258,24 +276,29 @@ export function buildBridge(spec: BridgeSpec, materials: BridgeMaterials): Built
     if (!spec.seated) return;
     crew++;
     const hip = seated ? 0.67 : 0.9, back = seated ? 0.05 : 0;
+    // Where each part turns about, in the room: the hips for the body, the neck for the head, the shoulders for the arms.
+    const point = (dx: number, dy: number, dz: number): [number, number, number] => { const p = at(dx, dy, dz); return [p.x ?? 0, p.y ?? 0, p.z ?? 0]; };
+    const body: Motion = { pivot: point(0, hip, back), who: crew, kind: CREW_BODY, reach: seated ? 0.035 : 0.06 };
+    const headTurn: Motion = { pivot: point(0, hip + 0.65, back), who: crew, kind: CREW_HEAD, reach: 0.4 };
+    const arm = (sx: number): Motion => ({ pivot: point(sx * 0.27, hip + 0.52, back), who: crew + sx * 0.25, kind: CREW_ARM, reach: 0.1 });
     if (seated) {
-      structure.add(box(0.36, 0.14, 0.44), at(0, 0.6, -0.14), uniform);
-      structure.add(box(0.32, 0.5, 0.14), at(0, 0.3, -0.34), uniform);
-    } else for (const sx of [-1, 1]) structure.add(box(0.15, 0.9, 0.18), at(sx * 0.1, 0.45, 0), scale(uniform, 0.85));
-    structure.add(box(0.38, 0.52, 0.21), at(0, hip + 0.26, back), uniform);
-    structure.add(box(0.48, 0.11, 0.23), at(0, hip + 0.56, back), uniform);
-    structure.add(box(0.3, 0.035, 0.02), at(0, hip + 0.47, back + 0.112), stripe);
-    structure.add(new THREE.CylinderGeometry(0.05, 0.055, 0.09, 8), at(0, hip + 0.65, back), skin);
+      people.add(box(0.36, 0.14, 0.44), at(0, 0.6, -0.14), uniform, { ...body, reach: 0 });
+      people.add(box(0.32, 0.5, 0.14), at(0, 0.3, -0.34), uniform, { ...body, reach: 0 });
+    } else for (const sx of [-1, 1]) people.add(box(0.15, 0.9, 0.18), at(sx * 0.1, 0.45, 0), scale(uniform, 0.85), { ...body, reach: 0 });
+    people.add(box(0.38, 0.52, 0.21), at(0, hip + 0.26, back), uniform, body);
+    people.add(box(0.48, 0.11, 0.23), at(0, hip + 0.56, back), uniform, body);
+    people.add(box(0.3, 0.035, 0.02), at(0, hip + 0.47, back + 0.112), stripe, body);
+    people.add(new THREE.CylinderGeometry(0.05, 0.055, 0.09, 8), at(0, hip + 0.65, back), skin, body);
     const head = new THREE.SphereGeometry(0.1, 10, 7);
     head.scale(1, 1.14, 1.05);
-    structure.add(head, at(0, hip + 0.79, back - 0.01), skin);
+    people.add(head, at(0, hip + 0.79, back - 0.01), skin, headTurn);
     // Hair, or a cap: over the crown and down the back of the head.
     const crown = new THREE.SphereGeometry(0.108, 10, 5, 0, Math.PI * 2, 0, Math.PI * 0.52);
     crown.scale(1, 1.14, 1.05);
-    structure.add(crown, at(0, hip + 0.795, back + 0.012, { rx: 0.5 }), hair);
+    people.add(crown, at(0, hip + 0.795, back + 0.012, { rx: 0.5 }), hair, headTurn);
     for (const sx of [-1, 1]) {
-      structure.add(box(0.1, 0.32, 0.11), at(sx * 0.275, hip + 0.4, back - 0.04, { rx: 0.3 }), uniform);
-      structure.add(box(0.085, 0.085, 0.34), at(sx * 0.26, hip + 0.22, back - 0.25, { rx: 0.12 }), uniform);
+      people.add(box(0.1, 0.32, 0.11), at(sx * 0.275, hip + 0.4, back - 0.04, { rx: 0.3 }), uniform, arm(sx));
+      people.add(box(0.085, 0.085, 0.34), at(sx * 0.26, hip + 0.22, back - 0.25, { rx: 0.12 }), uniform, arm(sx));
     }
   };
 
@@ -393,6 +416,7 @@ export function buildBridge(spec: BridgeSpec, materials: BridgeMaterials): Built
   group.name = `bridge:${spec.tier}:${spec.faction}`;
   const add = (mesh: THREE.Mesh | undefined, order: number): void => { if (mesh) { mesh.renderOrder = order; group.add(mesh); } };
   add(structure.mesh(materials.structure, 'structure'), 0);
+  add(people.mesh(materials.crew, 'crew'), 0);
   add(lights.mesh(materials.lights, 'lights'), 1);
   add(trims.mesh(materials.trims, 'trims'), 1);
   add(screens.mesh(materials.screens, 'screens'), 2);

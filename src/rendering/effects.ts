@@ -66,6 +66,21 @@ export function railStreak(full: number, speed: number, ttl: number | undefined,
   return Math.max(0.05, Math.min(full, flown));
 }
 
+/**
+ * The shape a round in flight is drawn as: a bolt one unit long and a tenth across, pointed ahead (+z) with its
+ * widest part a fifth of the way back from its point and a long tail drawn to nothing. (It was a square stick.)
+ */
+export function boltGeometry(): THREE.BufferGeometry {
+  const w = 0.05, shoulder = 0.3;
+  const position = new Float32Array([0, 0, 0.5, w, 0, shoulder, 0, w, shoulder, -w, 0, shoulder, 0, -w, shoulder, 0, 0, -0.5]);
+  const index = [0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 1, 5, 2, 1, 5, 3, 2, 5, 4, 3, 5, 1, 4];
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(position, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
+}
+
 /** A missile's point of light: its radius in render units, its scale at a distance, and the widest it is drawn as an angle (radians). */
 const MISSILE_RADIUS = 0.12, MISSILE_SCALE = 2.2, MISSILE_ANGLE = 0.006;
 /** The scale a missile is drawn at from `distance` away (render units): never wider than MISSILE_ANGLE. */
@@ -146,7 +161,7 @@ export class EffectsSystem {
 
   constructor() {
     this.beamGeometry.rotateX(Math.PI / 2);
-    const tracerGeo = new THREE.BoxGeometry(0.1, 0.1, 1);
+    const tracerGeo = boltGeometry();
     // White, tinted for each round: amber for a slug, blue to violet for a round with a blast (see tracerColour).
     const tracerMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
     this.tracerMesh = new THREE.InstancedMesh(tracerGeo, tracerMat, this.tracerMax);

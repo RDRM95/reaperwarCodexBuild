@@ -10,6 +10,16 @@ import { resolveOverlayDetail, summariseFleetLabels, type OverlayDetail, type Re
  * This view only reads the simulation; the main selection gets range envelopes,
  * up to eight target lines, and priority in the non-overlapping label layout.
  */
+/** One of the player's own orders to a ship, for the overlay to mark: where it points, in the simulation's space. */
+export interface OrderMark {
+  shipId: string;
+  kind: 'move' | 'hold' | 'helm' | 'line';
+  to?: { x: number; y: number; z: number };
+}
+
+/** The colours the player's own orders are marked in. */
+export const ORDER_COLOURS: Record<OrderMark['kind'], string> = { move: '#7fe0a8', hold: '#ffd27a', helm: '#ffffff', line: '#9dffd6' };
+
 export class TacticalOverlay {
   private ctx: CanvasRenderingContext2D;
   visible = true;
@@ -218,6 +228,7 @@ export class TacticalOverlay {
       for (let gy = 0; gy < h; gy += 60) { ctx.moveTo(0, gy); ctx.lineTo(w, gy); }
       ctx.stroke();
     }
+    this.drawOrders(view, w, h);
     ctx.strokeStyle = 'rgba(79,163,255,0.35)'; ctx.lineWidth = 1;
     const m = 8, L = 26;
     ctx.beginPath();
@@ -225,5 +236,60 @@ export class TacticalOverlay {
       ctx.moveTo(cx, cy + sy * L); ctx.lineTo(cx, cy); ctx.lineTo(cx + sx * L, cy);
     }
     ctx.stroke();
+  }
+
+  /** The player's own orders to ships, set by the battle screen. */
+  orders: OrderMark[] = [];
+
+  /**
+   * Mark the player's own orders: a dashed line from the ship to the place it was sent with a diamond at the
+   * place; a square about a ship told to hold; a long rail's line run on through its point to the end of the
+   * gun's reach; a ring about the ship whose helm the player has.
+   */
+  private drawOrders(view: BattleView, w: number, h: number): void {
+    if (!this.orders.length) return;
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.lineWidth = 1.5;
+    for (const order of this.orders) {
+      const ship = view.sim.getShip(order.shipId);
+      if (!ship || !ship.alive || ship.escaped) continue;
+      const from = view.project(ship.pos, w, h);
+      if (!from) continue;
+      const colour = ORDER_COLOURS[order.kind];
+      ctx.strokeStyle = colour; ctx.fillStyle = colour;
+      if (order.kind === 'helm') {
+        ctx.globalAlpha = 0.9; ctx.setLineDash([]);
+        ctx.beginPath(); ctx.arc(from.x, from.y, 16, 0, Math.PI * 2); ctx.stroke();
+        ctx.font = 'bold 10px Consolas, "Roboto Mono", monospace'; ctx.textAlign = 'center';
+        ctx.fillText('HELM', from.x, from.y - 22);
+        continue;
+      }
+      if (order.kind === 'hold') {
+        ctx.globalAlpha = 0.85; ctx.setLineDash([]);
+        ctx.strokeRect(from.x - 11, from.y - 11, 22, 22);
+        continue;
+      }
+      if (!order.to) continue;
+      let end = order.to;
+      if (order.kind === 'line') {
+        // Run the line on through its point to the end of the gun's reach.
+        const reach = Math.max(0, ...ship.weapons.filter((x) => x.def.pierce).map((x) => x.def.range));
+        const dx = end.x - ship.pos.x, dy = end.y - ship.pos.y, dz = end.z - ship.pos.z, len = Math.hypot(dx, dy, dz);
+        if (len > 1e-9 && reach > len) end = { x: ship.pos.x + (dx / len) * reach, y: ship.pos.y + (dy / len) * reach, z: ship.pos.z + (dz / len) * reach };
+      }
+      const to = view.project(end, w, h);
+      if (!to) continue;
+      ctx.globalAlpha = order.kind === 'line' ? 0.8 : 0.6;
+      ctx.setLineDash(order.kind === 'line' ? [10, 5] : [4, 6]);
+      ctx.beginPath(); ctx.moveTo(from.x, from.y); ctx.lineTo(to.x, to.y); ctx.stroke();
+      ctx.setLineDash([]);
+      const at = order.kind === 'line' ? view.project(order.to, w, h) : to;
+      if (!at) continue;
+      ctx.globalAlpha = 0.95;
+      ctx.beginPath(); ctx.moveTo(at.x, at.y - 7); ctx.lineTo(at.x + 7, at.y); ctx.lineTo(at.x, at.y + 7); ctx.lineTo(at.x - 7, at.y); ctx.closePath();
+      if (order.kind === 'line') ctx.stroke(); else ctx.fill();
+    }
+    ctx.restore();
   }
 }

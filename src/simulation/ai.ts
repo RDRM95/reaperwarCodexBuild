@@ -1,6 +1,7 @@
+import { bayInBattle, bayOfFighter } from './carrierBays';
 import { hardcoreReaperTargetFactor } from './reaperHardcore';
 import type { Rng } from '@/core/rng';
-import { add, clampLength, distance, dot, lengthSq, normalize, rotateY, scale, sub, v3, type Vec3 } from '@/core/vec3';
+import { add, clampLength, distance, dot, length, lengthSq, normalize, rotateY, scale, sub, v3, type Vec3 } from '@/core/vec3';
 import { FACTIONS, type FactionDoctrine } from '@/data/factions';
 import { BARRIER_EFFICIENCY } from '@/data/weapons';
 import type { RuleSet } from '@/timelines/rules';
@@ -43,6 +44,12 @@ export interface MovementGoal {
   /** Closing sprint: multiplies top speed and thrust while a hull's target is beyond its guns (1 or absent: none). */
   sprint?: number;
 }
+
+/** How far off a bay's mouth a returning fighter holds, as a share of its carrier's length. */
+export const BAY_STANDOFF = 0.35;
+
+/** How far ahead of a hull under the player's helm its goal is put: far past any stopping distance, so that it never slows for it. */
+export const HELM_REACH = 400 * S;
 
 export const doctrineOf = (ship: ShipState): FactionDoctrine => FACTIONS[ship.faction].doctrine;
 const isCombatant = (s: ShipState): boolean => s.alive && !s.escaped && s.role !== 'fighter';
@@ -937,9 +944,27 @@ export function movementGoal(ctx: AiContext, ship: ShipState, fleet: FleetState)
   const inFormation = holdsFormation(fleet) && ship.role !== 'fighter';
   const slotPos = slotToWorld(fleet.anchor, fleet.heading, inFormation && ship.openingSlot ? ship.openingSlot : ship.slot);
   const noRetreat = ship.faction === 'reaper';
+  // The player's own order to this ship comes before its fleet's place for it.
+  const command = ship.command;
+  if (command) {
+    if (command.kind === 'helm') {
+      const ahead = add(ship.pos, scale(command.heading, HELM_REACH));
+      // All stop: the place where the way it has on runs out, so that it slows and does not turn back.
+      if (command.throttle <= 0.001) return { position: add(ship.pos, scale(ship.vel, length(ship.vel) / Math.max(1e-9, 2 * ship.acceleration))), speedFraction: 1, face: ahead };
+      return { position: ahead, speedFraction: command.throttle, face: ahead };
+    }
+    if (command.kind === 'line') return { position: command.position, speedFraction: 1, face: command.point };
+    return { position: command.position, speedFraction: 1, face: target ? combatFacing(ship, target, command.position) : undefined };
+  }
   if (ship.role === 'fighter' && (!fleet.orders.fightersDeployed || ship.rearming) && ship.carrierId) {
     const carrier = ctx.getShip(ship.carrierId);
-    if (carrier?.alive && !carrier.escaped) return { position: carrier.pos, speedFraction: 1 };
+    // It comes back to a bay of its carrier, not to the carrier's middle: to a place just off the bay's mouth,
+    // clear of the hull, which a fighter will not fly into. (An Oculus has no bay: it returns to its Reaper.)
+    if (carrier?.alive && !carrier.escaped) {
+      if (carrier.faction === 'reaper') return { position: carrier.pos, speedFraction: 1 };
+      const bay = bayInBattle(carrier, bayOfFighter(ship));
+      return { position: add(bay.at, scale(bay.out, carrier.lengthKm * BAY_STANDOFF)), speedFraction: 1 };
+    }
     if (ship.rearming) ship.rearming = false;
   }
   if (!noRetreat && fleet.orders.order === 'retreat') {

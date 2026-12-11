@@ -1,7 +1,7 @@
 import { BattleSimulation } from './battle';
 import type { FleetBatteryStatus, PrimaryBatteryStatus } from './fireControl';
 import { SnapshotEncoder, type SimSnapshot } from './snapshot';
-import type { BattleConfig, FleetOrders } from './types';
+import type { BattleConfig, FleetOrders, ShipOrder } from './types';
 
 /** Messages from the drawing thread to the simulation worker. */
 export type ToWorker =
@@ -9,7 +9,8 @@ export type ToWorker =
   | { type: 'advance'; ticks: number; watchShipId?: string }
   | { type: 'issueOrders'; fleetId: string; patch: Partial<FleetOrders> }
   | { type: 'releasePrimaryVolley'; fleetId: string }
-  | { type: 'orderShipsAttack'; shipIds: string[]; targetId: string };
+  | { type: 'orderShipsAttack'; shipIds: string[]; targetId: string }
+  | { type: 'orderShips'; shipIds: string[]; order: ShipOrder | null };
 
 /** The worker's answer to every message after `start`: the battle's state now. */
 export interface FromWorker {
@@ -52,6 +53,7 @@ export class SimWorkerCore {
       case 'issueOrders': sim.issueOrders(message.fleetId, message.patch); break;
       case 'releasePrimaryVolley': sim.releasePrimaryVolley(message.fleetId); break;
       case 'orderShipsAttack': sim.orderShipsAttack(message.shipIds, message.targetId); break;
+      case 'orderShips': sim.orderShips(message.shipIds, message.order); break;
     }
     return {
       type: 'snapshot', snapshot: encoder.encode(), advanced,

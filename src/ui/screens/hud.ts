@@ -185,7 +185,7 @@ export function createHud(app: App, ctrl: BattleController): Hud {
         rules.special.hadesRounds ? el('div', { class: 'dim', 'data-action': 'hades-payload-note', style: { fontSize: '10px' } }, 'HADES penetrators carry internal nuclear warheads. Concentrated battery salvos create successive internal detonations after penetration.') : null,
         el('div', { class: 'dim', style: { fontSize: '10px' } }, 'Scope applies to spinal fire only. Movement and other orders command all player fleets. Secondary weapons and point defence remain active.'),
       ]),
-      el('div', { class: 'dim', style: { fontSize: '10px', marginTop: '6px' } }, 'Left-click: select · Shift: multi-select · Shift-drag: select an area (Ctrl-drag adds; B makes a plain drag select) · Right-click enemy: attack · Shift-right-drag: attack every enemy in an area · Right-click open space: move the selection’s fleets there · Right-click ally: follow · Double-click: focus camera · Tab: select fleet · Space: pause · [ ]: speed · 1–0: cameras · G: auto gun camera · H: hide HUD · O: tactical overlay'),
+      el('div', { class: 'dim', style: { fontSize: '10px', marginTop: '6px' } }, 'Left-click: select · Shift: multi-select · Shift-drag: select an area (Ctrl-drag adds; B makes a plain drag select) · Right-click enemy: attack · Shift-right-drag: attack every enemy in an area · Right-click open space: move the selection’s fleets there (one ship selected, or Alt held: only those ships) · C: take a ship’s helm (W/S throttle, A/D turn, R/F climb, X stop) · X: hold · V: rejoin fleet · L then click: long rail fires down that line · Right-click ally: follow · Double-click: focus camera · Tab: select fleet · Space: pause · [ ]: speed · 1–0: cameras · G: auto gun camera · H: hide HUD · O: tactical overlay'),
     ]),
     el('div', { class: 'panel red', style: { flex: '1', minHeight: '100px', overflow: 'auto' } }, [el('div', { class: 'panel-title' }, title('intel')), intelBox]),
   ]);
@@ -464,6 +464,13 @@ export function createHud(app: App, ctrl: BattleController): Hud {
           ctrl.setCamera('follow');
         } }, 'Follow'),
         s.side !== ctrl.config.perspectiveSide ? el('button', { class: 'btn small primary', onclick: () => ctrl.order({ order: 'attack_target', targetId: s.id }) }, 'Fleet: attack this') : null,
+        // The player's own orders to this ship: the helm, hold, back to its fleet, and (a long rail) its line.
+        s.side === ctrl.config.perspectiveSide ? el('button', { class: `btn small${ctrl.helm?.shipId === s.id ? ' primary' : ''}`, 'data-action': 'take-helm', title: 'Take this ship’s helm (C): W/S throttle, A/D turn, R/F climb, X all stop',
+          onclick: () => { if (ctrl.helm?.shipId !== s.id) { ctrl.select(s.id); } ctrl.toggleHelm(); } }, ctrl.helm?.shipId === s.id ? 'Give back helm' : 'Take helm') : null,
+        s.side === ctrl.config.perspectiveSide ? el('button', { class: 'btn small', 'data-action': 'hold-ship', title: 'Hold this position (X)', onclick: () => ctrl.holdSelection() }, 'Hold') : null,
+        s.side === ctrl.config.perspectiveSide && ctrl.shipOrders.has(s.id) ? el('button', { class: 'btn small', 'data-action': 'rejoin-ship', title: 'Back to its place in its fleet (V)', onclick: () => ctrl.rejoinSelection() }, 'Rejoin') : null,
+        s.side === ctrl.config.perspectiveSide && s.weapons.some((w) => !!w.def.pierce) ? el('button', { class: `btn small${ctrl.railLineArmed ? ' primary' : ''}`, 'data-action': 'rail-line', title: 'Fire the long rail down a line (L): then click a point',
+          onclick: () => ctrl.armRailLine() }, 'Rail line') : null,
         s.faction === 'reaper' ? el('button', { class: 'btn small', onclick: () => {
           ctrl.view.followId = s.id;
           ctrl.setCamera('reaper');

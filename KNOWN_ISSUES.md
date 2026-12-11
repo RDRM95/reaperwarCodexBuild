@@ -4,16 +4,19 @@
 
 - Reaper and Alliance capitals have a silhouette/detail pass, with catalogue-consistent Reaper scale, but remain original procedural fan models. Other faction families have not received the same new pass; no exact screen-model match is claimed.
 - Halo/40k crossover hulls are original stand-ins on a declared AU scale. Prothean/past-cycle frames and Skynet orbital warships are explicitly invented AU designs; no recovered canonical ship plans are claimed. Their shared shield/weapon physics is an abstraction; Infinity/CAS embarked wings, boarding and warp effects are not represented. Crossover fleets are battle-builder options, not ordinary campaign factions.
-- All organic hulls have limited surface detail (panel strips, turrets); no textures, only materials. The asari and the quarians have no fighter of their own and the quarians no frigate; the Citadel's wards are simplified boxes.
+- All organic hulls have limited surface detail (panel strips, turrets); no textures, only materials. The Citadel's wards are simplified boxes.
 - Fighters are rendered at 2× scale for visibility.
 - Earth is at compressed scale; cloud layer is baked into the surface texture (no separate cloud sphere).
 - Manual fire commands are deterministic under identical command schedules, but the existing replay feature reruns the initial battle configuration and does not record/reapply interactive order history.
-- A warship's bridge (the Cockpit camera) is a modelled combat information centre with a crew of simple figures that do not move, and no shadows; fighters and Reapers keep their flat canopy and optic. The tactical display on its glass marks bearings truly while the ship is level and is off by the roll in a hard roll. Hulls heading away from "ahead" are drawn rolled, so from a bridge the planet may be overhead. Crossover and AU factions use the Alliance bridge.
+- A warship's bridge (the Cockpit camera) is a modelled combat information centre with a crew of simple figures whose motion is small and repeats, and no shadows; fighters and Reapers keep their flat canopy and optic. The tactical display on its glass marks bearings truly while the ship is level and is off by the roll in a hard roll. Crossover and AU factions use the Alliance bridge.
 - The black squares (one bad pixel spread by the bloom) are fixed at their known sources and guarded against in general, but the fix has been checked in software rendering only, not on a graphics card (`docs/apex/BLACK_SQUARES_2026-12-07.md`).
 - Beam cylinders are flat-shaded; very close to the camera they look like ribbons.
 - Level of detail hides detail meshes and glow sprites by distance and draws far ships as points; there are no intermediate simplified hull meshes, so mid-range ships still cost two draw calls each (about 590 draw calls for a 206-ship Final Battle in the tactical view).
 
-- The ARTEMIS long rail's ship fires at its target as any gun does; it does not choose a line with ships behind it. A carrier's fighters appear beside it: the Praetor's and the Alliance carrier's bays are drawn and not used. The Phantom raider's stealth is that it is hard to hit, not that it is hidden.
+- The ARTEMIS long rail's ship fires at its target as any gun does unless the player gives it a line (L, then a click). A carrier's fighters leave by and return to its bays, but the bays do not open and nothing is seen inside them. The Phantom raider's stealth is that it is hard to hit, not that it is hidden.
+- Under the player's helm a ship fights with its own guns at its own targets: the player steers and chooses the target, and does not pull a trigger. The helm is taken on the player's own side only.
+- Sound is synthesised and was rebuilt on 7 Dec 2026 without being listened to (the build session has no audio output): its levels and structure are tested, its sound is not.
+- Ships take up their rate of turn at once; they do not ease into and out of a turn.
 - Nuclear detonations: the external nuclear battery is carried by the six AU super-dreadnoughts only, not by canon hulls in any timeline; one pooled lamp lights hulls, so of two detonations at once one does; shafts of light through plating do not follow the hull's shape; no scarring is left.
 
 ## Simulation

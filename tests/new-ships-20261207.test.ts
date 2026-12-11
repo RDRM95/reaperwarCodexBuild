@@ -163,3 +163,36 @@ describe('the fighters, made more Mass Effect’s', () => {
     }
   });
 });
+
+describe('every navy has every size (the plan of 7 Dec, approved)', () => {
+  it('the asari have a fighter, in the line of their hulls, and the Destiny Ascension carries a wing of it', () => {
+    const fighter = SHIP_CLASSES.asari_fighter;
+    expect(fighter.role).toBe('fighter');
+    expect(fighter.designProvenance.provenance).toBe('CANON_INFERRED');
+    expect(hasModel('asari_fighter')).toBe(true);
+    // Better shielded than armoured, as asari ships are.
+    expect(fighter.barriers.value).toBeGreaterThan(fighter.hull.value);
+    expect(SHIP_CLASSES.destiny_ascension.fighterComplement).toEqual({ classId: 'asari_fighter', count: 12 });
+    // Swept hard back: its wing tips are well aft of its wing roots, and it carries no guns ahead of its nose.
+    const t = getShipTemplate('asari_fighter'), hull = new THREE.Box3().setFromObject(t.group.getObjectByName('hull')!), dark = new THREE.Box3().setFromObject(t.group.getObjectByName('hullDark')!);
+    expect(dark.max.z).toBeLessThan(hull.max.z);
+    expect(bounds('asari_fighter').size.x / bounds('asari_fighter').size.z).toBeGreaterThan(0.6);
+  });
+
+  it('the quarians have a frigate: a converted freighter, slower and tougher than a purpose-built one, under a half ring', () => {
+    const frigate = SHIP_CLASSES.quarian_frigate, alliance = SHIP_CLASSES.alliance_frigate;
+    expect(frigate.role).toBe('frigate');
+    expect(hasModel('quarian_frigate')).toBe(true);
+    expect(isShipAllowedInRules(frigate, STRICT_LORE)).toBe(true);
+    expect(frigate.maxSpeed.value).toBeLessThan(alliance.maxSpeed.value);
+    expect(frigate.hull.value).toBeGreaterThan(alliance.hull.value);
+    expect(bounds('quarian_frigate').size.z).toBeCloseTo(frigate.lengthM.value / 100, 1);
+    // The half ring stands over its back: the model is much taller above its centre line than below it.
+    const { box } = bounds('quarian_frigate');
+    expect(box.max.y).toBeGreaterThan(-box.min.y * 1.6);
+    // Every organic navy now has a fighter and a frigate.
+    for (const faction of ['alliance', 'turian', 'asari', 'salarian', 'quarian', 'cerberus']) {
+      for (const role of ['fighter', 'frigate']) expect(SHIP_CLASS_LIST.some((c) => c.faction === faction && c.role === role), `${faction} ${role}`).toBe(true);
+    }
+  });
+});

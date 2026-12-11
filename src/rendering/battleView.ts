@@ -24,7 +24,8 @@ import { InteriorView } from './interior/interiorView';
 import { weaponBeamOrigin, weaponFlashPose } from './weaponFlash';
 import { weaponWorldOffset } from '@/simulation/fireControl';
 import { primaryGunneryMount,isMainGunShot,gunneryFrame } from './gunnery';
-import { attitudeOffset, drawnUp, turnBank } from './attitude';
+import { attitudeOffset, drawnUp, hullAttitude, turnBank } from './attitude';
+import { buildPlume, plumeMaterial } from './plumes';
 import { animateReaperRig, captureReaperRig, isArticulatedReaper, selectReaperRigDetail, type ReaperRig } from './reaperMotion';
 import { collectLimbs } from './breakup';
 import { deathLight, deathList, isStagedDeath } from './deathSequence';
@@ -45,6 +46,8 @@ export interface ShipVisual {
   ship: ShipState;
   built: BuiltShip;
   glows: THREE.Sprite[];
+  /** The light its drives throw astern (plumes.ts): one mesh for all of them. Reapers have none. */
+  plume?: THREE.Mesh;
   dying?: { timer: number; plan: DestructionPlan; next: number; shown: boolean; seamBase?: number[]; glowBase?: number[] };
   removed: boolean;
   /** Whether the hull has its own materials (made the first time it is hurt). */
@@ -113,6 +116,9 @@ export class BattleView {
   readonly scene = new THREE.Scene();
   readonly rig: CameraRig;
   readonly effects = new EffectsSystem();
+  /** One plume material for each colour of drive, shared by every ship of it; and the clock their shiver runs by. */
+  private readonly plumeMaterials = new Map<number, THREE.ShaderMaterial>();
+  private readonly plumeClock = { seconds: 0 };
   readonly instances = new InstancedFleet();
   private readonly MAX_HERO_VISUALS = 96;
   private readonly frustum = new THREE.Frustum();
@@ -172,7 +178,6 @@ export class BattleView {
   private readonly tmpA = new THREE.Vector3();
   private readonly tmpB = new THREE.Vector3();
   private readonly tmpQ = new THREE.Quaternion();
-  private readonly fwd = new THREE.Vector3(0, 0, 1);
   settings: GraphicsSettings;
   private eventQueue: BattleEvent[] = [];
   /** Shared point cloud for ships beyond mesh range (one draw call). */
@@ -336,10 +341,20 @@ export class BattleView {
         glows.push(sp);
       });
     }
+    // A plume astern of every drive. A Reaper's drives throw none: it is moved by something that shows no flame.
+    let plume: THREE.Mesh | undefined;
+    if (this.settings.showEngineGlow && ship.faction !== 'reaper' && built.engineNodes.length) {
+      const colour = getFaction(ship.faction).engineColourHex;
+      let material = this.plumeMaterials.get(colour);
+      if (!material) { material = plumeMaterial(colour, this.bloom !== undefined); this.plumeMaterials.set(colour, material); }
+      const size = engineGlowSize(built.lengthUnits, ship.role, false);
+      plume = buildPlume(built.engineNodes, built.engineNodes.map((_, i) => size * (built.glowScales?.[i] ?? 1)), material, this.plumeClock);
+      built.group.add(plume);
+    }
     built.group.name = ship.id;
     built.group.userData.shipId = ship.id;
     this.scene.add(built.group);
-    v = { ship, built, glows, removed: false, tinted: false, lod: 'full',
+    v = { ship, built, glows, plume, removed: false, tinted: false, lod: 'full',
       reaperRig: isArticulatedReaper(ship) ? captureReaperRig(built.group, ship.id) : undefined };
     this.visuals.set(ship.id, v);
     this.placeVisual(v, 1);
@@ -355,8 +370,7 @@ export class BattleView {
       (s.prevPos.z + (s.pos.z - s.prevPos.z) * alpha) * KM,
     );
     this.tmpA.set(s.prevHeading.x + (s.heading.x - s.prevHeading.x) * alpha, s.prevHeading.y + (s.heading.y - s.prevHeading.y) * alpha, s.prevHeading.z + (s.heading.z - s.prevHeading.z) * alpha).normalize();
-    this.tmpQ.setFromUnitVectors(this.fwd, this.tmpA);
-    g.quaternion.copy(this.tmpQ);
+    hullAttitude(this.tmpA, g.quaternion);
     // Engine exhaust is driven by commanded acceleration, not current speed.
     // Coasting / disabled engines retain only a dim idle lens.
     const output=THREE.MathUtils.clamp(s.engineThrust??0.5,0,1);
@@ -364,6 +378,8 @@ export class BattleView {
       const material=glow.material as THREE.SpriteMaterial;
       material.opacity=s.inertialCoast?.12:(.22+.62*Math.sqrt(output));
     }
+    // The plume follows the thrust asked of the drives, less what their damage has cost them.
+    if (v.plume) v.plume.userData.thrust = s.inertialCoast ? 0 : output * (0.3 + 0.7 * s.subsystems.engines);
 
     // Controlled ME-style turns: fighter banking, mild escort corrections,
     // and heavy Reapers/dreadnoughts staying essentially level.
@@ -392,13 +408,14 @@ export class BattleView {
     const g = v.built.group;
     g.visible = level !== 'point';
     for (const child of g.children) {
-      if ((child as THREE.Sprite).isSprite) child.visible = level === 'full';
+      if ((child as THREE.Sprite).isSprite || child.name === 'plume') child.visible = level === 'full';
       else if (DETAIL_MESH_NAMES.has(child.name)) child.visible = level === 'full';
     }
   }
 
   update(dt: number, alpha: number): void {
     this.alpha = alpha;
+    this.plumeClock.seconds += dt;
     this.surfaceCasts = 0;
     this.warmDamageShaders();
     this.processEvents();
@@ -511,6 +528,9 @@ export class BattleView {
       const speedFrac = Math.min(1, Math.hypot(ship.vel.x, ship.vel.y, ship.vel.z) / Math.max(.01, ship.maxSpeed));
       if (level === 'full') for (const gl of v.glows)
         (gl.material as THREE.SpriteMaterial).opacity = .35 + .6 * speedFrac * ship.subsystems.engines;
+      // A ship holding its speed asks little of its drives, but they are lit: its plume is drawn for the way it
+      // has on as well as for the thrust it is asking for.
+      if (v.plume && level === 'full' && !ship.inertialCoast) v.plume.userData.thrust = Math.max(v.plume.userData.thrust as number, 0.62 * speedFrac * (0.3 + 0.7 * ship.subsystems.engines));
       const hullFrac = ship.hull / ship.maxHull;
       if (!v.damage && hullFrac < DAMAGE_LEVELS[0] && ship.role !== 'fighter') this.ensureDamage(v);
       if (v.damage) this.showDamage(v, hullFrac, dt, level === 'full');
@@ -762,6 +782,7 @@ export class BattleView {
     for (const { mat, base } of v.lightMats ?? []) mat.emissiveIntensity = base * look.lights;
     for (const { mat, base } of v.driveMats ?? []) mat.emissiveIntensity = base * look.drive;
     if (look.drive < 1) for (const gl of v.glows) (gl.material as THREE.SpriteMaterial).opacity *= look.drive;
+    if (v.plume) v.plume.userData.fade = look.drive;
     if (ship.role === 'fighter') return;
     const wounds = woundCount(damage);
     if (wounds < look.wounds && (v.scars ?? 0) < look.wounds + 4 && this.surfaceCasts < SURFACE_CASTS_A_FRAME) {
@@ -878,6 +899,7 @@ export class BattleView {
       for (const { mat, base } of v.lightMats ?? []) mat.emissiveIntensity = base * fail;
       for (const { mat, base } of v.driveMats ?? []) mat.emissiveIntensity = base * fail;
       v.glows.forEach((gl, i) => { (gl.material as THREE.SpriteMaterial).opacity = (d.glowBase?.[i] ?? 0) * fail; });
+      if (v.plume) v.plume.userData.fade = fail;
       // A craft out of control leaves its fire behind it.
       if (plan.style === 'spiral') this.effects.trail(this.tmpC.set(0, 0, -length * 0.45).applyQuaternion(group.quaternion).add(group.position).clone(), drift, Math.max(0.12, length * 0.55));
     }
@@ -910,6 +932,7 @@ export class BattleView {
     const pos = group.position.clone();
     const vel = new THREE.Vector3(ship.vel.x, ship.vel.y, ship.vel.z).multiplyScalar(KM * 0.5);
     for (const gl of v.glows) gl.visible = false;
+    if (v.plume) v.plume.visible = false;
     let sections = 0;
     if (d.shown && plan.sections.length && group.visible) {
       const damage = this.ensureDamage(v);
@@ -1426,6 +1449,8 @@ export class BattleView {
     this.bloom?.dispose();
     this.interior?.dispose();
     this.effects.dispose();
+    for (const material of this.plumeMaterials.values()) material.dispose();
+    this.plumeMaterials.clear();
     this.endPrewarm(false);
     this.instances.dispose();
     this.glowTex.dispose();
@@ -1433,6 +1458,7 @@ export class BattleView {
     this.scene.environment?.dispose();
     for (const v of this.visuals.values()) {
       for (const glow of v.glows) glow.material.dispose();
+      v.plume?.geometry.dispose();
       if (v.damage) disposeHullDamage(v.damage);
     }
     this.farPoints.geometry.dispose();

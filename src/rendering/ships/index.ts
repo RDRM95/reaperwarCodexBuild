@@ -4,10 +4,10 @@ import { buildNormandySR1 } from './normandySR1';
 import { buildAxiomAncient, buildAxiomWarden, buildExileArk, buildExileRaider, buildCompactSiege, buildCompactGunship } from './expansion';
 import { buildAllianceAegis, buildAllianceAgincourt, buildAllianceCruiser, buildAllianceDreadnought, buildAllianceOmaha, buildAllianceTitan, buildAllianceValkyrie, buildCerberusCruiser, buildCerberusDreadnought, buildCerberusOmaha } from './humanLine';
 import { buildAllianceCarrier, buildAllianceFighter, buildAllianceFrigate } from './alliance';
-import { buildAsariCruiser, buildAsariDreadnought, buildAsariFrigate, buildDestinyAscension } from './asari';
+import { buildAsariCruiser, buildAsariDreadnought, buildAsariFighter, buildAsariFrigate, buildDestinyAscension } from './asari';
 import { buildCerberusFighter, buildCerberusFrigate, buildCerberusPhantom } from './cerberus';
 import { buildGethCruiser, buildGethDreadnought, buildGethFighter, buildGethFrigate } from './geth';
-import { buildQuarianCruiser, buildQuarianFighter, buildQuarianHeavy, buildQuarianLiveship } from './quarian';
+import { buildQuarianCruiser, buildQuarianFighter, buildQuarianFrigate, buildQuarianHeavy, buildQuarianLiveship } from './quarian';
 import { buildHarbinger, buildReaperAscendant, buildReaperCapital, buildReaperDestroyer } from './reaper';
 import { buildReaperOculus } from './oculus';
 import { buildSalarianCruiser, buildSalarianDreadnought, buildSalarianFighter, buildStgFrigate } from './salarian';
@@ -49,6 +49,7 @@ const BUILDERS: Record<string, () => BuiltShip> = {
   asari_dreadnought: buildAsariDreadnought,
   asari_cruiser: buildAsariCruiser,
   asari_frigate: buildAsariFrigate,
+  asari_fighter: buildAsariFighter,
   destiny_ascension: buildDestinyAscension,
   salarian_dreadnought: buildSalarianDreadnought,
   salarian_cruiser: buildSalarianCruiser,
@@ -67,6 +68,7 @@ const BUILDERS: Record<string, () => BuiltShip> = {
   quarian_liveship: buildQuarianLiveship,
   quarian_heavy: buildQuarianHeavy,
   quarian_cruiser: buildQuarianCruiser,
+  quarian_frigate: buildQuarianFrigate,
   quarian_fighter: buildQuarianFighter,
   reaper_oculus: buildReaperOculus,
   reaper_capital: buildReaperCapital,
