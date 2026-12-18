@@ -107,7 +107,8 @@ describe('an external warhead against a barrier', () => {
     expect(out.barrierDamage).toBeCloseTo(torpedo.damage * 0.25, 6);
     expect(target.barriers).toBeCloseTo(barriers - torpedo.damage * 0.25, 6);
     expect(out.hullDamage).toBeGreaterThan(0);
-    for (const w of Object.values(WEAPONS)) if (w.id !== 'nuclear_battery') expect(w.barrierOverload, w.id).toBeUndefined();
+    // (The UNSC's two nuclear weapons overload a shield as the battery does: data/haloUnsc.ts, tests/halo-unsc.test.ts.)
+    for (const w of Object.values(WEAPONS)) if (w.id !== 'nuclear_battery' && w.id !== 'unsc_shiva' && w.id !== 'unsc_hornet_mine') expect(w.barrierOverload, w.id).toBeUndefined();
   });
 });
 
