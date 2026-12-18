@@ -44,6 +44,26 @@ export function buildReaperOculus(): BuiltShip {
   aperture.translate(0, 0, 0.078);
   parts.windows.push(aperture);
 
+  // Codex (Collectors: Oculi): "three apertures hold long-range sensors, around one large central lens". And the
+  // body is wrapped in curved rib-like rings, as the wiki's pictures show it (the owner's reference of 18 Dec 2026).
+  for (let i = 0; i < 3; i++) {
+    const a = Math.PI / 2 + i * (Math.PI * 2 / 3);
+    const sensor = new THREE.TorusGeometry(0.0065, 0.0026, 5, 10);
+    sensor.translate(Math.cos(a) * 0.044, Math.sin(a) * 0.044, 0.05);
+    parts.accent.push(sensor);
+    const glass = new THREE.SphereGeometry(0.0048, 8, 6);
+    glass.scale(1, 1, 0.5);
+    glass.translate(Math.cos(a) * 0.044, Math.sin(a) * 0.044, 0.05);
+    parts.windows.push(glass);
+  }
+  for (const [z, r, tilt] of [[-0.004, 0.0775, 0.16], [-0.036, 0.071, -0.2]] as const) {
+    const rib = new THREE.TorusGeometry(r, 0.0042, 5, 22);
+    rib.scale(1.12, 0.92, 1);
+    rib.rotateX(tilt);
+    rib.translate(0, 0, z);
+    parts.hullDark.push(rib);
+  }
+
   // Compact aft manoeuvre assembly, not the long fins of an organic fighter.
   for (const side of [-1, 1]) {
     parts.hullDark.push(at(taperedBox(0.022, 0.020, 0.065, 0.35, 0.92),

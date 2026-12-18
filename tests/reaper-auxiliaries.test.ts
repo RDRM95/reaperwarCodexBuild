@@ -5,6 +5,7 @@ import { BattleSimulation, OCULUS_FLEET_LIMIT, OCULUS_SHIP_LIMIT } from '@/simul
 import { buildCustomBattle, buildScenario } from '@/scenarios';
 import { OCULUS_DEFAULT, OCULUS_PER_SHIP, withOculus } from '@/scenarios/oculus';
 import { getPreset } from '@/timelines/presets';
+import { applyRulesToWeapon } from '@/timelines/rules';
 import { isShipAllowedInRules } from '@/timelines/lore';
 import { getShipTemplate } from '@/rendering/ships';
 import { isArticulatedReaper } from '@/rendering/reaperMotion';
@@ -68,7 +69,7 @@ describe('the Reapers\' other vessels', () => {
   it('transports and processor ships say that their shapes are adaptations, and carry point defence only', () => {
     for (const id of ['reaper_transport', 'reaper_processor'] as const) {
       const cls = SHIP_CLASSES[id];
-      expect(cls.designProvenance.note ?? JSON.stringify(cls.designProvenance)).toMatch(/adaptation/);
+      expect(JSON.stringify(cls.designProvenance)).toMatch(/adaptation/);
       expect(cls.hardpoints.every(h => WEAPONS[h.weaponId].antiSmall)).toBe(true);
     }
   });
@@ -79,6 +80,41 @@ describe('the Reapers\' other vessels', () => {
     expect(c.hardpoints.some(h => h.weaponId === 'collector_particle_beam')).toBe(true);
     expect(c.fighterComplement?.classId).toBe('reaper_oculus');
     expect(WEAPONS.collector_particle_beam.damage).toBeLessThan(WEAPONS[cap.hardpoints[0].weaponId].damage);
+  });
+  it('the Collector beam is not stopped by a barrier, bears in several directions, and kills a frigate in a few shots', () => {
+    // The owner's canon reference (18 Dec 2026): it "ignores kinetic barriers and can critically damage an Alliance
+    // frigate in a few shots", and "can fire in several directions".
+    const beam = WEAPONS.collector_particle_beam;
+    expect(beam.barrierFactor).toBe(0);
+    expect(beam.arc).toBeGreaterThanOrEqual(120);
+    const cls = SHIP_CLASSES.collector_cruiser;
+    expect(applyRulesToWeapon(beam, cls.faction, cls, getPreset('canon_me3'), WEAPONS).barrierEfficiencyMultiplier).toBe(0);
+    // A barrier-stopped weapon of the same damage type keeps its factor.
+    const reaper = SHIP_CLASSES.reaper_destroyer;
+    expect(applyRulesToWeapon(WEAPONS.reaper_destroyer_beam, reaper.faction, reaper, getPreset('canon_me3'), WEAPONS).barrierEfficiencyMultiplier).toBe(1);
+    const shots: number[] = [];
+    for (const seed of [1, 2, 3]) {
+      const sim = new BattleSimulation(buildCustomBattle({ seed, rulesId: 'canon_me3', environment: 'deep_space', startingDistanceKm: 30, maxDuration: 300,
+        sideA: { faction: 'alliance', name: 'Frigate', formation: 'line_abreast', counts: { alliance_frigate: 1 } },
+        sideB: { faction: 'reaper', name: 'Collectors', formation: 'strike_wedge', counts: { collector_cruiser: 1 } } }));
+      const frigate = sim.ships.find(s => s.classId === 'alliance_frigate')!;
+      let barrierWhenHullFirstHurt = -1;
+      while (!sim.result && frigate.alive && sim.time < 300) {
+        sim.step();
+        if (barrierWhenHullFirstHurt < 0 && frigate.hull < frigate.maxHull) barrierWhenHullFirstHurt = frigate.barriers / frigate.maxBarriers;
+      }
+      expect(frigate.alive).toBe(false);
+      // Its hull was being cut while its barriers still stood.
+      expect(barrierWhenHullFirstHurt).toBeGreaterThan(0.5);
+      shots.push(sim.events.filter(e => e.type === 'weapon_fired' && (e as { weaponId?: string }).weaponId === 'collector_particle_beam').length);
+    }
+    for (const n of shots) { expect(n).toBeGreaterThanOrEqual(2); expect(n).toBeLessThanOrEqual(6); }
+  });
+  it('the Oculus has its three sensor apertures and the Collector cruiser its flank eyes, and what canon does not state is said to be the simulator\'s', () => {
+    expect(SHIP_CLASSES.collector_cruiser.description).toMatch(/simulator's choice/);
+    for (const id of ['reaper_transport', 'reaper_processor'] as const) expect(JSON.stringify(SHIP_CLASSES[id].designProvenance)).toMatch(/adaptation/);
+    expect(SHIP_CLASSES.reaper_processor.description).toMatch(/slaughter ship/i);
+    expect(SHIP_CLASSES.reaper_transport.description).toMatch(/husks/);
   });
   it('each has a model of its class\'s length with the five meshes, and the Collector hull is not treated as Reaper-built', () => {
     for (const id of NEW) {

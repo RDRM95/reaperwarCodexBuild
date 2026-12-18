@@ -31,7 +31,7 @@ const about = (g: THREE.BufferGeometry, radius: number, angle: number): THREE.Bu
 /**
  * Collector cruiser. Six long plates of rough rock round the axis, no two the same length, each drawn to a point:
  * the bow is their points with the mouth open between them, and the particle beam is fired from the mouth. Dark
- * structure under the plates with green light in the seams between them. Aft, bare machinery: a ring on spokes,
+ * structure under the plates with green light in the seams between them; eye-shaped weapons on the flanks. Aft, bare machinery: a ring on spokes,
  * spines standing out from it, a hub, and one drive.
  */
 export function buildCollectorCruiser(): BuiltShip {
@@ -53,6 +53,15 @@ export function buildCollectorCruiser(): BuiltShip {
   // The core the plates stand round, and the mouth: lit from within.
   add('hullDark', at(zCylinder(0.03, 0.05, 0.6, 12), 0, 0, -0.02));
   add('windows', at(zCylinder(0.02, 0.026, 0.006, 12), 0, 0, 0.284));
+  // The eye-shaped weapons on its flanks, its point defence (Mass Effect Wiki, Collector Cruiser: "leaf-shaped pods
+  // with a green central lens ringed by petal-like plates", as the owner's reference of 18 Dec 2026 reads the
+  // picture). Two a side, standing proud of the plates.
+  for (const side of [-1, 1]) for (const z of [0.1, -0.08]) {
+    const eye = (g: THREE.BufferGeometry): THREE.BufferGeometry => g.rotateY(side * Math.PI / 2).translate(side * 0.094, 0.004, z);
+    add('hullDark', eye(zCylinder(0.026, 0.03, 0.012, 10)));
+    add('windows', eye(zCylinder(0.011, 0.011, 0.004, 10).translate(0, 0, 0.008)));
+    for (let k = 0; k < 6; k++) add('accent', eye(new THREE.BoxGeometry(0.012, 0.02, 0.004).translate(0, 0.022, 0.007).rotateZ((k / 6) * Math.PI * 2)));
+  }
   // The stern: a ring on eight spokes, a spine standing out from the ring over each, a hub, and the drive.
   const ringZ = -0.36, R = 0.125;
   add('accent', new THREE.TorusGeometry(R, 0.011, 6, 28).translate(0, 0, ringZ));

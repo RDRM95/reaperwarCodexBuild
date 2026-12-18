@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — the Reaper fleet checked against the owner's canon reference
+
+- The Collector cruiser's particle beam now ignores kinetic barriers, bears over a wide arc and fires short shots often, as the reference has it; the hull gains its eye-shaped flank weapons. The Oculus gains its three sensor apertures and rib rings.
+- Entries for the Collector cruiser, troop transport, processor ship, Oculus and Harbinger are rewritten from the reference and say what canon states and what is the simulator's.
+- Measured and not changed: a Reaper destroyer beats a cruiser every time, which the Codex contradicts. See `docs/apex/REAPER_CANON_CHECK_2026-12-18.md`.
+
 ## Unreleased — more Oculus, and the Reapers' other ships
 
 - Oculus: a battle started from the game gives the Reapers eight from each capital ship, Harbinger and Collector cruiser, under any rules. Before, they flew only under Reaper Hardcore rules, four a capital ship. Settings → Reaper Oculus chooses by the rules, wings (8) or swarm (16); a Reaper fleet in Custom Battle can be given its own number, up to 24 a ship.

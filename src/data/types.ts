@@ -99,6 +99,11 @@ export interface WeaponDef {
    * its line, and a hull behind is struck if its plating is within `spread` km of that line.
    */
   pierce?: { hulls: number; keep: number; spread: number };
+  /**
+   * The share of a kinetic barrier's usual stopping power that it keeps against this weapon (1 when unset). At 0
+   * the weapon is not stopped by a barrier at all, and does not wear it down: its whole strike is on the hull.
+   */
+  barrierFactor?: number;
   /** Its own family's look and sound, where its kind's would be wrong (see WeaponSignature). Unset: its kind's. */
   signature?: WeaponSignature;
   /** Whether this weapon can target fighters/missiles. */

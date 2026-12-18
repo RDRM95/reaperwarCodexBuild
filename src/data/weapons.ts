@@ -283,21 +283,26 @@ export const WEAPONS: Record<string, WeaponDef> = {
     name: 'Collector particle beam',
     kind: 'reaper_beam',
     damageType: 'reaper_beam',
-    // Between a destroyer's beam and a capital ship's: the weapon that cut the first Normandy apart in passes.
-    damage: 900,
-    cooldown: 8.5,
+    // The owner's canon reference (18 Dec 2026, Mass Effect Wiki, Collector Cruiser page, editors' text): it "ignores
+    // kinetic barriers", "can critically damage an Alliance frigate in a few shots", fires "in several directions",
+    // as "rapid repeated shots or as one heavy blast". So: no barrier stops it, it bears over a wide arc, and it
+    // fires short shots often. Measured over six seeds, an Alliance frigate is destroyed by between its second and
+    // its sixth shot, most often its fourth.
+    damage: 520,
+    cooldown: 3.4,
     range: 42,
     projectileSpeed: Infinity,
     accuracy: 0.9,
     penetration: 1.0,
-    beamDuration: 2.2,
+    beamDuration: 1.0,
+    barrierFactor: 0,
     heat: 0,
     antiSmall: false,
     antiCapital: true,
-    arc: 50,
+    arc: 150,
     provenance: inferred(
-      'The Collector cruiser\'s main weapon is a particle beam fired from the mouth of its hull; it destroyed the SSV Normandy SR-1 (Mass Effect 2).',
-      'Mass Effect 2 opening and Collector ship missions. Figures SIMULATION_ESTIMATE.',
+      'The Collector cruiser\'s main weapon is a large particle beam that ignores kinetic barriers and fires in several directions; it destroyed the SSV Normandy SR-1 (Mass Effect 2).',
+      'Mass Effect Wiki, Collector Cruiser (editors\' text; no Codex entry covers the ship), as read for the owner\'s reference of 18 Dec 2026. Figures SIMULATION_ESTIMATE.',
     ),
   },
   reaper_point_defence: {

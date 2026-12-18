@@ -310,7 +310,7 @@ export function applyRulesToWeapon(
     cooldown: (rules.strictLore && w.id === 'alliance_dn_main' ? 2 : w.cooldown) / t.fireRate,
     accuracy: Math.min(0.99, w.accuracy * t.accuracy),
     armourBypass: hades ? 0.5 : 0,
-    barrierEfficiencyMultiplier: hades ? 0.6 : 1,
+    barrierEfficiencyMultiplier: (hades ? 0.6 : 1) * (w.barrierFactor ?? 1),
     internalWarheadFraction: hades ? 0.35 : 0,
     substitutedFrom,
   };

@@ -17,3 +17,6 @@ scripts/_*
 
 # The one-file build (scripts/standalone-build.mjs).
 dist-standalone/
+
+# Parallel work checkouts.
+.claude/worktrees/
