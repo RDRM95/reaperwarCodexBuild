@@ -107,7 +107,8 @@ describe('an external warhead against a barrier', () => {
     expect(out.barrierDamage).toBeCloseTo(torpedo.damage * 0.25, 6);
     expect(target.barriers).toBeCloseTo(barriers - torpedo.damage * 0.25, 6);
     expect(out.hullDamage).toBeGreaterThan(0);
-    for (const w of Object.values(WEAPONS)) if (w.id !== 'nuclear_battery') expect(w.barrierOverload, w.id).toBeUndefined();
+    // Nor any other weapon in the catalogue, but those made to do it and marked so: an overload torpedo (18 Dec 2026).
+    for (const w of Object.values(WEAPONS)) if (w.id !== 'nuclear_battery' && w.signature !== 'overload') expect(w.barrierOverload, w.id).toBeUndefined();
   });
 });
 
