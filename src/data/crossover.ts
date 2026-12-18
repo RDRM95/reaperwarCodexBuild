@@ -69,25 +69,25 @@ function weapon(id: string, name: string, values: Partial<WeaponDef>, note = CRO
 
 export const CROSSOVER_WEAPONS: Record<string, WeaponDef> = {
   unsc_mac: weapon('unsc_mac', 'UNSC cruiser MAC (crossover estimate)', {
-    damage: 2600, cooldown: 9, range: 72, projectileSpeed: 40, penetration: 1.05, heat: 24,
+    signature: 'mac', damage: 2600, cooldown: 9, range: 72, projectileSpeed: 40, penetration: 1.05, heat: 24,
   }),
   unsc_super_mac: weapon('unsc_super_mac', 'Infinity heavy MAC (crossover estimate)', {
-    damage: 11000, cooldown: 12, range: 90, projectileSpeed: 48, penetration: 1.35, heat: 32, arc: 10,
+    signature: 'mac', damage: 11000, cooldown: 12, range: 90, projectileSpeed: 48, penetration: 1.35, heat: 32, arc: 10,
   }),
   unsc_archer: weapon('unsc_archer', 'UNSC Archer missile battery (crossover estimate)', {
-    kind: 'missile', damageType: 'warhead', damage: 520, cooldown: 9, range: 65,
+    signature: 'archer', kind: 'missile', damageType: 'warhead', damage: 520, cooldown: 9, range: 65,
     projectileSpeed: 5.5, missileHp: 90, magazine: 24, penetration: 0.7, accuracy: 0.78, heat: 7, arc: 360,
   }, `${CROSSOVER_CONVERSION_NOTE} The 360-degree engagement envelope represents vertical/pod launch followed by missile guidance, not a fixed broadside gun barrel.`),
   covenant_plasma_lance: weapon('covenant_plasma_lance', 'Covenant energy projector (crossover estimate)', {
-    kind: 'thanix', damageType: 'thanix_stream', damage: 1400, cooldown: 8.5, beamDuration: 2,
+    signature: 'energy_projector', kind: 'thanix', damageType: 'thanix_stream', damage: 1400, cooldown: 8.5, beamDuration: 2,
     range: 74, projectileSpeed: Infinity, penetration: 1.1, heat: 27, arc: 18,
   }),
   covenant_heavy_lance: weapon('covenant_heavy_lance', 'Assault-carrier energy projector (crossover estimate)', {
-    kind: 'thanix', damageType: 'thanix_stream', damage: 3600, cooldown: 10, beamDuration: 2.6,
+    signature: 'energy_projector', kind: 'thanix', damageType: 'thanix_stream', damage: 3600, cooldown: 10, beamDuration: 2.6,
     range: 92, projectileSpeed: Infinity, penetration: 1.3, heat: 34, arc: 18,
   }),
   covenant_plasma_torpedo: weapon('covenant_plasma_torpedo', 'Covenant plasma torpedo (crossover estimate)', {
-    kind: 'missile', damageType: 'warhead', damage: 1500, cooldown: 11, range: 74,
+    signature: 'plasma_torpedo', kind: 'missile', damageType: 'warhead', damage: 1500, cooldown: 11, range: 74,
     projectileSpeed: 4.8, missileHp: 180, magazine: 20, penetration: 1.05, accuracy: 0.8, heat: 12, arc: 270,
   }, `${CROSSOVER_CONVERSION_NOTE} Each guided plasma bank has an estimated 270-degree engagement envelope including forward targets; this does not widen the fixed energy projector.`),
   wh_macro_cruiser: weapon('wh_macro_cruiser', 'Cruiser macrobattery (crossover estimate)', {

@@ -1,6 +1,10 @@
 import { canon, estimate, inferred } from '@/core/provenance';
 import { CROSSOVER_WEAPONS } from './crossover';
 import { SANDBOX_WEAPONS } from './auFactions';
+import { ALLIANCE_EXPANSION_WEAPONS } from './allianceExpansion';
+import { CERBERUS_EXPANSION_WEAPONS } from './cerberusExpansion';
+import { UNSC_EXPANSION_WEAPONS } from './haloUnsc';
+import { COVENANT_EXPANSION_WEAPONS } from './haloCovenant';
 import type { DamageType, WeaponDef } from './types';
 
 /**
@@ -847,6 +851,10 @@ export const WEAPONS: Record<string, WeaponDef> = {
   },
   ...CROSSOVER_WEAPONS,
   ...SANDBOX_WEAPONS,
+  ...ALLIANCE_EXPANSION_WEAPONS,
+  ...CERBERUS_EXPANSION_WEAPONS,
+  ...UNSC_EXPANSION_WEAPONS,
+  ...COVENANT_EXPANSION_WEAPONS,
 };
 
 export const WEAPON_LIST: WeaponDef[] = Object.values(WEAPONS);

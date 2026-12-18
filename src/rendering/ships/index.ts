@@ -18,6 +18,10 @@ import { plateHull } from '../plating';
 import { healNormals } from '../geometry';
 import { buildChaosDesolator, buildChaosMurder, buildImperiumLunar, buildImperiumRetribution } from './crossover';
 import { buildCovenantCas, buildCovenantCcs, buildUnscInfinity, buildUnscMarathon } from './halo';
+import { ALLIANCE_EXPANSION_BUILDERS } from './allianceExpansion';
+import { CERBERUS_EXPANSION_BUILDERS } from './cerberusExpansion';
+import { UNSC_EXPANSION_BUILDERS } from './haloUnsc';
+import { COVENANT_EXPANSION_BUILDERS } from './haloCovenant';
 import { buildPastCycleCruiser, buildPastCycleDreadnought, buildPlayerCivCruiser, buildPlayerCivDreadnought, buildProtheanCruiser, buildProtheanDreadnought, buildSkynetHarvester, buildSkynetHunter } from './auHumanity';
 
 export type { BuiltShip } from './types';
@@ -95,6 +99,10 @@ const BUILDERS: Record<string, () => BuiltShip> = {
   player_civ_dreadnought: buildPlayerCivDreadnought,
   skynet_hunter: buildSkynetHunter,
   skynet_harvester: buildSkynetHarvester,
+  ...ALLIANCE_EXPANSION_BUILDERS,
+  ...CERBERUS_EXPANSION_BUILDERS,
+  ...UNSC_EXPANSION_BUILDERS,
+  ...COVENANT_EXPANSION_BUILDERS,
 };
 
 /** A model is drawn at its stated length to within this share of it. */

@@ -2,6 +2,10 @@ import { canon, estimate, inferred } from '@/core/provenance';
 import type { ShipClassDef } from './types';
 import { CROSSOVER_SHIPS } from './crossover';
 import { SANDBOX_SHIPS } from './auFactions';
+import { ALLIANCE_EXPANSION_SHIPS } from './allianceExpansion';
+import { CERBERUS_EXPANSION_SHIPS } from './cerberusExpansion';
+import { UNSC_EXPANSION_SHIPS } from './haloUnsc';
+import { COVENANT_EXPANSION_SHIPS } from './haloCovenant';
 
 /** Invented tuning for an explicitly alternate-universe hull, not a lore measurement. */
 const auEstimate = (value: number) => ({ value, provenance: 'AU_MODIFIED' as const, note: 'AU simulation estimate; not a canonical specification.' });
@@ -1472,6 +1476,10 @@ export const SHIP_CLASSES: Record<string, ShipClassDef> = {
   },
   ...CROSSOVER_SHIPS,
   ...SANDBOX_SHIPS,
+  ...ALLIANCE_EXPANSION_SHIPS,
+  ...CERBERUS_EXPANSION_SHIPS,
+  ...UNSC_EXPANSION_SHIPS,
+  ...COVENANT_EXPANSION_SHIPS,
 };
 
 export const getShipClass = (id: string): ShipClassDef => {
