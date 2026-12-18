@@ -427,6 +427,31 @@ export const AU_CHAPTERS:readonly AUChapter[]=[
     b:f('reaper','Reaper column','capital_column','reaper_capital=14,reaper_destroyer=60')
   },
   {
+    id:'alliance_orbital_line',
+    name:'ALLIANCE — The Orbital Line',
+    subtitle:'Emplacements and a home squadron hold Earth orbit',
+    era:'2186 CE · Apex AU',category:'apex',rules:'canon_me3',
+    environment:'earth_orbit',distance:140,maxDuration:560,
+    description:'What the Alliance puts in orbit that does not move: a defence station with its interceptors, four gun platforms each carrying a dreadnought\'s gun, and three torpedo platforms. Behind the line a home squadron with strike cruisers, an escort carrier and Javelin torpedo frigates. Two Reaper capital ships and their destroyers come in with Oculus out, and a second wave of destroyers two minutes behind them. The emplacements cannot manoeuvre and cannot retreat; measured apart, the line alone and the squadron alone each lose. Fictional Apex emplacements; the outcome is not scripted.',
+    objective:'Hold the orbital line: fight the squadron beside the emplacements, not ahead of them.',
+    a:f('alliance','Orbital line','line_abreast','alliance_orbital_station=1,alliance_defence_platform=4,alliance_torpedo_platform=3'),
+    extraA:[f('alliance','Home squadron','line_abreast','alliance_dreadnought=2,alliance_strike_cruiser=2,alliance_cruiser=4,alliance_escort_carrier=1,alliance_frigate_javelin=6,alliance_frigate=6')],
+    b:{...f('reaper','Reaper assault','strike_wedge','reaper_capital=2,reaper_destroyer=5'),oculus:6},
+    extraB:[f('reaper','Second wave','strike_wedge','reaper_destroyer=4',undefined,120)]
+  },
+  {
+    id:'cerberus_cronos_outer_defences',
+    name:'CERBERUS — Cronos Station, the Outer Defences',
+    subtitle:'The Alliance goes in against emplacements and a station squadron',
+    era:'2186 CE · Apex AU',category:'cerberus',rules:'canon_me3',
+    environment:'deep_space',distance:110,maxDuration:480,
+    description:'The assault on Cerberus\'s headquarters, as this simulator stages its approaches: Guardian gun platforms and Engineer sentry batteries, which do not move, with a station squadron beside them: a Centurion strike carrier, two Atlas heavy cruisers with Cerberus-built Thanix cannon, and Nemesis frigates whose torpedoes bring barriers down. Cronos Station and the assault are canon; these emplacements and ships are fictional Apex designs. The outcome is not scripted; measured, the Alliance wins at the cost of about half its fleet.',
+    objective:'Break the outer defences. The emplacements out-hit anything that sits in front of them: bring weight, and do not let the Nemesis frigates strip your dreadnoughts unanswered.',
+    a:f('alliance','Assault group','strike_wedge','alliance_dreadnought=3,alliance_cruiser=10,alliance_frigate=16,alliance_carrier=1'),
+    b:f('cerberus','Outer defences','line_abreast','cerberus_defence_platform=4,cerberus_sentry_battery=6'),
+    extraB:[f('cerberus','Station squadron','strike_wedge','cerberus_carrier=1,cerberus_atlas=2,cerberus_cruiser=3,cerberus_nemesis=2,cerberus_frigate=4')]
+  },
+  {
     id:'reaper_harvest_convoy',
     name:'REAPERS — The Harvest Convoy',
     subtitle:'Raiders against the ships a harvest is for',
