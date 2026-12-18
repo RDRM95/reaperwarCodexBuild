@@ -535,14 +535,16 @@ describe('the weapons, fired', () => {
       let run = 1;
       for (let i = 1; i < times.length; i++) {
         const gap = times[i] - times[i - 1];
-        // Within a burst the mount fires every 0.4 s or so; anything over 2 s is the rest after six.
-        if (gap < 2) run++; else { runs.push(run); rests.push(gap); run = 1; }
+        // Within a burst the mount fires every 0.4 s or so. A gap of 2 s or more ends a run: after a full six it is
+        // the mount's rest, which is what is held to its length; after fewer it is a lull with nothing to shoot at.
+        if (gap < 2) run++; else { if (run === 6) rests.push(gap); runs.push(run); run = 1; }
         expect(gap).toBeGreaterThan(0.3);
       }
       runs.push(run);
     }
     expect(runs.length).toBeGreaterThan(4);
     expect(Math.max(...runs)).toBe(6);
+    expect(rests.length).toBeGreaterThan(2);
     for (const rest of rests) expect(rest).toBeGreaterThanOrEqual(2.2 - 1e-6);
   });
 

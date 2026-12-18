@@ -464,6 +464,29 @@ export const AU_CHAPTERS:readonly AUChapter[]=[
     b:f('covenant','Covenant assault group','strike_wedge','covenant_cas=1,covenant_ccs=2')
   },
   {
+    id:'halo_fleet_action',
+    name:'HALO — Fleet Action',
+    subtitle:'A Covenant fleet with its supercarrier against the UNSC and a line of orbital guns',
+    era:'Crossover sandbox',category:'crossover',rules:'multiverse_crossover',
+    environment:'deep_space',distance:150,maxDuration:1100,mathRecommended:true,
+    description:'The Covenant in strength: a CSO-class supercarrier, a CAS-class assault carrier, ORS heavy and RCS armoured cruisers, CCS battlecruisers, a Ruma-pattern light carrier, CPV destroyers, SDV corvettes and CRS light cruisers, with their Seraphs. Against them three Infinity-class supercarriers, six Moncton platforms and a UNSC battle group of every class from the Charon to the Vindication. Covenant shields against UNSC armour and magnetic accelerator cannon. Another setting\'s ships on this simulator\'s scale; measured, the UNSC won three runs of four and never with much left.',
+    objective:'Bring the Covenant fleet to the platforms\' guns and break it there.',
+    a:f('unsc','Orbital platforms','line_abreast','unsc_moncton=6'),
+    extraA:[f('unsc','Home Fleet','line_abreast','unsc_infinity=3,unsc_vindication=4,unsc_autumn=6,unsc_epoch=2,unsc_orion=2,unsc_halcyon=4,unsc_halberd=8,unsc_paris=8,unsc_charon=6,unsc_stalwart=4,unsc_sahara=2')],
+    b:f('covenant','Fleet of Particular Justice','strike_wedge','covenant_cso=1,covenant_cas=1,covenant_ors=2,covenant_rcs=2,covenant_ccs=4,covenant_ruma=1,covenant_cpv=4,covenant_sdv=6,covenant_crs=6')
+  },
+  {
+    id:'halo_covenant_reapers',
+    name:'CROSSOVER — The Covenant Meets the Reapers',
+    subtitle:'Energy shields and plasma against Harbinger\'s wing',
+    era:'Crossover sandbox',category:'crossover',rules:'multiverse_crossover',
+    environment:'deep_space',distance:120,maxDuration:700,
+    description:'A Covenant battle fleet under a CAS-class assault carrier, with ORS and RCS cruisers, CCS battlecruisers, a light carrier and its escorts, runs into Harbinger with nine capital ships, twenty-four destroyers and two Collector cruisers. A meeting that no setting has; on this simulator\'s scale the Covenant won four runs of four, with between three and six of its twenty ships left.',
+    objective:'Break the Reaper wing before its capital ships close.',
+    a:f('covenant','Covenant battle fleet','strike_wedge','covenant_cas=1,covenant_ors=2,covenant_rcs=2,covenant_ccs=3,covenant_ruma=1,covenant_cpv=3,covenant_sdv=4,covenant_crs=4'),
+    b:{...f('reaper','Harbinger\'s wing','strike_wedge','harbinger=1,reaper_capital=9,reaper_destroyer=24,collector_cruiser=2'),oculus:8}
+  },
+  {
     id:'reaper_harvest_convoy',
     name:'REAPERS — The Harvest Convoy',
     subtitle:'Raiders against the ships a harvest is for',
