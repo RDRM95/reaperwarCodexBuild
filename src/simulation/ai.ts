@@ -409,7 +409,12 @@ export function chooseTarget(ctx: AiContext, ship: ShipState, fleet: FleetState)
   }
   // "In range" for choosing: a little inside the gun's reach, so a target on the very edge is not taken and lost.
   const reach = range * IN_REACH;
-  const counts = (e: ShipState): boolean => ship.role === 'fighter' || e.role !== 'fighter';
+  // A fighter that carries guns for small craft and nothing else (an interceptor) takes no warship as its target:
+  // it has nothing to hurt one with, and a wing that went on to strafe a Reaper was shot down to the last craft.
+  // With no small craft left to fight it keeps its place in its fleet. No other craft is all gun: every strike
+  // fighter has a torpedo, and an Oculus's weapon is a beam.
+  const gunsOnly = ship.role === 'fighter' && ship.weapons.every(w => w.def.antiSmall && w.def.kind === 'mass_accelerator');
+  const counts = (e: ShipState): boolean => gunsOnly ? e.role === 'fighter' : ship.role === 'fighter' || e.role !== 'fighter';
   const currentInReach = currentValid && counts(current) && distance(ship.pos, current.pos) <= range;
   const locked = currentValid && ctx.time < (ship.targetLockUntil ?? 0);
   // Loop invariant, hoisted: it does not depend on the candidate.
@@ -444,6 +449,7 @@ export function chooseTarget(ctx: AiContext, ship: ShipState, fleet: FleetState)
     if (e === current) continue;
     if (separation > sight) continue;
     if (unarmedAgainstFighters && e.role === 'fighter') continue;
+    if (gunsOnly && e.role !== 'fighter') continue;
     const inReach = separation <= reach && counts(e);
     // A target in reach always replaces one that is not; one out of reach never replaces one that is.
     const promotes = inReach && !bestInReach && best?.id !== commanded;
