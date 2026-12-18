@@ -94,9 +94,10 @@ describe('what a detonation is, from the simulation’s own figures', () => {
     expect(outside.exposure.dip).toBeGreaterThan(inside.exposure.dip);
     expect(outside.streak).toBe(true);
     // The weapons that carry one, and what they are in the simulation: missiles. The two that were here before
-    // keep the damage they always had; the third is the AU nuclear battery of the super-dreadnoughts.
+    // keep the damage they always had; the third is the AU nuclear battery of the super-dreadnoughts. The UNSC's
+    // Shiva missile and HORNET mine (data/haloUnsc.ts, 18 Dec 2026) are nuclear too.
     const marked = Object.values(WEAPONS).filter((w) => w.warhead === 'nuclear');
-    expect(marked.map((w) => w.id).sort()).toEqual(['nuclear_battery', 'skynet_missile', 'wh_torpedo']);
+    expect(marked.map((w) => w.id).sort()).toEqual(['nuclear_battery', 'skynet_missile', 'unsc_hornet_mine', 'unsc_shiva', 'wh_torpedo']);
     for (const w of marked) { expect(w.kind).toBe('missile'); expect(w.damageType).toBe('warhead'); }
     expect(WEAPONS.wh_torpedo.damage).toBe(10_500);
     expect(WEAPONS.skynet_missile.damage).toBe(480);
