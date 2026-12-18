@@ -452,6 +452,18 @@ export const AU_CHAPTERS:readonly AUChapter[]=[
     extraB:[f('cerberus','Station squadron','strike_wedge','cerberus_carrier=1,cerberus_atlas=2,cerberus_cruiser=3,cerberus_nemesis=2,cerberus_frigate=4')]
   },
   {
+    id:'halo_platform_line',
+    name:'HALO — The Platform Line',
+    subtitle:'A UNSC battle group and its orbital guns against a Covenant assault carrier',
+    era:'Crossover sandbox',category:'crossover',rules:'multiverse_crossover',
+    environment:'deep_space',distance:160,maxDuration:520,
+    description:'Five Moncton-class orbital weapon platforms, each a magnetic accelerator cannon with a station built round it, and ahead of them a UNSC battle group: an Epoch-class carrier with its Longswords, a Marathon, two Halcyons, two Halberd destroyers, and Paris and Charon frigates. Against them a CAS-class assault carrier and two CCS-class battlecruisers. UNSC ships of this era carry no shields and trust to armour; Covenant ships hide weaker hulls behind strong ones. Measured, the battle group kills both battlecruisers and is destroyed by the carrier, and the day is settled between the carrier and the platforms: the platforms held in four runs of six. Another setting\'s ships on this simulator\'s scale; the outcome is not scripted.',
+    objective:'Break the Covenant line before the assault carrier reaches the platforms.',
+    a:f('unsc','Orbital platforms','line_abreast','unsc_moncton=5'),
+    extraA:[f('unsc','Battle group','line_abreast','unsc_epoch=1,unsc_marathon=1,unsc_halcyon=2,unsc_halberd=2,unsc_paris=3,unsc_charon=3')],
+    b:f('covenant','Covenant assault group','strike_wedge','covenant_cas=1,covenant_ccs=2')
+  },
+  {
     id:'reaper_harvest_convoy',
     name:'REAPERS — The Harvest Convoy',
     subtitle:'Raiders against the ships a harvest is for',
