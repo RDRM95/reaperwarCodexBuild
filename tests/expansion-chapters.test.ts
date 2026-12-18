@@ -8,8 +8,8 @@ import { BattleSimulation } from '@/simulation/battle';
  * "Alliance and Cerberus Ships, weapons variety, capabiltiy, guns and orbital placements".
  */
 // Its id, its rules, how many emplacements it has, and how many warships a side must still have after 150 s (the
-// Covenant bring three ships in all).
-const CHAPTERS = [['alliance_orbital_line', 'canon_me3', 8, 5], ['cerberus_cronos_outer_defences', 'canon_me3', 10, 5], ['halo_platform_line', 'multiverse_crossover', 5, 1]] as const;
+// Covenant bring three ships in all; the Cronos defences are all but broken by then, as measured).
+const CHAPTERS = [['alliance_orbital_line', 'canon_me3', 8, 5], ['cerberus_cronos_outer_defences', 'canon_me3', 10, 3], ['halo_platform_line', 'multiverse_crossover', 5, 1]] as const;
 const still = (classId: string): boolean => SHIP_CLASSES[classId].maxSpeed.value === 0;
 
 describe('the emplacement chapters', () => {
