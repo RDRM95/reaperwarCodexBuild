@@ -1,3 +1,4 @@
+import { withTunedDestroyers } from './helpers/tunedDestroyers';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { Rng } from '@/core/rng';
@@ -207,7 +208,7 @@ describe('the cinematic camera on a directed shot', () => {
 
 describe('the director', () => {
   const battle = (seconds: number, scenario = 'battle_of_earth', rules = 'prime_apex'): BattleSimulation => {
-    const sim = new BattleSimulation(buildScenario(scenario, rules, 3));
+    const sim = new BattleSimulation(withTunedDestroyers(buildScenario(scenario, rules, 3)));
     while (sim.time < seconds && !sim.finished) sim.step();
     return sim;
   };

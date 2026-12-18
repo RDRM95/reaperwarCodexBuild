@@ -21,7 +21,7 @@ import { FACTIONS, type CommsEvent } from '@/data/factions';
 import { getShipClass } from '@/data/ships';
 import type { FactionId } from '@/data/types';
 import { WEAPONS, getWeapon } from '@/data/weapons';
-import { applyRulesToShip, applyRulesToWeapon, cloneRules, type EffectiveWeapon, type RuleSet } from '@/timelines/rules';
+import { applyRulesToShip, applyRulesToWeapon, cloneRules, codexDestroyers, CODEX_DESTROYER, type EffectiveWeapon, type RuleSet } from '@/timelines/rules';
 import { assertLoreCompatible } from '@/timelines/lore';
 import { CLOSING_SPRINT, fireOn, fleetDecision, formationLineZ, holdsFormation, movementGoal, openingSlot, shipDecision, type AiContext } from './ai';
 import { hardcoreReaperBeamDamage } from './reaperHardcore';
@@ -367,7 +367,7 @@ export class BattleSimulation implements AiContext {
       prevHeading: v3(0, 0, 1),
       lengthKm,
       radiusKm: Math.max(0.02, lengthKm * 0.5),
-      signature: cls.signature,
+      signature: cls.signature * (cls.id === 'reaper_destroyer' && codexDestroyers(rules) ? CODEX_DESTROYER.signature : 1),
       hull: stats.hull,
       maxHull: stats.hull,
       armour: stats.armour,

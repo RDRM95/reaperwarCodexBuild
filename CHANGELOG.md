@@ -4,7 +4,7 @@
 
 - The Collector cruiser's particle beam now ignores kinetic barriers, bears over a wide arc and fires short shots often, as the reference has it; the hull gains its eye-shaped flank weapons. The Oculus gains its three sensor apertures and rib rings.
 - Entries for the Collector cruiser, troop transport, processor ship, Oculus and Harbinger are rewritten from the reference and say what canon states and what is the simulator's.
-- Measured and not changed: a Reaper destroyer beats a cruiser every time, which the Codex contradicts. See `docs/apex/REAPER_CANON_CHECK_2026-12-18.md`.
+- New: the Codex's Reaper destroyer, which kills a cruiser in seconds and can be killed by one cruiser or a carrier's fighters. Strict Lore always uses it; so do ten alternate timelines (Prime/Apex and the other humanity-side histories). The balanced canon rules, the Reaper-strengthening timelines and the crossover sandbox keep the heavier destroyer they were tuned with. A custom timeline chooses in the timeline editor. See `docs/apex/REAPER_CANON_CHECK_2026-12-18.md`.
 
 ## Unreleased — more Oculus, and the Reapers' other ships
 

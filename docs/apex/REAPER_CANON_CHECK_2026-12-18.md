@@ -40,7 +40,32 @@ Strict Lore follows the Codex. Under the ordinary canon rules a capital ship is 
 - The destroyer takes between 72 and 124 s to kill the cruiser, not seconds.
 - Scaling the destroyer's barriers alone down to 35% changed no result: the cruiser's guns do too little to so small a target, and what gets through meets 160 armour.
 
-So the game contradicts the Codex here on both counts, under every rule set. Putting it right means re-making the destroyer and cruiser duel (the destroyer's barriers, hull and armour, and how fast its beam kills), which moves every battle that has destroyers in it. That was not done: it is the owner's decision.
+So the game contradicted the Codex here on both counts, under every rule set.
+
+### The Codex's destroyer (added the same day)
+
+Asked whether to rebalance, the owner said: "allow for both strict low and my aus , you decide best". What was done:
+
+- **A second destroyer, not a changed one.** The catalogue's destroyer is the one every standard battle was tuned with, and it stays. A timeline may instead take the Codex's destroyer: the same ship with a tenth of its barriers and of their recovery, 35% of its hull, 30% of its armour, a beam of two and a half times the strength, and as easy to hit as a cruiser (`CODEX_DESTROYER` in `src/timelines/rules.ts`).
+- **Strict Lore always takes it.**
+- **Ten alternate timelines take it**: Prime/Apex, Prepared Galaxy, Humanity Ascendant, Cerberus Reformed, Cerberus Ascendant, Aligned Humanity, Iron Dawn, Beacon 1800, Relay-Free Humanity and the Terran Ascendancy. These are the histories where the galaxy or humanity stands better.
+- **The rest keep the tuned destroyer**: the balanced canon rules, Reaper Escalation, Reaper Hardcore, the crossover sandbox and the other eras. A custom timeline chooses in the timeline editor ("Codex destroyers").
+
+Measured under Strict Lore (eight seeds unless said):
+
+| Fight | Tuned destroyer | Codex's destroyer |
+| --- | --- | --- |
+| One cruiser against one destroyer | cruiser wins 0 of 8 | cruiser wins 3 of 8 |
+| Time for the destroyer to kill the cruiser, from its first shot | 72 to 124 s from the start | 12 s |
+| A carrier's 24 fighters against one destroyer (4 seeds) | fighters win 1 of 4 | fighters win 4 of 4 |
+| Three frigates against one destroyer | frigates win 0 of 8 | frigates win 2 of 8 |
+| Eight cruisers and twelve frigates against eight destroyers (4 seeds) | allies win 0 of 4 | allies win 4 of 4 |
+
+Why the ten and not all: fought both ways over two seeds each, the Prime/Apex chapters (Final Battle of Earth, The Long Rail, Sol Defence) were allied wins either way, a little quicker and cheaper with the Codex's destroyer. Under the balanced canon rules the Final Battle of Earth turned from a Reaper victory with 15 to 18 of 32 Reapers left into an allied win with 44 to 50 of 125 ships left, and the convoy chapter became a walkover. So the balanced canon rules were left alone.
+
+Four tests that use a Prime/Apex battle as a long fixture for how fleets behave (shape held, share of time firing, sustained fire, what the camera director picks) keep the tuned destroyer through `tests/helpers/tunedDestroyers.ts`: their thresholds were measured on that battle. With the Codex's destroyer the same battle is over sooner, and those four read lower (for one, 44% of hull-time firing against a floor of 48%).
+
+**Still not as the Codex has it:** under the balanced canon rules, which keep the tuned destroyer, a lone cruiser never kills one. A capital ship there also survives four dreadnoughts.
 
 ## Not established by the reference
 

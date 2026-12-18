@@ -118,6 +118,8 @@ export function validateRuleSet(input: unknown): ValidationResult {
     thanixAvailability: thanix === 'canon' || thanix === 'fleetwide' || thanix === 'none' ? thanix : 'canon',
     reaperCommandVulnerability: bool(sp.reaperCommandVulnerability, false, 'special.reaperCommandVulnerability', warnings),
     indoctrinationDisabled: bool(sp.indoctrinationDisabled, false, 'special.indoctrinationDisabled', warnings),
+    // Kept only where a timeline chose it, so that a set which never named it comes back as it went out.
+    ...(sp.codexDestroyers === true ? { codexDestroyers: true } : {}),
   };
 
   const fs = isObj(input.fleetStrength) ? input.fleetStrength : {};

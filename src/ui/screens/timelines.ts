@@ -99,6 +99,7 @@ export function renderTimelines(app: App, params?: { editId?: string }): HTMLEle
         : el('span', {}, s.thanixAvailability), el('small', {}, 'canon: Normandy only · fleetwide: cruisers refit · none: removed')]),
       bool('Reaper command vulnerability', () => s.reaperCommandVulnerability, (v) => (s.reaperCommandVulnerability = v), 'Capital Reaper losses degrade the rest of the fleet’s coordination.'),
       bool('Indoctrination disabled', () => s.indoctrinationDisabled, (v) => (s.indoctrinationDisabled = v), 'Removes the crew penalty from Reaper presence.'),
+      bool('Codex destroyers', () => !!rules.strictLore || !!s.codexDestroyers, (v) => (s.codexDestroyers = v), 'Reaper destroyers as the Codex has them: a beam that kills a cruiser in seconds, and barriers that one cruiser or a carrier\'s fighters can break. Always so under Strict Lore. Off: the heavier destroyer the standard battles were tuned with.'),
       el('label', { class: 'field' }, [`Allied coordination: ${st.alliedCoordination.toFixed(2)}`, editable ? el('input', { type: 'range', min: 0, max: 1, step: 0.05, value: st.alliedCoordination, oninput: (e: Event) => {
         st.alliedCoordination = Number((e.target as HTMLInputElement).value);
         (e.target as HTMLElement).parentElement!.firstChild!.textContent = `Allied coordination: ${st.alliedCoordination.toFixed(2)}`;
