@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — no one on the bridge
+
+- The crew are taken off every bridge: the seats stand empty. Figures drawn one way were wrong for each navy in a different way.
+
 ## Unreleased — the Reaper fleet checked against the owner's canon reference
 
 - The Collector cruiser's particle beam now ignores kinetic barriers, bears over a wide arc and fires short shots often, as the reference has it; the hull gains its eye-shaped flank weapons. The Oculus gains its three sensor apertures and rib rings.

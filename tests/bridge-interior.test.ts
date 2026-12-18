@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { SHIP_CLASSES } from '@/data/ships';
 import { cockpitStyle, seatFor } from '@/rendering/cockpit';
-import { CREW_ARM, CREW_BODY, CREW_HEAD, buildBridge, type BridgeMaterials } from '@/rendering/interior/bridge';
+import { buildBridge, type BridgeMaterials } from '@/rendering/interior/bridge';
 import { bridgeNavy, bridgeSpec, bridgeTier, windowBand } from '@/rendering/interior/bridgeSpec';
 import { missileScale } from '@/rendering/effects';
 import { DISPLAY_SIZE, PLOT_CONTACTS, PLOT_RANGES, SCREENS, ATLAS_SIZE, bearingOf, conditionOf, glassAcross, inkOf, paintDisplay, readInstruments, screenUv } from '@/rendering/interior/instruments';
-import { InteriorView, bridgeLamps, crewMaterial, newBridgeLight, stepBridgeLight } from '@/rendering/interior/interiorView';
+import { InteriorView, bridgeLamps, newBridgeLight, stepBridgeLight } from '@/rendering/interior/interiorView';
 import { clipPathOf, paneOutlines } from '@/rendering/interior/panes';
 import { BRIDGE_FORWARD_LIMIT, fitBridgeSeat, readHull } from '@/rendering/seatFit';
 import { getShipTemplate, hasModel } from '@/rendering/ships';
@@ -29,7 +29,7 @@ import type { ShipState } from '@/simulation/types';
  * then "no bars on the window, looks sloppy, something better, like a cool tactical display, different ti tge hud
  * one". The room is now a combat information centre: an upper deck with the commanding officer's console, a pit
  * with a holographic plot over its projector, the helm and officers' stations under one unbroken sweep of glass,
- * crew at their stations, and a tactical display of the bridge's own on the glass across the bow.
+ * (crew at their stations until 18 Dec 2026, when the owner had them taken off), and a tactical display of the bridge's own on the glass across the bow.
  */
 const warships = Object.entries(SHIP_CLASSES).filter(([id, c]) => hasModel(id) && cockpitStyle(c.role, c.faction) === 'bridge');
 
@@ -115,14 +115,13 @@ describe('the bridge', () => {
   });
 
   const materials = (): BridgeMaterials => ({ structure: new THREE.MeshBasicMaterial(), lights: new THREE.MeshBasicMaterial(), trims: new THREE.MeshBasicMaterial(),
-    screens: new THREE.MeshBasicMaterial(), holograms: new THREE.MeshBasicMaterial(), glass: new THREE.MeshBasicMaterial(), display: new THREE.MeshBasicMaterial(), crew: new THREE.MeshBasicMaterial() });
+    screens: new THREE.MeshBasicMaterial(), holograms: new THREE.MeshBasicMaterial(), glass: new THREE.MeshBasicMaterial(), display: new THREE.MeshBasicMaterial() });
 
-  it('is eight meshes whatever its size (seven with no one aboard), encloses the eye, and has every instrument', () => {
+  it('is seven meshes whatever its size, encloses the eye, and has every instrument', () => {
     for (const role of ['frigate', 'cruiser', 'dreadnought']) for (const faction of ['alliance', 'geth', 'asari']) {
       const built = buildBridge(bridgeSpec(role, faction), materials());
       const meshes = built.group.children.filter((o) => (o as THREE.Mesh).isMesh) as THREE.Mesh[];
-      expect(meshes.map((m) => m.name).sort()).toEqual(faction === 'geth' ? ['display', 'glass', 'holograms', 'lights', 'screens', 'structure', 'trims']
-        : ['crew', 'display', 'glass', 'holograms', 'lights', 'screens', 'structure', 'trims']);
+      expect(meshes.map((m) => m.name).sort()).toEqual(['display', 'glass', 'holograms', 'lights', 'screens', 'structure', 'trims']);
       const box = new THREE.Box3().setFromObject(built.group);
       expect(box.containsPoint(new THREE.Vector3(0, 0, 0))).toBe(true);
       // Decks under the eye and a ceiling over it; walls to both sides and behind.
@@ -152,44 +151,23 @@ describe('the bridge', () => {
     }
   });
 
-  it('is crewed: the helm, officers at either bow, the stations of the upper deck; a geth bridge has no one aboard', () => {
-    const frigate = buildBridge(bridgeSpec('frigate', 'alliance'), materials()), flag = buildBridge(bridgeSpec('dreadnought', 'alliance'), materials());
-    // Two at the helm, one or two at each bow, one to three down each wall.
-    expect(frigate.crew).toBe(2 + 2 * 1 + 2 * 1);
-    expect(flag.crew).toBe(2 + 2 * 2 + 2 * 3);
-    expect(buildBridge(bridgeSpec('dreadnought', 'geth'), materials()).crew).toBe(0);
-  });
-
-  it('the crew move: each part of each of them carries where it turns about and how, and no two of them move together', () => {
-    const built = buildBridge(bridgeSpec('dreadnought', 'alliance'), materials());
-    const mesh = built.group.getObjectByName('crew') as THREE.Mesh, g = mesh.geometry;
-    const p = g.getAttribute('position'), pivot = g.getAttribute('aPivot'), move = g.getAttribute('aMove');
-    expect(pivot.count).toBe(p.count);
-    expect(move.count).toBe(p.count);
-    const who = new Set<number>(), kinds = new Set<number>();
-    for (let i = 0; i < p.count; i++) {
-      const kind = move.getY(i), reach = move.getZ(i);
-      kinds.add(kind);
-      who.add(Math.round(move.getX(i)));
-      // A part is near what it turns about (a body within a body's height of its hips, a head on its neck), and
-      // turns by no more than a glance; nothing here is a number that is not one.
-      const far = Math.hypot(p.getX(i) - pivot.getX(i), p.getY(i) - pivot.getY(i), p.getZ(i) - pivot.getZ(i));
-      expect(far).toBeLessThan(kind === CREW_HEAD ? 0.3 : 1.1);
-      expect(reach).toBeGreaterThanOrEqual(0);
-      expect(reach).toBeLessThanOrEqual(0.4001);
-      expect(Number.isFinite(far + reach)).toBe(true);
+  it('has no one aboard: the owner had the crew taken off every bridge, and the seats stand empty', () => {
+    // The owner, 18 Dec 2026: "remove people from bridge view, creates more issues with each faction".
+    for (const role of ['frigate', 'cruiser', 'dreadnought']) for (const faction of ['alliance', 'turian', 'asari', 'unsc', 'covenant', 'geth']) {
+      const built = buildBridge(bridgeSpec(role, faction), materials());
+      expect(built.group.getObjectByName('crew'), `${role} ${faction}`).toBeUndefined();
+      // Nothing in the room is made to move: no part carries a pivot to turn about.
+      built.group.traverse((o) => {
+        const g = (o as THREE.Mesh).geometry as THREE.BufferGeometry | undefined;
+        if (g) { expect(g.getAttribute('aMove')).toBeUndefined(); expect(g.getAttribute('aPivot')).toBeUndefined(); }
+      });
     }
-    expect([...kinds].sort()).toEqual([CREW_BODY, CREW_HEAD, CREW_ARM]);
-    // Each of the twelve has a number of their own.
-    expect(who.size).toBe(built.crew);
-    // The crew are no longer part of the room's structure: nothing of the structure moves.
-    expect((built.group.getObjectByName('structure') as THREE.Mesh).geometry.getAttribute('aMove')).toBeUndefined();
-    // The material moves them: its shader is given the clock and the three parts of the motion.
-    const clock = { value: 3 }, material = crewMaterial(clock);
-    const shader = { uniforms: {} as Record<string, unknown>, vertexShader: 'void main() {\n#include <common>\n#include <beginnormal_vertex>\n#include <begin_vertex>\n}' };
-    (material.onBeforeCompile as unknown as (s: typeof shader) => void)(shader);
-    expect(shader.uniforms.uCrewTime).toBe(clock);
-    for (const word of ['attribute vec3 aPivot', 'attribute vec3 aMove', 'crewTurn()', 'crewLift()', 'transformed = aPivot']) expect(shader.vertexShader).toContain(word);
+    // The room keeps its chairs where a navy has them: taking the crew off took nothing else. A chair's back is
+    // the only part 0.48 by 0.62 by 0.09 m, so a room with chairs has more of the structure than one without.
+    const tris = (faction: string) => (buildBridge(bridgeSpec('dreadnought', faction), materials()).group.getObjectByName('structure') as THREE.Mesh).geometry.getAttribute('position').count;
+    expect(bridgeSpec('dreadnought', 'alliance').seated).toBe(true);
+    expect(bridgeSpec('dreadnought', 'geth').seated).toBe(false);
+    expect(tris('alliance')).toBeGreaterThan(tris('geth'));
   });
 
   it('nothing stands between the eye and the battle ahead: one sweep of glass with no bar across it', () => {
@@ -365,7 +343,7 @@ describe('the bridge’s lamps answer what happens to the ship', () => {
 
 describe('the bridge’s windows in the picture', () => {
   const built = buildBridge(bridgeSpec('cruiser', 'alliance'), { structure: new THREE.MeshBasicMaterial(), lights: new THREE.MeshBasicMaterial(), trims: new THREE.MeshBasicMaterial(),
-    screens: new THREE.MeshBasicMaterial(), holograms: new THREE.MeshBasicMaterial(), glass: new THREE.MeshBasicMaterial(), display: new THREE.MeshBasicMaterial(), crew: new THREE.MeshBasicMaterial() });
+    screens: new THREE.MeshBasicMaterial(), holograms: new THREE.MeshBasicMaterial(), glass: new THREE.MeshBasicMaterial(), display: new THREE.MeshBasicMaterial() });
 
   it('ahead: the windows across the bow are in the middle of the picture, where the spec says', () => {
     const outlines = paneOutlines(built.panes, new THREE.Quaternion(), 66, 16 / 9, 1600, 900);
@@ -416,7 +394,7 @@ describe('the bridge’s windows in the picture', () => {
 
 describe('the tactical display on the glass across the bow', () => {
   const built = buildBridge(bridgeSpec('dreadnought', 'alliance'), { structure: new THREE.MeshBasicMaterial(), lights: new THREE.MeshBasicMaterial(), trims: new THREE.MeshBasicMaterial(),
-    screens: new THREE.MeshBasicMaterial(), holograms: new THREE.MeshBasicMaterial(), glass: new THREE.MeshBasicMaterial(), display: new THREE.MeshBasicMaterial(), crew: new THREE.MeshBasicMaterial() });
+    screens: new THREE.MeshBasicMaterial(), holograms: new THREE.MeshBasicMaterial(), glass: new THREE.MeshBasicMaterial(), display: new THREE.MeshBasicMaterial() });
 
   /** A canvas that only writes down what is drawn on it: there is no browser here. */
   const recorder = () => {

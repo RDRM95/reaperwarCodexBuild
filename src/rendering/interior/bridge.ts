@@ -12,7 +12,7 @@ import { screenUv, type ScreenName } from './instruments';
  * officers at their stations.
  *
  * The whole room is eight meshes whatever its size (seven where no one is aboard): its structure (walls, decks,
- * frames, consoles and chairs, tinted by vertex colour so that they share one material), its crew, its strip
+ * frames, consoles and chairs, tinted by vertex colour so that they share one material), its strip
  * lights, its lit trims, its screens, its holograms, its glass, and the tactical display on the glass across the
  * bow. It is drawn in a pass of its own over the battle (interiorView.ts), so its cost is eight
  * draw calls while the eye is on a bridge and nothing at any other time.
@@ -27,8 +27,6 @@ export interface BridgeMaterials {
   glass: THREE.Material;
   /** The tactical display on the glass across the bow: a picture of its own (instruments.ts). */
   display: THREE.Material;
-  /** The crew: the structure's material, with the motion that makes them people at work (interiorView.ts). */
-  crew: THREE.Material;
 }
 
 export interface BuiltBridge {
@@ -36,8 +34,6 @@ export interface BuiltBridge {
   spec: BridgeSpec;
   /** Where the room's lamps hang: over the upper deck, at the helm, over the plot, at the windows, and at the stations of either bow. */
   lamps: { room: THREE.Vector3; helm: THREE.Vector3; plot: THREE.Vector3; windows: THREE.Vector3; port: THREE.Vector3; starboard: THREE.Vector3 };
-  /** How many of the crew are aboard, for a test or a caption. */
-  crew: number;
   /**
    * The glass across the bow as the tactical display sees it: half its width and its height as tangents from the
    * eye (so that a mark can be put where a thing is seen), and how far up it the eye's own level is, 0 to 1.
@@ -116,33 +112,18 @@ const screen = (name: ScreenName, w: number, h: number): THREE.BufferGeometry =>
 
 interface Pose { x?: number; y?: number; z?: number; rx?: number; ry?: number; rz?: number }
 
-/**
- * How a part of one of the crew moves: about which point of the room, which of the crew it is (a number of their
- * own, so that no two move together), what kind of part (CREW_BODY sways, CREW_HEAD turns, CREW_ARM works a
- * console), and how far.
- */
-export interface Motion { pivot: readonly [number, number, number]; who: number; kind: number; reach: number }
-export const CREW_BODY = 0, CREW_HEAD = 1, CREW_ARM = 2;
-
 class Parts {
   private readonly list: THREE.BufferGeometry[] = [];
   private readonly m = new THREE.Matrix4();
   private readonly q = new THREE.Quaternion();
   private readonly e = new THREE.Euler();
   /** Add a part at a pose (turned about y first, then x, then z), painted one colour. */
-  add(g: THREE.BufferGeometry, pose: Pose = {}, colour: Rgb = [1, 1, 1], motion?: Motion): void {
+  add(g: THREE.BufferGeometry, pose: Pose = {}, colour: Rgb = [1, 1, 1]): void {
     this.q.setFromEuler(this.e.set(pose.rx ?? 0, pose.ry ?? 0, pose.rz ?? 0, 'YXZ'));
     g.applyMatrix4(this.m.compose(new THREE.Vector3(pose.x ?? 0, pose.y ?? 0, pose.z ?? 0), this.q, new THREE.Vector3(1, 1, 1)));
     const n = g.getAttribute('position').count, c = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { c[i * 3] = colour[0]; c[i * 3 + 1] = colour[1]; c[i * 3 + 2] = colour[2]; }
     g.setAttribute('color', new THREE.BufferAttribute(c, 3));
-    if (motion) {
-      // Every vertex of the part carries the part's motion: the shader moves the part as one.
-      const pivot = new Float32Array(n * 3), move = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) { pivot.set(motion.pivot, i * 3); move.set([motion.who, motion.kind, motion.reach], i * 3); }
-      g.setAttribute('aPivot', new THREE.BufferAttribute(pivot, 3));
-      g.setAttribute('aMove', new THREE.BufferAttribute(move, 3));
-    }
     this.list.push(g);
   }
   mesh(material: THREE.Material, name: string): THREE.Mesh | undefined {
@@ -168,7 +149,7 @@ const placeAt = (x: number, y: number, z: number, ry: number): Place => {
 };
 
 export function buildBridge(spec: BridgeSpec, materials: BridgeMaterials): BuiltBridge {
-  const structure = new Parts(), lights = new Parts(), trims = new Parts(), screens = new Parts(), holograms = new Parts(), glass = new Parts(), display = new Parts(), people = new Parts();
+  const structure = new Parts(), lights = new Parts(), trims = new Parts(), screens = new Parts(), holograms = new Parts(), glass = new Parts(), display = new Parts();
   const { halfWidth: W, noseHalfWidth: N, nose: F, shoulder: S, aft: A, dais, deck, ceiling: top, sill, brow, knee, cant, palette } = spec;
   const k = W / 4; // the room's size against the standard bridge
   const front = -spec.front; // where the upper deck ends and the pit begins
@@ -176,13 +157,9 @@ export function buildBridge(spec: BridgeSpec, materials: BridgeMaterials): Built
   const Wc = W - cant;
   const wall = palette.wall, dark = scale(wall, 0.42), frame = scale(wall, 0.26), floor = palette.deck, fit = palette.fitting, stripe = scale(palette.stripe, 0.55);
   const lamp = rgb(palette.light, 1.5), haptic = rgb(palette.haptic, 1.35), plotInk = rgb(palette.plot, 1.25);
-  // The crew: the navy's colour worn dark, a lighter collar, and a head that is not the colour of the chair.
-  const uniform: Rgb = [wall[0] * 0.5 + stripe[0] * 0.35, wall[1] * 0.5 + stripe[1] * 0.35, wall[2] * 0.5 + stripe[2] * 0.35];
-  const skin: Rgb = [0.3, 0.2, 0.15], hair = scale(fit, 0.6);
   const instruments: BuiltBridge['instruments'] = {};
   const inside: P3 = [0, 0, -1];
   const pit = dais - deck;
-  let crew = 0;
 
   // --- The pit's floor under everything; the upper deck from the wall behind to its lit lip.
   structure.add(box(2 * W + 0.4, 0.2, A + F + 0.4), { y: deck - 0.1, z: (A - F) / 2 }, floor);
@@ -265,41 +242,13 @@ export function buildBridge(spec: BridgeSpec, materials: BridgeMaterials): Built
   }
   structure.add(box(0.5 * k, 0.12, A + F - 0.9), { y: top + 0.01, z: (A - F) / 2 + 0.25 }, frame);
 
-  // --- A chair, and the one who sits in it or stands at a station. Both face −z in their own frame.
+  // --- A chair, facing −z in its own frame. Its seat is empty: the owner had the crew taken off every bridge
+  // (18 Dec 2026), because figures drawn one way were wrong for each navy in a different way.
   const chair = (at: Place): void => {
     structure.add(box(0.5, 0.1, 0.48), at(0, 0.47, 0), fit);
     structure.add(box(0.48, 0.62, 0.09), at(0, 0.82, 0.27), fit);
     structure.add(box(0.4, 0.03, 0.02), at(0, 1.0, 0.322), stripe);
     structure.add(new THREE.CylinderGeometry(0.07, 0.15, 0.42, 8), at(0, 0.21, 0), frame);
-  };
-  const figure = (at: Place, seated: boolean): void => {
-    if (!spec.seated) return;
-    crew++;
-    const hip = seated ? 0.67 : 0.9, back = seated ? 0.05 : 0;
-    // Where each part turns about, in the room: the hips for the body, the neck for the head, the shoulders for the arms.
-    const point = (dx: number, dy: number, dz: number): [number, number, number] => { const p = at(dx, dy, dz); return [p.x ?? 0, p.y ?? 0, p.z ?? 0]; };
-    const body: Motion = { pivot: point(0, hip, back), who: crew, kind: CREW_BODY, reach: seated ? 0.035 : 0.06 };
-    const headTurn: Motion = { pivot: point(0, hip + 0.65, back), who: crew, kind: CREW_HEAD, reach: 0.4 };
-    const arm = (sx: number): Motion => ({ pivot: point(sx * 0.27, hip + 0.52, back), who: crew + sx * 0.25, kind: CREW_ARM, reach: 0.1 });
-    if (seated) {
-      people.add(box(0.36, 0.14, 0.44), at(0, 0.6, -0.14), uniform, { ...body, reach: 0 });
-      people.add(box(0.32, 0.5, 0.14), at(0, 0.3, -0.34), uniform, { ...body, reach: 0 });
-    } else for (const sx of [-1, 1]) people.add(box(0.15, 0.9, 0.18), at(sx * 0.1, 0.45, 0), scale(uniform, 0.85), { ...body, reach: 0 });
-    people.add(box(0.38, 0.52, 0.21), at(0, hip + 0.26, back), uniform, body);
-    people.add(box(0.48, 0.11, 0.23), at(0, hip + 0.56, back), uniform, body);
-    people.add(box(0.3, 0.035, 0.02), at(0, hip + 0.47, back + 0.112), stripe, body);
-    people.add(new THREE.CylinderGeometry(0.05, 0.055, 0.09, 8), at(0, hip + 0.65, back), skin, body);
-    const head = new THREE.SphereGeometry(0.1, 10, 7);
-    head.scale(1, 1.14, 1.05);
-    people.add(head, at(0, hip + 0.79, back - 0.01), skin, headTurn);
-    // Hair, or a cap: over the crown and down the back of the head.
-    const crown = new THREE.SphereGeometry(0.108, 10, 5, 0, Math.PI * 2, 0, Math.PI * 0.52);
-    crown.scale(1, 1.14, 1.05);
-    people.add(crown, at(0, hip + 0.795, back + 0.012, { rx: 0.5 }), hair, headTurn);
-    for (const sx of [-1, 1]) {
-      people.add(box(0.1, 0.32, 0.11), at(sx * 0.275, hip + 0.4, back - 0.04, { rx: 0.3 }), uniform, arm(sx));
-      people.add(box(0.085, 0.085, 0.34), at(sx * 0.26, hip + 0.22, back - 0.25, { rx: 0.12 }), uniform, arm(sx));
-    }
   };
 
   // --- The tactical plot: a projector standing in the pit before the commanding officer, the plot in the air
@@ -337,7 +286,6 @@ export function buildBridge(spec: BridgeSpec, materials: BridgeMaterials): Built
     instruments[name] = V(x, sill + 0.1 + h / 2, -F + 0.5);
     const at = placeAt(x, deck, -F + 1.72, 0);
     if (spec.seated) chair(at);
-    figure(at, true);
   });
   // Lit ways across the pit's floor from the steps to the helm.
   for (const s of [-1, 1]) trims.add(box(0.03, 0.015, -front - 0.3 - (-F + 2.2)), { x: s * (R + 0.42), y: deck + 0.012, z: (front - 0.3 + (-F + 2.2)) / 2 }, scale(haptic, 0.5));
@@ -359,7 +307,6 @@ export function buildBridge(spec: BridgeSpec, materials: BridgeMaterials): Built
     trims.add(box(0.9, 0.02, 0.03), at(0, 1.0, -0.8), haptic);
     holograms.add(screen(name, 0.95, 0.62), at(0, 1.5, -0.78, { rx: -0.08 }));
     instruments[name] ??= V(wx + nx * 0.3, deck + 1.5, wz + nz * 0.3);
-    figure(at, false);
     if (j === 0) (s < 0 ? lamps.port : lamps.starboard).set(wx + nx * 0.9, deck + 1.5, wz + nz * 0.9);
   }
 
@@ -376,7 +323,6 @@ export function buildBridge(spec: BridgeSpec, materials: BridgeMaterials): Built
     holograms.add(screen('keys', depth * 0.7, 0.3), at(0, 0.9, -0.72, { rx: -1.2 }));
     instruments[name] ??= V(s * (W - 0.09), dais + 1.5, z);
     if (spec.seated) chair(at);
-    figure(at, true);
   }
 
   // --- The commanding officer's place: a console ahead, a rail and a pane of glass either side of it with a
@@ -416,7 +362,6 @@ export function buildBridge(spec: BridgeSpec, materials: BridgeMaterials): Built
   group.name = `bridge:${spec.tier}:${spec.faction}`;
   const add = (mesh: THREE.Mesh | undefined, order: number): void => { if (mesh) { mesh.renderOrder = order; group.add(mesh); } };
   add(structure.mesh(materials.structure, 'structure'), 0);
-  add(people.mesh(materials.crew, 'crew'), 0);
   add(lights.mesh(materials.lights, 'lights'), 1);
   add(trims.mesh(materials.trims, 'trims'), 1);
   add(screens.mesh(materials.screens, 'screens'), 2);
@@ -424,7 +369,7 @@ export function buildBridge(spec: BridgeSpec, materials: BridgeMaterials): Built
   add(display.mesh(materials.display, 'display'), 4);
   add(holograms.mesh(materials.holograms, 'holograms'), 5);
   return {
-    group, spec, instruments, panes, crew, display: shown,
+    group, spec, instruments, panes, display: shown,
     lamps: { room: V(0, top - 0.5, -0.2), helm: V(0, sill + 0.4, -F + 1.2), plot: V(0, plotY + 0.45, plotZ), windows: V(0, 0.3, -F + 0.6), ...lamps },
   };
 }
