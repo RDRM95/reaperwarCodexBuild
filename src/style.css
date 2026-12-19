@@ -614,3 +614,34 @@ body.theatre-idle, body.theatre-idle * { cursor: none !important; }
 .sensors-key canvas { display: block; }
 @media (max-width: 1500px) { .sensors-key .hint { display: none; } }
 @media (prefers-reduced-motion: reduce) { .hud-left, .hud-bottom { transition: none; } }
+
+/* ---- The system map (ui/systemMap.ts): a system battle on one screen. */
+.system-map { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: rgba(3, 6, 11, 0.97); color: var(--text); font-size: 12px; }
+.system-map-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.system-map-head .spacer { flex: 1; }
+.system-map-body { flex: 1; display: flex; min-height: 0; }
+.system-map-panel { width: 372px; max-width: 46vw; overflow-y: auto; padding: 10px 12px; border-right: 1px solid var(--line); }
+.system-map-view { flex: 1; position: relative; min-width: 0; }
+.system-map-canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+.system-map-hint { position: absolute; left: 14px; top: 10px; font-size: 10px; pointer-events: none; }
+.system-map-log { padding: 8px 14px; border-top: 1px solid var(--line); min-height: 20px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; }
+.system-map-log .ours { color: #9fd0ff; }
+.system-map-log .theirs { color: #ff9a84; }
+.system-map-intro { margin-bottom: 8px; }
+.system-site { border: 1px solid var(--line); padding: 8px 9px; margin-bottom: 8px; }
+.system-site.fighting { border-color: #ffd24a; }
+.system-site.here { background: rgba(88, 184, 255, 0.06); }
+.system-site-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.system-site-head .tag { font-size: 9px; padding: 1px 5px; border: 1px solid var(--line); letter-spacing: 0.08em; }
+.system-site-head .tag.hot { color: #ffd24a; border-color: #ffd24a; }
+.system-site-head .tag.theirs { color: #ff6a4a; border-color: #ff6a4a; }
+.system-site-note { font-size: 10px; margin: 3px 0 6px; }
+.system-site .row { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 4px; }
+.system-fleet { display: flex; align-items: center; gap: 8px; padding: 4px 6px; margin-top: 3px; border-left: 3px solid #58b8ff; background: rgba(255, 255, 255, 0.03); }
+.system-fleet.theirs { border-left-color: #ff6a4a; }
+.system-fleet.ours { cursor: pointer; }
+.system-fleet.chosen { background: rgba(88, 184, 255, 0.2); outline: 1px solid #58b8ff; }
+.system-fleet span { flex: 1; font-size: 10px; }
+.system-result { border: 1px solid var(--line); padding: 10px; margin-bottom: 10px; display: flex; flex-direction: column; gap: 6px; }
+.system-result.won { border-color: #58b8ff; }
+.system-result.lost { border-color: #ff6a4a; }

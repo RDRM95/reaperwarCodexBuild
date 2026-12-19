@@ -303,7 +303,7 @@ export class BattleView {
     this.blasts = [];
     this.endPrewarm(true);
     if (this.env) { this.scene.remove(this.env.group); disposeEnvironment(this.env); }
-    this.env = buildEnvironment(sim.config.environment, this.bloom !== undefined);
+    this.env = buildEnvironment(sim.config.environment, this.bloom !== undefined, sim.config.worldState?.system_site);
     this.scene.add(this.env.group);
     this.sunLight.position.copy(this.env.sunDirection).multiplyScalar(10_000);
     this.sunLight.target.position.set(0, 0, 0);

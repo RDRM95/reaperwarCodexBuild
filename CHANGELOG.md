@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — the Sol system battle
+
+- New: **Sol System Battle** in the main menu. The Reapers come through the Charon Relay in three waves; the Alliance is spread across Earth, Luna, Mars, Jupiter, Saturn and the relay. Each place is its own battle, all fought at once.
+- New: the system map (N): the whole system to scale, zoomable from eighty astronomical units down to Earth and Luna, with every place, fleet and crossing. Choose a fleet and send it to another place; it spins up, crosses in seconds and arrives with the same ships in the state they left in. Go down into any place's battle from the map.
+- Planets at each place are drawn at their true sizes.
+- See `docs/apex/SOL_SYSTEM_2026-12-19.md`.
+
 ## Unreleased — the sensors view
 
 - New: the sensors view, in the manner of Homeworld 2's sensors manager. M pulls the camera back until every fleet is in the picture and the battle is drawn as a plot: a mark for each ship by kind and side, fleets named, range rings in kilometres. The wheel runs continuously between the plot and the models. Select and order from it; a move shows a disc and Shift raises it off the plane; a double-click falls in at what was clicked.

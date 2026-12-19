@@ -19,7 +19,7 @@ const state = (page: Page) => page.evaluate(() => {
 });
 
 test('the player takes a ship’s helm and steers it, and orders one ship about by itself', async ({ page }) => {
-  test.slow();
+  test.setTimeout(600_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -40,13 +40,15 @@ test('the player takes a ship’s helm and steers it, and orders one ship about 
   expect(taken.follow).toBe(id);
   expect(['follow', 'chase', 'cockpit']).toContain(taken.mode);
   expect(taken.orders).toEqual([`${id}:helm`]);
-  await expect.poll(async () => (await state(page)).readout, { timeout: 15_000 }).toContain('HELM');
+  await expect.poll(async () => (await state(page)).readout, { timeout: 60_000 }).toContain('HELM');
   const before = taken.heading!;
 
   // 2. Full ahead and hard to starboard: the throttle runs up, the ship turns and makes way.
   await page.keyboard.down('w');
   await page.keyboard.down('d');
-  await expect.poll(async () => (await state(page)).helm!.throttle, { timeout: 30_000 }).toBe(1);
+  // Two minutes: the throttle rises by the frame, and a hosted runner drawing in software had brought it only to
+  // 0.88 in thirty seconds (19 Dec 2026).
+  await expect.poll(async () => (await state(page)).helm!.throttle, { timeout: 120_000 }).toBe(1);
   await expect.poll(async () => { const h = (await state(page)).heading!; return h[0] * before[0] + h[1] * before[1] + h[2] * before[2]; }, { timeout: 90_000 }).toBeLessThan(0.8);
   await page.keyboard.up('d');
   await page.keyboard.up('w');
@@ -58,7 +60,7 @@ test('the player takes a ship’s helm and steers it, and orders one ship about 
 
   // 3. X: all stop. C: the helm is given back, the ship to its fleet, the readout gone.
   await page.keyboard.press('x');
-  await expect.poll(async () => (await state(page)).readout, { timeout: 15_000 }).toContain('THROTTLE 0%');
+  await expect.poll(async () => (await state(page)).readout, { timeout: 60_000 }).toContain('THROTTLE 0%');
   await page.keyboard.press('c');
   const given = await state(page);
   expect(given.helm).toBeUndefined();

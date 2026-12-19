@@ -99,6 +99,8 @@ export function createHud(app: App, ctrl: BattleController): Hud {
   const gunCamBtn = el('button', { class: 'btn small', 'data-action': 'auto-gun-cam', title: 'While with one ship (follow, chase or cockpit), cut to its main gun for each shot and back. Main cannons only. Key G', onclick: () => ctrl.toggleAutoGunCam() }, 'Gun cam (G)');
   const theatreBtn = el('button', { class: 'btn small', 'data-action': 'theatre', title: 'Theatre mode: the battle and nothing else, with cinema bars (T)', onclick: () => ctrl.setTheatre(true) }, 'Theatre (T)');
   const overlayBtn = el('button', { class: 'btn small', 'data-action': 'toggle-overlay', title: 'Toggle tactical overlay (O)', onclick: () => ctrl.toggleOverlay() }, 'Overlay: on (O)');
+  // In a system battle: the map of the whole system, with every place and fleet.
+  const systemBtn = ctrl.system ? el('button', { class: 'btn small', 'data-action': 'system-map', title: 'System map (N): every place in the system, what is there, and where to send your fleets.', onclick: () => app.toggleSystemMap() }, 'System map (N)') : null;
   const sensorsBtn = el('button', { class: 'btn small', 'data-action': 'sensors', title: 'Sensors view (M): pull back until every fleet is in the picture, drawn as a plot. Again, or a double-click, falls back in. The wheel runs between the two', onclick: () => ctrl.toggleSensors() }, 'Sensors (M)');
   // The key to the plot's marks, shown with the sensors view: each mark drawn as the plot draws it.
   const keyMark = (kind: typeof CONTACT_KINDS[number]): HTMLCanvasElement => {
@@ -177,7 +179,7 @@ export function createHud(app: App, ctrl: BattleController): Hud {
       statusLine,
     ]),
     el('div', { class: 'panel' }, [el('div', { class: 'panel-title' }, title('simulation')), speedRow, el('button', { class: 'btn small hud-panels-toggle', 'data-action': 'toggle-panels', style: { marginTop: '6px' }, onclick: () => root.classList.toggle('panels-open') }, 'Panels')]),
-    el('div', { class: 'panel' }, [el('div', { class: 'panel-title' }, title('camera')), cameraRow, el('div', { class: 'row', style: { marginTop: '6px' } }, [watchBtn, theatreBtn, sensorsBtn, overlayBtn, gunCamBtn])]),
+    el('div', { class: 'panel' }, [el('div', { class: 'panel-title' }, title('camera')), cameraRow, el('div', { class: 'row', style: { marginTop: '6px' } }, [watchBtn, theatreBtn, sensorsBtn, systemBtn, overlayBtn, gunCamBtn])]),
     el('div', { class: 'spacer' }),
     el('div', { class: 'panel orange hud-timeline', style: { maxWidth: '260px' } }, [el('div', { class: 'panel-title' }, title('timeline')), el('div', { style: { fontSize: '13px' } }, rules.name), el('div', { class: 'dim', style: { fontSize: '11px' } }, rules.tagline)]),
     el('button', { class: 'btn', 'data-action': 'menu', onclick: () => toggleMenu() }, 'Menu'),
