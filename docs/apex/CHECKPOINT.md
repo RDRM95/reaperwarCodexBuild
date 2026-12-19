@@ -2,9 +2,19 @@
 
 Lead engineer's running checkpoint for the handover of 9 November 2026 (priorities P1–P8). Short by design; the evidence lives in the files it names.
 
-## State on 19 Dec 2026 — the expansion published; the sensors view
+## State on 19 Dec 2026 (later) — the Sol system battle
 
 Read this section first. Everything below it is older.
+
+**The owner's word:** "begin" (the system-wide Sol battle recommended on 18 Dec: Sol, Homeworld 2's manner, places and crossings).
+
+**Done, on `claude/beautiful-volta-kq8793`, not published** (`docs/apex/SOL_SYSTEM_2026-12-19.md`): `src/system/{sol,systemBattle,solScenario}.ts`; `BattleSimulation.addFleet` / `removeFleet` and `BattleConfig.openEnded`; `src/ui/systemMap.ts`; `App.startSystem` / `viewSite`, the N key; true-size bodies per place in `environment.ts`. Menu: "Sol System Battle". Tests `tests/system-battle.test.ts`, `tests/system-map.test.ts`, `e2e/sol-system.spec.ts`. Unit suite 1,210 passed, browser suite 71 passed.
+
+**Next steps the note lists:** one continuous zoom from a hull to the system (the map is a separate screen); system battles in Custom Battle and other systems; a result screen that totals losses across places; carrying fleet orders across a crossing.
+
+**Browser tests write their screenshots into `docs/apex/qa/`:** after running the suite, `git checkout -- docs/apex/qa` unless the pictures are meant to change.
+
+## State on 19 Dec 2026 — the expansion published; the sensors view
 
 **Published as PR #110 (merge `68fe7b7`, deployed):** the Reaper auxiliaries and Oculus setting (11 Dec); the Reaper fleet checked against the owner's canon reference, with the Codex's destroyer for Strict Lore and ten alternate timelines (`docs/apex/REAPER_CANON_CHECK_2026-12-18.md`); the Alliance, Cerberus, UNSC and Covenant expansions, weapon signatures, six chapters and the bridge without crew (`docs/apex/expansion-20261218/`).
 
