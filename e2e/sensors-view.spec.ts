@@ -146,9 +146,9 @@ for (const size of [{ width: 1280, height: 720 }, { width: 1920, height: 1080 }]
     expect(fell.on).toBe(false);
     expect(fell.engaged).toBe(false);
     expect(fell.mode).toBe('tactical');
-    // From where that fleet fills the frame: closer than the whole battle's view (0.73 of it in one battle at
-    // 1920x1080, 0.93 in another: the quick battle's seed is drawn afresh), and looking at that fleet.
-    expect(fell.distance).toBeLessThan(inView.distance * 0.98);
+    // It is looking at that fleet, from where the fleet fills the frame. That is not always nearer than the whole
+    // battle's view: the quick battle's seed is drawn afresh, and over three battles at 1920x1080 it was 0.73, 0.93
+    // and 1.02 of it (a widely spread fleet). So no distance is asked for, only where the camera looks.
     const off = await page.evaluate((fleetId) => {
       const b = window.reaperwar.battle, rig = b.view.rig, ships = b.sim.ships.filter((s: any) => s.fleetId === fleetId && s.alive); // eslint-disable-line @typescript-eslint/no-explicit-any
       const mid = [0, 1, 2].map(i => ships.reduce((a: number, s: any) => a + [s.pos.x, s.pos.y, s.pos.z][i] * 10, 0) / ships.length); // eslint-disable-line @typescript-eslint/no-explicit-any

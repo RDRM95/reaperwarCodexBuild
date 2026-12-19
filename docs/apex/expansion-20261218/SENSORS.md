@@ -29,6 +29,7 @@ With 2,207 ships on a software-rendered machine, drawing the overlay took 0.5 ms
 
 - In a battle of two thousand ships the marks crowd into solid masses and fleet names can sit over another fleet. Marks are not yet thinned or grouped at that density (fighters are grouped into wings).
 - The plot's cost at that size is higher than it should be for a 2D drawing; it has not been profiled.
+- A double-click on a widely spread fleet falls in at the distance from which that fleet fills the frame, which can be a little further out than the overview was (1.02 of it in one battle): the plot gives way to the models, but the camera does not come closer.
 - Not tried by hand: entering the view from the helm, in theatre mode, or with the HUD hidden. The code leaves the view when another camera is asked for, and the existing tests of those modes pass.
 - Nothing was seen on a real graphics card.
 
