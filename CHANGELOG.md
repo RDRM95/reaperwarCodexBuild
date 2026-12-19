@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased — Alliance, Cerberus, UNSC and Covenant fleshed out; other navies' guns their own
+
+- Alliance: Javelin torpedo racks, twin turrets that train nearly all round, an interceptor, a Javelin torpedo frigate, a strike cruiser, an escort carrier, and three things in orbit that do not move: a gun platform, a torpedo platform and a defence station.
+- Cerberus: a Cerberus-built Thanix cannon, torpedoes that bring barriers down, the Centurion strike carrier (Cerberus fighters had no ship to fly from), the Nemesis electronic-warfare frigate, the Atlas heavy cruiser, and the Guardian gun platform and Engineer sentry battery.
+- UNSC (crossover): Charon, Stalwart and Paris frigates, the Halberd destroyer, Halcyon and Autumn cruisers, the Vindication battleship, Epoch and Orion carriers, the Sahara prowler, the Longsword and the Moncton orbital platform, with MACs in five sizes, Archer pods, Shiva missiles and mines.
+- Covenant (crossover): the Seraph, the SDV heavy corvette, the CRS light cruiser, the CPV heavy destroyer, the RCS armoured and ORS heavy cruisers, the Ruma-pattern light carrier and the CSO supercarrier, with pulse lasers, plasma cannon and three sizes of energy projector.
+- Another navy's guns are drawn and heard as their own: a MAC round, an Archer salvo, a plasma torpedo, an energy projector, pulse lasers, plasma bolts, a Javelin ripple and an overload torpedo each have their own look and sound, and a Covenant shield answers as an energy shield.
+- Five new chapters: "ALLIANCE — The Orbital Line", "CERBERUS — Cronos Station, the Outer Defences", "HALO — The Platform Line", "HALO — Fleet Action" and "CROSSOVER — The Covenant Meets the Reapers".
+- No figure of any existing weapon or class is changed. See `docs/apex/expansion-20261218/`.
+
 ## Unreleased — no one on the bridge
 
 - The crew are taken off every bridge: the seats stand empty. Figures drawn one way were wrong for each navy in a different way.
