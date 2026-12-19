@@ -17,6 +17,15 @@ const state = (page: Page) => page.evaluate(() => {
   return { engaged: b.sensorsEngaged as boolean, on: b.sensorsOn as boolean, blend: b.sensorsBlend as number, mode: rig.mode as string, distance: rig.distance as number,
     focus: [rig.focus.x, rig.focus.y, rig.focus.z] as number[], selected: [...b.view.selectedIds] as string[], time: b.sim.time as number };
 });
+/** Wait until the camera has come to rest: its distance the same, to two parts in a thousand, 400 ms apart. */
+const atRest = async (page: Page) => {
+  await expect.poll(async () => {
+    const a = (await state(page)).distance;
+    await page.waitForTimeout(400);
+    const b = (await state(page)).distance;
+    return Math.abs(a - b) / Math.max(1, b);
+  }, { timeout: 20_000 }).toBeLessThan(0.002);
+};
 /** Where each fleet's mark is on the screen, and whether every living warship projects inside the picture. */
 const plot = (page: Page) => page.evaluate(() => {
   const b = window.reaperwar.battle, cam = b.view.rig.camera, canvas = document.querySelector('#battle-canvas') as HTMLCanvasElement, r = canvas.getBoundingClientRect();
@@ -132,14 +141,23 @@ for (const size of [{ width: 1280, height: 720 }, { width: 1920, height: 1080 }]
     const theirs = again.marks.find(m => !m.ours)!;
     await page.mouse.dblclick(theirs.x, theirs.y);
     await expect.poll(async () => (await state(page)).blend, { timeout: 20_000 }).toBe(0);
+    await atRest(page);
     const fell = await state(page);
     expect(fell.on).toBe(false);
     expect(fell.engaged).toBe(false);
     expect(fell.mode).toBe('tactical');
-    // From where that fleet fills the frame: closer than the whole battle's view (0.73 of it measured at 1920x1080).
-    expect(fell.distance).toBeLessThan(inView.distance * 0.85);
+    // From where that fleet fills the frame: closer than the whole battle's view (0.73 of it in one battle at
+    // 1920x1080, 0.93 in another: the quick battle's seed is drawn afresh), and looking at that fleet.
+    expect(fell.distance).toBeLessThan(inView.distance * 0.98);
+    const off = await page.evaluate((fleetId) => {
+      const b = window.reaperwar.battle, rig = b.view.rig, ships = b.sim.ships.filter((s: any) => s.fleetId === fleetId && s.alive); // eslint-disable-line @typescript-eslint/no-explicit-any
+      const mid = [0, 1, 2].map(i => ships.reduce((a: number, s: any) => a + [s.pos.x, s.pos.y, s.pos.z][i] * 10, 0) / ships.length); // eslint-disable-line @typescript-eslint/no-explicit-any
+      return Math.hypot(rig.focus.x - mid[0], rig.focus.y - mid[1], rig.focus.z - mid[2]) / rig.distance;
+    }, theirs.fleetId);
+    expect(off).toBeLessThan(0.35);
 
-    // 6. M and M again: out, and back to the picture that was left.
+    // 6. M and M again: out, and back to the picture that was left (read once the fall in has come to rest).
+    await atRest(page);
     const left = await state(page);
     await page.keyboard.press('m');
     await expect.poll(async () => (await state(page)).on, { timeout: 20_000 }).toBe(true);
