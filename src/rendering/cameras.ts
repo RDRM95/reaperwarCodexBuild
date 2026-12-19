@@ -168,6 +168,12 @@ export const overShoulderWeight = (size: number, separation: number): number =>
 export const distantPair = (size: number, separation: number): number =>
   THREE.MathUtils.smoothstep(separation / Math.max(size, 1e-6), 6, 10);
 
+/** A framing of the orbit (tactical) camera: what it looks at, from how far and from what angles. */
+export interface OrbitFraming { focus: THREE.Vector3; distance: number; pitch: number; yaw: number }
+
+/** Ease in and ease out, with no jolt at either end: the path of a glide. */
+export const glideEase = (t: number): number => { const c = THREE.MathUtils.clamp(t, 0, 1); return c * c * c * (c * (c * 6 - 15) + 10); };
+
 export class CameraRig {
   readonly camera: THREE.PerspectiveCamera;
   mode: CameraMode = 'tactical';
@@ -178,6 +184,15 @@ export class CameraRig {
   pitch = 0.55;
   distance = 900;
   focus = new THREE.Vector3();
+  /**
+   * How close and how far the wheel takes the orbit camera. The far limit is set by the battle screen from how far
+   * apart the ships are (see `zoomStages` in ui/sensors.ts): it is a multiple of what holds them all, not a fixed
+   * number of units, so a battle of any size can be pulled back from until every fleet is in the picture.
+   */
+  zoomMin = 6;
+  zoomMax = 60_000;
+  /** A glide of the orbit camera to another framing, while one is under way (see `glideTo`). */
+  private glide?: { from: OrbitFraming; to: OrbitFraming; seconds: number; t: number };
   /** Free camera state. */
   freePos = new THREE.Vector3(0, 300, -900);
   freeYaw = 0;
@@ -244,6 +259,7 @@ export class CameraRig {
       this.distance = 320;
     }
     this.mode = mode;
+    this.glide = undefined;
     if (mode !== 'gunnery') {
       this.gunneryZoomed = false;
       this.camera.fov = mode === 'cockpit' ? COCKPIT_FOV : 50;
@@ -288,9 +304,55 @@ export class CameraRig {
     this.shake = Math.min(1, this.shake + amount * this.shakeScale);
   }
 
+  /**
+   * Glide the orbit camera to another framing over `seconds`, without a cut: the focus and the angles ease across
+   * and the distance eases by its logarithm, so pulling back a hundredfold is as even a move as pulling back
+   * twofold. Whatever is left out of `to` stays as it is. The player's own hand on the camera (a drag, the wheel,
+   * a pan) ends the glide where it has got to. Only the orbit camera glides.
+   */
+  glideTo(to: Partial<OrbitFraming>, seconds = 1): void {
+    if (this.mode !== 'tactical') return;
+    const from = { focus: this.focus.clone(), distance: this.distance, pitch: this.pitch, yaw: this.yaw };
+    this.glide = { from, seconds: Math.max(1e-3, seconds), t: 0,
+      to: { focus: (to.focus ?? this.focus).clone(), distance: Math.max(1e-6, to.distance ?? this.distance), pitch: to.pitch ?? this.pitch, yaw: to.yaw ?? this.yaw } };
+  }
+  /** Whether a glide is under way, and where it is going. */
+  get gliding(): boolean { return this.glide !== undefined; }
+  get glideGoal(): OrbitFraming | undefined { return this.glide?.to; }
+
+  private stepGlide(dt: number): void {
+    const g = this.glide;
+    if (!g) return;
+    g.t = Math.min(1, g.t + Math.max(0, dt) / g.seconds);
+    const e = glideEase(g.t);
+    this.focus.lerpVectors(g.from.focus, g.to.focus, e);
+    this.distance = Math.exp(THREE.MathUtils.lerp(Math.log(g.from.distance), Math.log(g.to.distance), e));
+    this.pitch = THREE.MathUtils.lerp(g.from.pitch, g.to.pitch, e);
+    this.yaw = THREE.MathUtils.lerp(g.from.yaw, g.to.yaw, e);
+    if (g.t >= 1) this.glide = undefined;
+  }
+
+  /**
+   * Take the orbit camera's framing from where the camera is now, so that changing to the orbit camera from
+   * another (a ship being followed, the free camera) starts from the picture on the screen and not from wherever
+   * the orbit camera was last left. With `pivot`, that point becomes the focus (the hull the camera was with);
+   * without, the point the camera is looking at.
+   */
+  adoptPose(pivot?: THREE.Vector3): void {
+    const focus = pivot ?? this.currentLook;
+    const off = this.tmp.copy(this.camera.position).sub(focus);
+    const d = off.length();
+    this.focus.copy(focus);
+    if (d < 1e-6) return;
+    this.distance = THREE.MathUtils.clamp(d, this.zoomMin, this.zoomMax);
+    this.yaw = Math.atan2(off.x, off.z);
+    this.pitch = THREE.MathUtils.clamp(Math.asin(THREE.MathUtils.clamp(off.y / d, -1, 1)), -1.5, 1.5);
+  }
+
   // --- Input hooks (called by the controller).
   orbit(dx: number, dy: number): void {
     if (this.mode === 'gunnery' || this.mode === 'cockpit' || this.mode === 'chase') return; // Fixed views: the mouse does not steer them.
+    this.glide = undefined;
     if (this.mode === 'free') {
       this.freeYaw -= dx * 0.003;
       this.freePitch = THREE.MathUtils.clamp(this.freePitch - dy * 0.003, -1.5, 1.5);
@@ -301,9 +363,11 @@ export class CameraRig {
   }
   zoom(delta: number): void {
     if (this.mode === 'gunnery') return; // Explicit optical toggle only.
-    this.distance = THREE.MathUtils.clamp(this.distance * Math.exp(delta * 0.0012), 6, 60_000);
+    this.glide = undefined;
+    this.distance = THREE.MathUtils.clamp(this.distance * Math.exp(delta * 0.0012), this.zoomMin, Math.max(this.zoomMin, this.zoomMax));
   }
   pan(dx: number, dy: number): void {
+    this.glide = undefined;
     const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
     const fwd = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
     const k = this.distance * 0.0015;
@@ -355,6 +419,7 @@ export class CameraRig {
     let instant = false;
     switch (this.mode) {
       case 'tactical': {
+        this.stepGlide(dt);
         this.desiredLook.copy(this.focus);
         const off = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch)).multiplyScalar(this.distance);
         this.desiredPos.copy(this.focus).add(off);
@@ -629,6 +694,9 @@ export class CameraRig {
     // The Reaper view rides on its own hull, a few tenths of a unit from it on a destroyer: it needs a near plane to
     // match, or the hull it rides on is cut away.
     cam.near = this.mode === 'gunnery' || this.mode === 'cockpit' ? 0.02 : this.mode === 'reaper' ? THREE.MathUtils.clamp(d * 0.002, 0.03, 0.2) : THREE.MathUtils.clamp(d * 0.002, 0.2, 50);
+    // The far plane keeps its 600,000 units and moves out with the camera past that: pulled back to hold fleets a
+    // long way apart, the camera must still see the plane it is looking at and what is on the far side of it.
+    cam.far = Math.max(600_000, d * 24);
     cam.updateProjectionMatrix();
   }
 

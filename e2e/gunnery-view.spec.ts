@@ -97,6 +97,11 @@ test('from a Reaper the gun camera is above its beam, and its own beam is drawn 
   expect(seen!.above).toBeGreaterThan(0.4);
   // From the gun camera at least one beam (its own) is drawn narrower than the same beams from outside.
   expect(seen!.sight.length).toBe(seen!.outside.length);
-  expect(Math.min(...seen!.sight)).toBeLessThan(Math.min(...seen!.outside) * 0.6);
+  // Ships' beams only. Since 11 Dec 2026 the Reapers fly Oculus in a battle started from the game, and an Oculus's
+  // beam is a twentieth the width of a ship's (0.005 of a unit): with one firing, the narrowest beam in both
+  // pictures was the Oculus's and this comparison was of it with itself.
+  const ships = (widths: number[]) => widths.filter(w => w > 0.02);
+  expect(ships(seen!.sight).length).toBeGreaterThan(0);
+  expect(Math.min(...ships(seen!.sight))).toBeLessThan(Math.min(...ships(seen!.outside)) * 0.6);
   expect(Math.max(...seen!.sight)).toBeLessThanOrEqual(Math.max(...seen!.outside));
 });

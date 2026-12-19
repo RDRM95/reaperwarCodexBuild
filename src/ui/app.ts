@@ -22,7 +22,10 @@ import { clear, el } from './dom';
 import { BENCHMARK_MEASURE_SECONDS, BENCHMARK_SCENES, BENCHMARK_WARM_UP_BATTLE_SECONDS, formatBenchmark, summariseBenchmark, type BenchmarkReport, type BenchmarkScene, type FrameSample } from './benchmark';
 import { applyUiScale, normaliseUiScale } from './tvDisplay';
 import { helmDue, helmSent, steerHelm, takeHelm, type Helm } from './helm';
-import { TacticalOverlay, type OrderMark } from './overlay';
+import { TacticalOverlay, type OrderMark, type PlotFrame } from './overlay';
+import { SENSORS_ON, frameContacts, fleetStrengths, keyedStages, landmarkNames, liftFromDrag, moveDestination, plotBlend, plotScale, summariseField, zoomAbout, zoomStages,
+  type Field, type MoveDisc, type Point3, type SafeArea, type ZoomStages } from './sensors';
+import { shipEngagementRange } from '@/simulation/ai';
 import { createHud, type Hud } from './screens/hud';
 import { renderMenu } from './screens/menu';
 import { renderBriefing } from './screens/briefing';
@@ -75,6 +78,14 @@ export interface LastBattle {
 /** Speed steps available to the player. */
 export const SPEEDS = [0.25, 0.5, 1, 2, 4, 8];
 
+/** The sensors view looks down on the battle's plane at this angle (radians: about fifty degrees), and takes this long to pull back or fall in. */
+export const SENSORS_PITCH = 0.88;
+export const SENSORS_GLIDE_SECONDS = 1.25;
+/** The plot comes in, and goes, over this long when its key is used. */
+const SENSORS_KEY_SECONDS = 0.9;
+/** The angle the tactical view is fallen back in to when there is none of the player's own to go back to (the battle's opening angle). */
+const TACTICAL_PITCH = 0.42;
+
 /**
  * Drives a live battle: fixed-step simulation at the chosen speed, the 3D
  * view, the tactical overlay, the HUD and all input.
@@ -121,6 +132,35 @@ export class BattleController {
   railLineArmed = false;
   private readonly helmBox = document.createElement('div');
   private hudTimer = 0;
+  // ---- The sensors view (see sensors.ts): the orbit camera pulled back until the battle is drawn as a plot.
+  /** Set by the sensors key until the view is left: the plot is then shown whatever the overlay setting. */
+  sensorsEngaged = false;
+  /** How much of the picture is plot this frame, 0 to 1. */
+  sensorsBlend = 0;
+  /** The camera distances at which the picture changes character, for the ships as they stand (render units). */
+  sensorsStages?: ZoomStages;
+  /** What the sensors key left, to go back to: the camera, and the orbit camera's framing. */
+  private sensorsSaved?: { mode: CameraMode; focus: Point3; distance: number; pitch: number };
+  /**
+   * How far the sensors key has brought the plot in, 0 to 1: it rises over a second when the key opens the view and
+   * falls when the view is left, so the plot comes and goes with the camera's move and not at a stroke.
+   */
+  private sensorsKey = 0;
+  /** The distance the key pulled back to: under the key the plot is whole there (see `keyedStages`). */
+  private sensorsFit = 0;
+  private sensorsShown = false;
+  private sensorsField?: Field;
+  private sensorsTimer = 0;
+  /** The field's sizes, eased so that a ship lost at the edge does not jolt the plot. */
+  private readonly sensorsSpan = { radius: 0, sideRadius: 0, longestHull: 0, set: false };
+  /** The distance the battle's own opening view stands at: the tactical view is never taken to be closer. */
+  private readonly openingDistance: number;
+  private readonly plotFrame: PlotFrame = { blend: 0, datum: { x: 0, y: 0, z: 0 }, spread: 0, strength: new Map(), reach: new Map(), landmarks: [] };
+  private plotDatumSet = false;
+  /** Where the pointer is over the battle, kept while it is there: a move order's disc follows it. */
+  private pointerAt?: { x: number; y: number; width: number; height: number };
+  /** With Shift held over a move's disc: where the pointer was and the place on the disc it had, to lift the destination from. */
+  private liftAnchor?: { y: number; foot: Point3 };
   /** Where the pointer last rested over the battle, until the next frame has looked up what is under it. */
   private hoverAt?: { x: number; y: number; width: number; height: number };
   /** Set when the simulation runs in a worker: `sim` is then this mirror of it. */
@@ -156,6 +196,7 @@ export class BattleController {
       this.sim = new BattleSimulation(config);
     }
     this.view = new BattleView(canvas, this.sim, app.prefs.graphics);
+    this.openingDistance = this.view.rig.distance;
     this.view.onDetonation = (moment, distance) => {
       // Heard when it goes off, which for a penetrator is a beat after its strike. Distances as for every other sound.
       const { plan } = moment;
@@ -262,6 +303,13 @@ export class BattleController {
   }
 
   setCamera(mode: CameraMode): void {
+    if (this.sensorsEngaged || this.sensorsOn) {
+      // Asking for the tactical camera from the sensors view is asking to leave it; any other camera simply takes over.
+      if (mode === 'tactical' && this.view.rig.mode === 'tactical') { this.leaveSensors(); return; }
+      this.sensorsEngaged = false;
+      this.sensorsSaved = undefined;
+      this.syncOverlayVisibility();
+    }
     if (mode === 'cockpit') {
       // The seat is the followed ship's. With no ship followed it is a fighter's, if one is flying; asking for the
       // cockpit again while in it moves to the next fighter.
@@ -358,7 +406,8 @@ export class BattleController {
 
   /** HUD layout and tactical annotations have separate visibility policies. */
   syncOverlayVisibility(): void {
-    this.overlay.visible = !this.theatre.active && this.app.prefs.showOverlay && (!this.hudHidden || this.app.prefs.overlayIndependent);
+    // The sensors view is a plot drawn by the overlay: asked for by its key, it is shown whatever the overlay setting.
+    this.overlay.visible = !this.theatre.active && ((this.app.prefs.showOverlay && (!this.hudHidden || this.app.prefs.overlayIndependent)) || this.sensorsEngaged || this.sensorsKey > 0);
     this.overlay.detail = this.app.prefs.overlayDetail;
   }
 
@@ -466,6 +515,13 @@ export class BattleController {
     if (!selected.length) return undefined;
     const point = this.view.pointOnLevel(x, y, width, height, meanLevel(selected));
     if (!point) return undefined;
+    return this.moveSelectionToPoint(point);
+  }
+
+  /** The same order to a point of the simulation's space, on any level: the sensors view's move disc can raise it off the ships' own. */
+  moveSelectionToPoint(point: { x: number; y: number; z: number }): { x: number; y: number; z: number } | undefined {
+    const selected = [...this.view.selectedIds].map((id) => this.sim.getShip(id)).filter((s): s is ShipState => !!s && s.alive && !s.escaped && this.ownHull(s));
+    if (!selected.length) return undefined;
     const fleets = new Set(selected.map((s) => s.fleetId).filter((id) => this.playerFleetIds.includes(id)));
     if (!fleets.size) return undefined;
     // Orders take positions in catalogue kilometres; the simulation scales them.
@@ -475,6 +531,226 @@ export class BattleController {
     this.hud.refresh();
     this.hud.toast(`MOVE: ${fleets.size} FLEET${fleets.size === 1 ? '' : 'S'}`);
     return point;
+  }
+
+  // ------------------------------------------------------------ the sensors view
+
+  /** Whether the picture is the sensors view: at least half plot. Its key then leaves it, and its marks are what the mouse works on. */
+  get sensorsOn(): boolean { return this.sensorsBlend >= SENSORS_ON; }
+
+  /** M: from the battle to the sensors view, and back. */
+  toggleSensors(): void {
+    if (this.theatre.active || this.view.rig.mode === 'gunnery') return;
+    if (this.sensorsEngaged || this.sensorsOn) this.leaveSensors();
+    else this.enterSensors();
+  }
+
+  /**
+   * Pull the camera back, without a cut, until every fleet is in the picture, looking down on the battle's plane.
+   * From another camera the orbit camera first takes up the picture as it stands, so the pull back starts from
+   * what is on the screen.
+   */
+  enterSensors(): void {
+    const rig = this.view.rig, from = rig.mode;
+    this.surveyField();
+    const stages = this.sensorsStages;
+    if (!stages || !this.sensorsField?.count) { this.hud.toast('SENSORS: NO CONTACTS'); return; }
+    this.sensorsSaved = { mode: from, focus: { x: rig.focus.x, y: rig.focus.y, z: rig.focus.z }, distance: rig.distance, pitch: rig.pitch };
+    if (from !== 'tactical') {
+      const with_ = ['follow', 'chase', 'cockpit', 'reaper'].includes(from) && this.view.followId ? this.sim.getShip(this.view.followId) : undefined;
+      rig.adoptPose(with_ ? rig.focus.clone().set(with_.pos.x * 10, with_.pos.y * 10, with_.pos.z * 10) : undefined);
+      this.setCamera('tactical');
+    }
+    this.sensorsEngaged = true;
+    const cam = rig.camera, datum = this.plotFrame.datum;
+    const frame = frameContacts(this.sensorsField.points.map((p) => ({ x: p.x * 10, y: p.y * 10, z: p.z * 10, r: p.r * 10 })), {
+      yaw: rig.yaw, pitch: SENSORS_PITCH, fovY: (50 * Math.PI) / 180, aspect: cam.aspect, safe: this.sensorsSafeArea(), planeY: datum.y * 10, minDistance: stages.sensors });
+    this.sensorsFit = Math.min(frame.distance, stages.max);
+    rig.glideTo({ focus: rig.focus.clone().set(frame.focus.x, frame.focus.y, frame.focus.z), distance: this.sensorsFit, pitch: SENSORS_PITCH }, SENSORS_GLIDE_SECONDS);
+    this.syncOverlayVisibility();
+    this.app.playUi('ui_click');
+    this.hud.refresh();
+    this.hud.toast('SENSORS · M OR DOUBLE-CLICK TO FALL BACK IN');
+  }
+
+  /**
+   * Fall back in from the sensors view. To a place (a contact that was double-clicked, a point of the plane):
+   * the tactical view there. Otherwise to what the sensors key left: the same camera, and for the orbit camera
+   * the same framing.
+   */
+  leaveSensors(to?: { at: Point3; distance?: number }): void {
+    const rig = this.view.rig, saved = this.sensorsSaved, stages = this.sensorsStages;
+    this.sensorsEngaged = false;
+    this.sensorsSaved = undefined;
+    if (rig.mode !== 'tactical') { this.syncOverlayVisibility(); return; }
+    // The tactical view: where the player had it, if that is still a view of models; else where one side fills the frame.
+    const readable = stages ? stages.plotFrom * 0.92 : rig.distance;
+    const tactical = Math.min(saved?.mode === 'tactical' ? saved.distance : stages?.tactical ?? rig.distance, readable);
+    if (to) {
+      rig.glideTo({ focus: rig.focus.clone().set(to.at.x * 10, to.at.y * 10, to.at.z * 10), distance: Math.min(to.distance ?? tactical, readable), pitch: saved?.mode === 'tactical' ? saved.pitch : TACTICAL_PITCH }, SENSORS_GLIDE_SECONDS);
+    } else if (saved && saved.mode !== 'tactical') {
+      // Back to the camera it was: that camera's own move in from here.
+      this.sensorsKey = 0;
+      this.sensorsBlend = 0;
+      this.setCamera(saved.mode);
+    } else {
+      rig.glideTo({ focus: saved ? rig.focus.clone().set(saved.focus.x, saved.focus.y, saved.focus.z) : rig.focus, distance: tactical, pitch: saved?.pitch ?? TACTICAL_PITCH }, SENSORS_GLIDE_SECONDS);
+    }
+    this.syncOverlayVisibility();
+    this.app.playUi('ui_click');
+    this.hud.refresh();
+  }
+
+  /** The part of the picture clear of the interface as it is in the sensors view (the top bar and the right-hand column), with a margin. */
+  private sensorsSafeArea(): SafeArea {
+    const canvas = this.canvas.getBoundingClientRect(), pad = 0.06;
+    const safe = { left: pad, right: pad, top: pad, bottom: pad + 0.04 };
+    if (this.hudLevel === 'none' || canvas.width <= 0 || canvas.height <= 0) return safe;
+    const box = (selector: string): DOMRect | undefined => {
+      const e = this.hud.root.querySelector<HTMLElement>(selector), r = e?.getBoundingClientRect();
+      return r && r.width > 0 && r.height > 0 ? r : undefined;
+    };
+    const top = box('.hud-top'), right = this.hudLevel === 'full' ? box('.hud-right') : undefined;
+    if (top) safe.top = Math.min(0.3, Math.max(0, top.bottom - canvas.top) / canvas.height) + pad * 0.5;
+    if (right && right.left > canvas.left + canvas.width * 0.5) safe.right = Math.min(0.4, Math.max(0, canvas.right - right.left) / canvas.width) + pad * 0.5;
+    return safe;
+  }
+
+  /** Look over the field: where the ships are, what is left of each fleet, how far the selected ships reach. Four times a second is enough. */
+  private surveyField(): void {
+    const sim = this.sim, plot = this.plotFrame;
+    const field = summariseField(sim.ships);
+    this.sensorsField = field;
+    if (!this.plotDatumSet && field.count) {
+      // The plane's datum is where the battle began, and stays there: a fixed thing to take ranges and bearings from.
+      this.plotDatumSet = true;
+      plot.datum = { x: field.centre.x, y: field.centre.y, z: field.centre.z };
+      const env = this.view.env, names = landmarkNames(this.config.environment);
+      const sphere = env.planet?.geometry as unknown as { parameters?: { radius?: number } } | undefined;
+      if (env.planet && names.body) plot.landmarks.push({ name: names.body, radius: (sphere?.parameters?.radius ?? 0) / 10,
+        pos: { x: env.planet.position.x / 10, y: env.planet.position.y / 10, z: env.planet.position.z / 10 } });
+      const structure = names.structure ? env.group.getObjectByName(names.structure.object) : undefined;
+      if (structure && names.structure) plot.landmarks.push({ name: names.structure.name, radius: 0, pos: { x: structure.position.x / 10, y: structure.position.y / 10, z: structure.position.z / 10 } });
+    }
+    let spread = 0;
+    for (const p of field.points) spread = Math.max(spread, Math.hypot(p.x - plot.datum.x, p.z - plot.datum.z) + p.r);
+    plot.spread = spread;
+    plot.strength = fleetStrengths(sim.ships);
+    plot.reach.clear();
+    for (const id of this.view.selectedIds) {
+      const s = sim.getShip(id);
+      if (!s || !s.alive || s.escaped || !s.weapons.length) continue;
+      plot.reach.set(s.fleetId, Math.max(plot.reach.get(s.fleetId) ?? 0, shipEngagementRange(s)));
+    }
+    const span = this.sensorsSpan;
+    if (!span.set && field.count) { span.radius = field.radius; span.sideRadius = field.sideRadius; span.longestHull = field.longestHull; span.set = true; }
+  }
+
+  /**
+   * The sensors view's part of a frame: how much of the picture is plot at the camera's distance, and what the
+   * overlay is to draw of it. The plot comes in with the wheel as the camera is pulled back and goes as it closes,
+   * so this runs every frame whether or not the key was used.
+   */
+  sensorsFrame(dt: number): void {
+    const rig = this.view.rig, cam = rig.camera, plot = this.plotFrame;
+    this.sensorsTimer -= dt;
+    if (!this.sensorsField || this.sensorsTimer <= 0) { this.surveyField(); this.sensorsTimer = 0.25; }
+    const field = this.sensorsField!, span = this.sensorsSpan;
+    const k = 1 - Math.exp(-Math.max(0, dt) * 2);
+    span.radius += (field.radius - span.radius) * k;
+    span.sideRadius += (field.sideRadius - span.sideRadius) * k;
+    span.longestHull += (field.longestHull - span.longestHull) * k;
+    const stages = zoomStages({ radius: span.radius * 10, sideRadius: span.sideRadius * 10, longestHull: span.longestHull * 10 }, (50 * Math.PI) / 180, cam.aspect, this.openingDistance);
+    this.sensorsStages = stages;
+    rig.zoomMax = stages.max;
+    // The key's hand on the plot: in over a second when it opens the view, out when the view is left.
+    const keyWas = this.sensorsKey, keyTo = this.sensorsEngaged && rig.mode === 'tactical' ? 1 : 0;
+    this.sensorsKey = keyTo > keyWas ? Math.min(1, keyWas + dt / SENSORS_KEY_SECONDS) : Math.max(0, keyWas - dt / SENSORS_KEY_SECONDS);
+    if ((keyWas > 0) !== (this.sensorsKey > 0)) this.syncOverlayVisibility();
+    let blend = 0;
+    if (rig.mode === 'tactical' && this.overlay.visible && field.count > 0) {
+      blend = plotBlend(rig.distance, stages);
+      if (this.sensorsKey > 0) {
+        const keyed = plotBlend(rig.distance, keyedStages(stages, this.sensorsFit)), k = this.sensorsKey;
+        blend = Math.max(blend, keyed * k * k * (3 - 2 * k));
+        // Wheeled all the way back in by hand from the view the key opened: it is left, and there is nothing to go back to.
+        if (this.sensorsEngaged && !rig.gliding && k >= 1 && keyed <= 0.02) { this.sensorsEngaged = false; this.sensorsSaved = undefined; }
+      }
+    }
+    this.sensorsBlend = blend;
+    const on = blend >= SENSORS_ON;
+    if (on !== this.sensorsShown) {
+      this.sensorsShown = on;
+      this.hud.root.classList.toggle('sensors-on', on);
+      this.hud.refresh();
+    }
+    // Every ship of a selected fleet drawn as its own model costs thousands of draw calls, under a plot that hides them.
+    this.view.selectionAsModels = blend < 0.98;
+    plot.blend = blend;
+    plot.move = on ? this.layMove() : undefined;
+    if (!plot.move) this.liftAnchor = undefined;
+    this.overlay.plot = blend > 0 ? plot : undefined;
+  }
+
+  /** The ships of ours that are selected: what a move order from the sensors view moves. */
+  private selectedOwn(): ShipState[] {
+    return [...this.view.selectedIds].map((id) => this.sim.getShip(id)).filter((s): s is ShipState => !!s && s.alive && !s.escaped && s.side === this.config.perspectiveSide);
+  }
+
+  /**
+   * The move order the pointer is laying, if there is one to lay: ships of ours are selected and the pointer is
+   * over the battle and not over a ship. The destination follows the pointer on the ships' own level; with Shift
+   * held it stays over the place it had and goes up and down with the pointer.
+   */
+  private layMove(): MoveDisc | undefined {
+    const at = this.pointerAt;
+    if (!at || this.dragging || this.area || this.railLineArmed || this.helm || this.sim.finished) return undefined;
+    const ships = this.selectedOwn();
+    if (!ships.length) return undefined;
+    const level = meanLevel(ships), centre = { x: 0, y: level, z: 0 };
+    for (const s of ships) { centre.x += s.pos.x / ships.length; centre.z += s.pos.z / ships.length; }
+    const lifting = this.keys.has('shift') && !!this.liftAnchor;
+    if (lifting) {
+      const foot = this.liftAnchor!.foot, cam = this.view.rig.camera;
+      const depth = Math.hypot(cam.position.x - foot.x * 10, cam.position.y - foot.y * 10, cam.position.z - foot.z * 10) / 10;
+      const unitsPerPixel = (depth * 2 * Math.tan((cam.fov * Math.PI) / 360)) / Math.max(1, at.height);
+      return { centre, foot, lift: liftFromDrag(this.liftAnchor!.y - at.y, unitsPerPixel) };
+    }
+    // Over a ship the right button attacks it or follows it: there is no move to show.
+    if (this.overlay.hoverId) return undefined;
+    const foot = this.view.pointOnLevel(at.x, at.y, at.width, at.height, level);
+    if (!foot) return undefined;
+    this.liftAnchor = this.keys.has('shift') ? { y: at.y, foot } : undefined;
+    return { centre, foot, lift: 0 };
+  }
+
+  /** Give the move the disc shows: one ship (or Alt held) goes by itself, otherwise the selection's fleets go. */
+  private commitMove(move: MoveDisc, alone: boolean): boolean {
+    const ships = this.selectedOwn(), point = moveDestination(move);
+    return (ships.length === 1 || alone) && ships.length ? this.moveShipsToPoint(ships, point) : !!this.moveSelectionToPoint(point);
+  }
+
+  /** Fall in from the sensors view at what was double-clicked: a ship, a fleet's mark, or a place on the plane. */
+  private fallInAt(x: number, y: number, width: number, height: number): void {
+    const fleetId = this.overlay.fleetMarkAt(x, y, 11 * plotScale(height));
+    const hit = fleetId ? undefined : this.view.pick(x, y, width, height);
+    if (hit) {
+      this.select(hit.id);
+      this.leaveSensors({ at: hit.pos });
+    } else if (fleetId) {
+      const ships = this.sim.ships.filter((s) => s.fleetId === fleetId && s.alive && !s.escaped);
+      if (!ships.length) return;
+      const mid = { x: 0, y: 0, z: 0 };
+      for (const s of ships) { mid.x += s.pos.x / ships.length; mid.y += s.pos.y / ships.length; mid.z += s.pos.z / ships.length; }
+      let radius = 0;
+      for (const s of ships) if (s.role !== 'fighter') radius = Math.max(radius, Math.hypot(s.pos.x - mid.x, s.pos.y - mid.y, s.pos.z - mid.z) + s.lengthKm);
+      this.selectBattleFleet(fleetId);
+      // From where this fleet fills the frame.
+      this.leaveSensors({ at: mid, distance: Math.max(radius * 10 * 2.6, this.openingDistance * 0.5) });
+    } else {
+      const point = this.view.pointOnLevel(x, y, width, height, this.plotFrame.datum.y);
+      if (point) this.leaveSensors({ at: point });
+    }
   }
 
   // ------------------------------------------------------------ one ship's own orders
@@ -507,6 +783,12 @@ export class BattleController {
     if (!ships.length) return false;
     const point = this.view.pointOnLevel(x, y, width, height, meanLevel(ships));
     if (!point) return false;
+    return this.moveShipsToPoint(ships, point);
+  }
+
+  /** The same, to a point of the simulation's space on any level. */
+  moveShipsToPoint(ships: readonly ShipState[], point: { x: number; y: number; z: number }): boolean {
+    if (!ships.length) return false;
     const mid = { x: 0, y: 0, z: 0 };
     for (const s of ships) { mid.x += s.pos.x / ships.length; mid.y += s.pos.y / ships.length; mid.z += s.pos.z / ships.length; }
     for (const s of ships) {
@@ -865,6 +1147,7 @@ export class BattleController {
     }
     const w = this.canvas.clientWidth;
     const h = this.canvas.clientHeight;
+    this.sensorsFrame(dtReal);
     this.overlay.draw(this.view, w, h, this.view.rig.mode);
     // A flash that has pulled the exposure well down leaves the picture's sensors noisy while they recover.
     const wash = this.view.exposureDip > 0.16 ? Math.round(Math.min(0.5, (this.view.exposureDip - 0.16) * 0.9) * 50) / 50 : 0;
@@ -991,6 +1274,7 @@ export class BattleController {
         // ship under it walks every ship.
         this.hoverAt = { x: e.clientX - rect.left, y: e.clientY - rect.top, width: rect.width, height: rect.height };
       }
+      if (e.pointerType !== 'touch') this.pointerAt = { x: e.clientX - rect.left, y: e.clientY - rect.top, width: rect.width, height: rect.height };
     };
     const onUp = (e: PointerEvent) => {
       if (e.pointerType === 'touch') {
@@ -1024,6 +1308,28 @@ export class BattleController {
         if (this.railLineAt(e.clientX - rect.left, e.clientY - rect.top, rect.width, rect.height)) this.ping(e.clientX - rect.left, e.clientY - rect.top, 'attack');
         return;
       }
+      const px = e.clientX - rect.left, py = e.clientY - rect.top;
+      // In the sensors view a fleet's mark and its name are things to click: the left button selects the fleet,
+      // the right orders an attack on an enemy fleet's lead ship (as its row in the fleet list does).
+      const markedFleet = this.sensorsOn ? this.overlay.fleetMarkAt(px, py, 11 * plotScale(rect.height)) : undefined;
+      if (d.button === 2 && this.sensorsOn) {
+        // A destination raised off the disc is where the move goes, whatever the pointer is now over.
+        const move = this.overlay.plot?.move;
+        if (move && move.lift !== 0) {
+          if (this.commitMove(move, e.altKey)) this.ping(px, py, 'move');
+          return;
+        }
+      }
+      if (markedFleet && d.button === 0) {
+        this.selectBattleFleet(markedFleet, e.shiftKey);
+        this.app.playUi('ui_click');
+        return;
+      }
+      if (markedFleet && d.button === 2 && this.sim.fleets.get(markedFleet)?.spec.side !== this.config.perspectiveSide) {
+        const lead = this.sim.ships.filter((s) => s.fleetId === markedFleet && s.alive && !s.escaped && s.role !== 'fighter')
+          .reduce<ShipState | undefined>((best, s) => !best || s.pointValue > best.pointValue ? s : best, undefined);
+        if (lead) { this.attackWithSelection(lead.id); this.ping(px, py, 'attack'); return; }
+      }
       const hit = this.view.pick(e.clientX - rect.left, e.clientY - rect.top, rect.width, rect.height);
       if (d.button === 0) {
         this.select(hit?.id, e.shiftKey);
@@ -1050,14 +1356,28 @@ export class BattleController {
     c.addEventListener('pointerup', onUp);
     c.addEventListener('pointercancel', onUp);
     c.addEventListener('contextmenu', (e) => e.preventDefault());
+    c.addEventListener('pointerleave', () => { this.pointerAt = undefined; });
     c.addEventListener('wheel', (e) => {
       e.preventDefault();
       // The free camera has no distance to zoom: the wheel flies it along its view. A notch is 100 in most browsers.
-      if (this.view.rig.mode === 'free') this.view.rig.freeDolly(Math.max(-4, Math.min(4, e.deltaY / 100)));
-      else this.view.rig.zoom(e.deltaY);
+      const rig = this.view.rig;
+      if (rig.mode === 'free') { rig.freeDolly(Math.max(-4, Math.min(4, e.deltaY / 100))); return; }
+      const before = rig.distance;
+      rig.zoom(e.deltaY);
+      // Over the plot the wheel closes on what is under the pointer, so a fleet across the field is reached by
+      // pointing at it and wheeling in. Pulling back, and close in among the models, it zooms about the focus as it always did.
+      if (rig.mode === 'tactical' && this.sensorsBlend > 0.05 && rig.distance < before) {
+        const rect = c.getBoundingClientRect();
+        const under = this.view.pointOnLevel(e.clientX - rect.left, e.clientY - rect.top, rect.width, rect.height, rig.focus.y / 10);
+        if (under && Math.hypot(under.x * 10 - rig.focus.x, under.z * 10 - rig.focus.z) < before * 3) {
+          const focus = zoomAbout({ x: rig.focus.x / 10, y: rig.focus.y / 10, z: rig.focus.z / 10 }, under, rig.distance / before);
+          rig.focus.set(focus.x * 10, focus.y * 10, focus.z * 10);
+        }
+      }
     }, { passive: false });
     c.addEventListener('dblclick', (e) => {
       const rect = c.getBoundingClientRect();
+      if (this.sensorsOn) { this.fallInAt(e.clientX - rect.left, e.clientY - rect.top, rect.width, rect.height); return; }
       const hit = this.view.pick(e.clientX - rect.left, e.clientY - rect.top, rect.width, rect.height);
       if (hit) {
         this.focusOn(hit.id);
@@ -1156,6 +1476,9 @@ export class BattleController {
       case 'l':
         if (!e.repeat) this.armRailLine();
         break;
+      case 'm':
+        if (!e.repeat) this.toggleSensors();
+        break;
       case 'tab':
         e.preventDefault();
         this.selectFleet();
@@ -1236,6 +1559,7 @@ export class BattleController {
     this.theatre.dispose();
     this.areaBox.remove();
     this.helmBox.remove();
+    this.overlay.plot = undefined;
     // The beds that sounded for the ship the camera was with fall silent with the battle.
     audio.setScene({ seat: 'none', thrust: 0, alert: 0 }, 0);
     this.view.dispose();

@@ -2,15 +2,25 @@
 
 Lead engineer's running checkpoint for the handover of 9 November 2026 (priorities P1–P8). Short by design; the evidence lives in the files it names.
 
-## State on 11 Dec 2026 — more Oculus, the Reapers' other ships
+## State on 19 Dec 2026 — the expansion published; the sensors view
 
 Read this section first. Everything below it is older.
+
+**Published as PR #110 (merge `68fe7b7`, deployed):** the Reaper auxiliaries and Oculus setting (11 Dec); the Reaper fleet checked against the owner's canon reference, with the Codex's destroyer for Strict Lore and ten alternate timelines (`docs/apex/REAPER_CANON_CHECK_2026-12-18.md`); the Alliance, Cerberus, UNSC and Covenant expansions, weapon signatures, six chapters and the bridge without crew (`docs/apex/expansion-20261218/`).
+
+**How the expansion was built:** one engineer per package in its own git worktree (a workflow script), each owning its own files: `src/data/{allianceExpansion,cerberusExpansion,haloUnsc,haloCovenant}.ts` and the model files of the same names, merged into the catalogues and the registry. `WeaponDef.signature` is the contract between the data and the effects (`effects.ts`, `audio/engine.ts`). The first Covenant attempt invented its own ships and was rejected; the second built Halo's classes from the owner's pack.
+
+**The sensors view** (`docs/apex/expansion-20261218/SENSORS.md`): `src/ui/sensors.ts`, the overlay's plot, M. The owner's standing wish is a system-wide battle in Sol in Homeworld 2's manner; the note's last section says what that still needs (a floating origin for the renderer first).
+
+**Owner's instructions since 11 Dec:** "remove people from bridge view" (done); "allow for both strict low and my aus , you decide best" on the destroyer rebalance (done as above); "continue and update" (publish as work lands). The owner's Halo research has not come back yet: UNSC and Covenant weapon fits and counts marked "from recollection" wait on it. The prompt is `docs/apex/research/HALO_RESEARCH_PROMPT.md`.
+
+## State on 11 Dec 2026 — more Oculus, the Reapers' other ships
 
 **The owner's request:** "not enough oculus, can we get some canon reaper ships beyond destroyer and capital? must fit in canon deisgn and functuon tho".
 
 **Done** (`docs/apex/REAPER_AUXILIARIES_2026-12-11.md`): `FleetSpec.oculus` and the game's Oculus setting (`src/scenarios/oculus.ts`, applied in `App.startBattle`; default wings, 8 a carrying ship); a selector on Reaper fleets in Custom Battle; classes `collector_cruiser`, `reaper_transport`, `reaper_processor` with models in `src/rendering/ships/reaperAuxiliary.ts`; weapon `collector_particle_beam` drawn yellow (`BeamLook`); chapter `reaper_harvest_convoy`. Tests `tests/reaper-auxiliaries.test.ts`, `e2e/oculus-setting.spec.ts`.
 
-**Not published.** PRs #108 and #109 are published; this work is on `claude/beautiful-volta-kq8793` and waits for the owner's word.
+Published with PR #110.
 
 ## State on 7 Dec 2026 — the black squares, the bridge as a CIC, what is seen from a seat
 

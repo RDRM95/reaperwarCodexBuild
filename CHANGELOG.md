@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — the sensors view
+
+- New: the sensors view, in the manner of Homeworld 2's sensors manager. M pulls the camera back until every fleet is in the picture and the battle is drawn as a plot: a mark for each ship by kind and side, fleets named, range rings in kilometres. The wheel runs continuously between the plot and the models. Select and order from it; a move shows a disc and Shift raises it off the plane; a double-click falls in at what was clicked.
+- See `docs/apex/expansion-20261218/SENSORS.md`.
+
 ## Unreleased — Alliance, Cerberus, UNSC and Covenant fleshed out; other navies' guns their own
 
 - Alliance: Javelin torpedo racks, twin turrets that train nearly all round, an interceptor, a Javelin torpedo frigate, a strike cruiser, an escort carrier, and three things in orbit that do not move: a gun platform, a torpedo platform and a defence station.
