@@ -1,0 +1,351 @@
+import { AU_KM, SOL_BODIES, SOL_SITES, bodyPosition, formatDistance, getSite, siteDistanceKm, sitePosition, hopSeconds, type Flat } from '@/system/sol';
+import type { SystemBattle, SystemFleet } from '@/system/systemBattle';
+import { el } from './dom';
+
+/**
+ * The system map: the whole of a system battle on one screen, at its true scale.
+ *
+ * The owner, 18 Dec 2026: "system wide battle with correct scale but easy navigation and zoom out".
+ *
+ * The map is drawn to scale, and the scale is whatever the player has zoomed to: the wheel runs from the whole
+ * system (eighty astronomical units across) down to a planet and its moon, about the pointer; a drag moves it.
+ * Because the true distances are so unlike (Luna is a four-hundredth of the way from Earth to the Sun), getting
+ * about is by name as well: every place is a row in the panel beside the map, with what is there, a button to look
+ * at it on the map, one to go down into its battle, and one to send the chosen fleet there.
+ *
+ * This file's arithmetic (`mapView`, `toScreen`, `toSystem`, `zoomAbout`, `fitTo`) is free of the browser and tested
+ * by itself; the class below is the screen.
+ */
+export interface MapView { cx: number; cz: number; kmPerPx: number }
+
+/** The widest and narrowest the map goes: the whole system with room to spare, and a planet filling the picture. */
+export const MAP_SCALE = { max: (120 * AU_KM) / 600, min: 20_000 / 600 };
+
+export const toScreen = (view: MapView, p: Flat, width: number, height: number): { x: number; y: number } =>
+  ({ x: width / 2 + (p.x - view.cx) / view.kmPerPx, y: height / 2 + (p.z - view.cz) / view.kmPerPx });
+export const toSystem = (view: MapView, x: number, y: number, width: number, height: number): Flat =>
+  ({ x: view.cx + (x - width / 2) * view.kmPerPx, z: view.cz + (y - height / 2) * view.kmPerPx });
+
+/** Zoom by a factor about a point of the screen: what was under the pointer stays under it. */
+export function zoomAbout(view: MapView, factor: number, x: number, y: number, width: number, height: number): MapView {
+  const kmPerPx = Math.min(MAP_SCALE.max, Math.max(MAP_SCALE.min, view.kmPerPx * factor));
+  const at = toSystem(view, x, y, width, height);
+  return { kmPerPx, cx: at.x - (x - width / 2) * kmPerPx, cz: at.z - (y - height / 2) * kmPerPx };
+}
+
+/** The view that holds every one of some points with a margin: for "the whole system", "the inner system", one place. */
+export function fitTo(points: readonly Flat[], width: number, height: number, margin = 0.2, least = 400_000): MapView {
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const p of points) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); }
+  const spanX = Math.max(least, x1 - x0) * (1 + 2 * margin), spanZ = Math.max(least, z1 - z0) * (1 + 2 * margin);
+  const kmPerPx = Math.min(MAP_SCALE.max, Math.max(MAP_SCALE.min, Math.max(spanX / Math.max(1, width), spanZ / Math.max(1, height))));
+  return { cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, kmPerPx };
+}
+
+/** A round length for the scale bar: 1, 2 or 5 times a power of ten kilometres, about a sixth of the picture wide. */
+export function scaleBar(kmPerPx: number, width: number): { km: number; px: number } {
+  const want = kmPerPx * width / 6, power = 10 ** Math.floor(Math.log10(Math.max(1, want)));
+  const km = [1, 2, 5, 10].map((k) => k * power).reduce((best, k) => (Math.abs(k - want) < Math.abs(best - want) ? k : best));
+  return { km, px: km / kmPerPx };
+}
+
+const SIDE = { ours: '#58b8ff', theirs: '#ff6a4a' };
+
+export class SystemMap {
+  readonly root: HTMLElement;
+  private readonly canvas: HTMLCanvasElement;
+  private readonly panel: HTMLElement;
+  private readonly logBox: HTMLElement;
+  private readonly clock: HTMLElement;
+  private view: MapView = { cx: 0, cz: 0, kmPerPx: MAP_SCALE.max };
+  private raf = 0;
+  private panelAt = -1;
+  /** What the panel was last built from, and each fleet's line of status in it: the panel is rebuilt only when what
+   * is in it changes (a click must not land on an element that has just been replaced), and between times only the
+   * words that count down are rewritten. */
+  private panelShape = '';
+  private readonly statusOf = new Map<string, HTMLElement>();
+  private drag?: { x: number; y: number; moved: boolean };
+  /** The fleet the player has chosen to give an order to. */
+  selected?: string;
+  open = false;
+
+  constructor(
+    private readonly system: SystemBattle,
+    private readonly actions: { viewSite: (site: string) => void; close: () => void; currentSite: () => string | undefined; toast: (text: string) => void; menu: () => void },
+  ) {
+    this.canvas = el('canvas', { class: 'system-map-canvas', 'data-system': 'canvas' });
+    this.panel = el('div', { class: 'system-map-panel', 'data-system': 'panel' });
+    this.logBox = el('div', { class: 'system-map-log', 'data-system': 'log' });
+    this.clock = el('span', { class: 'mono', 'data-system': 'clock' }, '');
+    const zoom = (label: string, action: string, ids: string[] | 'all'): HTMLElement => el('button', { class: 'btn small', 'data-action': action, onclick: () => this.frame(ids) }, label);
+    this.root = el('div', { class: 'system-map', 'data-system': 'map', style: { display: 'none' } }, [
+      el('div', { class: 'system-map-head' }, [
+        el('b', {}, system.config.name.toUpperCase()), this.clock,
+        el('span', { class: 'spacer' }),
+        zoom('Whole system', 'system-fit-all', 'all'), zoom('Inner system', 'system-fit-inner', ['earth', 'luna', 'mars']), zoom('Earth and Luna', 'system-fit-earth', ['earth', 'luna']),
+        el('button', { class: 'btn small primary', 'data-action': 'system-close', onclick: () => this.actions.close() }, 'Back to the battle (N)'),
+      ]),
+      el('div', { class: 'system-map-body' }, [this.panel, el('div', { class: 'system-map-view' }, [this.canvas,
+        el('div', { class: 'system-map-hint dim' }, 'Wheel: zoom · Drag: move · Click a place: look · Right-click a place: send the chosen fleet · Double-click: go down into its battle')])]),
+      this.logBox,
+    ]);
+    this.canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const r = this.canvas.getBoundingClientRect();
+      this.view = zoomAbout(this.view, Math.exp(e.deltaY * 0.0016), e.clientX - r.left, e.clientY - r.top, r.width, r.height);
+    }, { passive: false });
+    this.canvas.addEventListener('pointerdown', (e) => { this.drag = { x: e.clientX, y: e.clientY, moved: false }; this.canvas.setPointerCapture(e.pointerId); });
+    this.canvas.addEventListener('pointermove', (e) => {
+      if (!this.drag) return;
+      const dx = e.clientX - this.drag.x, dy = e.clientY - this.drag.y;
+      if (!this.drag.moved && Math.hypot(dx, dy) < 4) return;
+      this.drag.moved = true;
+      this.view = { ...this.view, cx: this.view.cx - dx * this.view.kmPerPx, cz: this.view.cz - dy * this.view.kmPerPx };
+      this.drag.x = e.clientX; this.drag.y = e.clientY;
+    });
+    this.canvas.addEventListener('pointerup', (e) => {
+      const d = this.drag;
+      this.drag = undefined;
+      if (!d || d.moved) return;
+      const site = this.siteAt(e.clientX, e.clientY);
+      if (!site) return;
+      if (e.button === 2) this.send(site);
+      else this.frame([site]);
+    });
+    this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    this.canvas.addEventListener('dblclick', (e) => { const site = this.siteAt(e.clientX, e.clientY); if (site) this.actions.viewSite(site); });
+  }
+
+  // ------------------------------------------------------------------ showing
+
+  show(on: boolean): void {
+    if (on === this.open) return;
+    this.open = on;
+    this.root.style.display = on ? '' : 'none';
+    cancelAnimationFrame(this.raf);
+    if (!on) return;
+    this.panelAt = -1;
+    this.panelShape = '';
+    this.logShown = -1;
+    // Opened on the place being fought at, with its neighbours: the first look answers "where am I".
+    if (this.view.kmPerPx === MAP_SCALE.max) this.frame('all');
+    const draw = (): void => { if (!this.open) return; this.draw(); this.raf = requestAnimationFrame(draw); };
+    this.raf = requestAnimationFrame(draw);
+  }
+
+  dispose(): void { cancelAnimationFrame(this.raf); this.root.remove(); this.open = false; }
+
+  /** Put some places in the picture: all of them, or those named. */
+  frame(ids: string[] | 'all'): void {
+    const year = this.system.config.year, r = this.canvas.getBoundingClientRect();
+    const sites = ids === 'all' ? SOL_SITES.map((s) => s.id) : ids;
+    const points = sites.map((id) => sitePosition(id, year));
+    if (ids === 'all') points.push({ x: 0, z: 0 });
+    this.view = fitTo(points, r.width || 900, r.height || 600, ids === 'all' ? 0.12 : 0.3, sites.length === 1 ? 2_000_000 : 400_000);
+  }
+
+  // ------------------------------------------------------------------ orders
+
+  /** Our fleets that are at a place and can be sent somewhere. */
+  private sendable(): SystemFleet[] {
+    return [...this.system.fleets.values()].filter((f) => f.spec.playerControlled && f.where.state === 'present' && this.system.canMove(f));
+  }
+
+  select(fleetId: string | undefined): void { this.selected = fleetId; this.panelAt = -1; }
+
+  /** Send the chosen fleet to a place. */
+  send(site: string): void {
+    const fleet = this.selected ? this.system.fleets.get(this.selected) : undefined;
+    if (!fleet) { this.actions.toast('CHOOSE ONE OF YOUR FLEETS IN THE LIST FIRST'); return; }
+    if (fleet.where.state !== 'present') { this.actions.toast(`${fleet.spec.name.toUpperCase()} IS NOT AT A PLACE TO BE ORDERED FROM`); return; }
+    if (fleet.where.site === site) { this.actions.toast(`${fleet.spec.name.toUpperCase()} IS ALREADY THERE`); return; }
+    if (!this.system.orderJump(fleet.spec.id, site)) { this.actions.toast(`${fleet.spec.name.toUpperCase()} CANNOT GO THERE`); return; }
+    this.panelAt = -1;
+  }
+
+  private siteAt(clientX: number, clientY: number): string | undefined {
+    const r = this.canvas.getBoundingClientRect(), year = this.system.config.year;
+    let best: string | undefined, bestD = 18;
+    for (const site of SOL_SITES) {
+      const p = toScreen(this.view, sitePosition(site.id, year), r.width, r.height);
+      const d = Math.hypot(p.x - (clientX - r.left), p.y - (clientY - r.top));
+      if (d < bestD) { best = site.id; bestD = d; }
+    }
+    return best;
+  }
+
+  // ------------------------------------------------------------------ the panel of places
+
+  private status(fleet: SystemFleet): string {
+    const w = fleet.where, n = this.system.shipsOf(fleet).length;
+    const ships = `${n} ship${n === 1 ? '' : 's'}`;
+    if (w.state === 'present' && w.leaveAt !== undefined) return `${ships} · leaving for ${getSite(w.to!).name} in ${Math.max(0, w.leaveAt - this.system.time).toFixed(0)} s`;
+    if (w.state === 'crossing') return `${ships} · crossing to ${getSite(w.to).name}, ${Math.max(0, w.arriveAt - this.system.time).toFixed(0)} s`;
+    if (w.state === 'lost') return 'lost';
+    return ships;
+  }
+
+  /** Everything the panel's structure depends on, as one string. */
+  private shape(): string {
+    const sys = this.system, enemy = sys.config.perspectiveSide === 'A' ? 'B' : 'A';
+    const fleets = [...sys.fleets.values()].map((f) => { const w = f.where; return `${f.spec.id}:${w.state}:${w.state === 'present' ? `${w.site}:${w.leaveAt !== undefined}` : w.state === 'crossing' ? w.to : ''}`; });
+    const sites = SOL_SITES.map((s) => `${s.id}:${sys.holds(sys.config.perspectiveSide, s.id)}:${sys.holds(enemy, s.id)}:${!!sys.simAt(s.id)}`);
+    return [this.selected ?? '', this.actions.currentSite() ?? '', sys.result?.winner ?? '', ...fleets, ...sites].join('|');
+  }
+
+  private renderPanel(): void {
+    const sys = this.system, year = sys.config.year, here = this.actions.currentSite();
+    const t = sys.time;
+    this.clock.textContent = `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')} · ${formatDistance(this.view.kmPerPx * 100)} to 100 px`;
+    const shape = this.shape();
+    if (shape === this.panelShape) {
+      for (const [id, span] of this.statusOf) { const f = sys.fleets.get(id); if (f) span.textContent = this.status(f); }
+      this.renderLog();
+      return;
+    }
+    this.panelShape = shape;
+    this.statusOf.clear();
+    const chosen = this.selected ? sys.fleets.get(this.selected) : undefined;
+    const from = chosen?.where.state === 'present' ? chosen.where.site : undefined;
+    const row = (fleet: SystemFleet): HTMLElement => {
+      const ours = !!fleet.spec.playerControlled, w = fleet.where;
+      const leaving = w.state === 'present' && w.leaveAt !== undefined;
+      const status = el('span', { class: 'dim' }, this.status(fleet));
+      this.statusOf.set(fleet.spec.id, status);
+      return el('div', { class: `system-fleet ${ours ? 'ours' : fleet.spec.side === sys.config.perspectiveSide ? 'ours' : 'theirs'} ${this.selected === fleet.spec.id ? 'chosen' : ''}`, 'data-fleet': fleet.spec.id,
+        onclick: ours ? () => this.select(this.selected === fleet.spec.id ? undefined : fleet.spec.id) : undefined }, [
+        el('b', {}, fleet.spec.name), status,
+        ours && leaving ? el('button', { class: 'btn small', 'data-action': `system-hold-${fleet.spec.id}`, onclick: (e: Event) => { e.stopPropagation(); sys.cancelJump(fleet.spec.id); this.panelAt = -1; } }, 'Hold') : null,
+      ]);
+    };
+    // From the way in to the place the battle is for.
+    const order = ['charon', 'saturn', 'jupiter', 'mars', 'luna', 'earth'];
+    const sites = [...SOL_SITES].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+    const blocks = sites.map((site) => {
+      const fleets = sys.fleetsAt(site.id), ours = sys.holds(sys.config.perspectiveSide, site.id), theirs = sys.holds(sys.config.perspectiveSide === 'A' ? 'B' : 'A', site.id);
+      const state = ours && theirs ? 'FIGHTING' : theirs ? 'ENEMY HELD' : ours ? 'HELD' : 'EMPTY';
+      const canSend = !!from && from !== site.id && !!chosen && sys.canMove(chosen);
+      const seconds = canSend ? hopSeconds(siteDistanceKm(from!, site.id, year), chosen!.spec.faction === 'reaper') : 0;
+      return el('div', { class: `system-site ${state === 'FIGHTING' ? 'fighting' : ''} ${here === site.id ? 'here' : ''}`, 'data-site': site.id }, [
+        el('div', { class: 'system-site-head' }, [
+          el('b', {}, site.name.toUpperCase()), el('span', { class: `tag ${state === 'FIGHTING' ? 'hot' : state === 'ENEMY HELD' ? 'theirs' : ''}` }, state),
+          site.id === sys.config.objectiveSite ? el('span', { class: 'tag' }, 'OBJECTIVE') : null,
+          here === site.id ? el('span', { class: 'tag' }, 'YOU ARE HERE') : null,
+        ]),
+        el('div', { class: 'dim system-site-note' }, `${site.note}${from && from !== site.id ? ` ${formatDistance(siteDistanceKm(from, site.id, year))} from ${getSite(from).name}.` : ''}`),
+        el('div', { class: 'row' }, [
+          el('button', { class: 'btn small', 'data-action': `system-look-${site.id}`, onclick: () => this.frame([site.id]) }, 'Show on map'),
+          el('button', { class: 'btn small', 'data-action': `system-view-${site.id}`, disabled: !sys.simAt(site.id) || here === site.id, onclick: () => this.actions.viewSite(site.id) }, 'Go to battle'),
+          el('button', { class: 'btn small primary', 'data-action': `system-send-${site.id}`, disabled: !canSend, onclick: () => this.send(site.id) }, canSend ? `Send ${chosen!.spec.name} (${seconds.toFixed(0)} s)` : 'Send chosen fleet'),
+        ]),
+        ...fleets.map(row),
+      ]);
+    });
+    const crossing = [...sys.fleets.values()].filter((f) => f.where.state === 'crossing');
+    const result = sys.result;
+    this.panel.replaceChildren(
+      result ? el('div', { class: `system-result ${result.winner === sys.config.perspectiveSide ? 'won' : 'lost'}`, 'data-system': 'result' }, [
+        el('b', {}, result.winner === sys.config.perspectiveSide ? 'SOL HELD' : result.winner === 'draw' ? 'NOTHING LEFT' : 'SOL LOST'), el('div', {}, `${result.reason} After ${Math.round(result.time)} s.`),
+        el('button', { class: 'btn small primary', 'data-action': 'system-menu', onclick: () => this.actions.menu() }, 'Main menu')]) : el('div', { class: 'dim system-map-intro' },
+        chosen ? `Chosen: ${chosen.spec.name}. Pick where to send it, or click it again to let it go.` : 'Click one of your fleets to choose it, then send it to a place.'),
+      ...blocks,
+      crossing.length ? el('div', { class: 'system-site' }, [el('div', { class: 'system-site-head' }, [el('b', {}, 'CROSSING')]), ...crossing.map(row)]) : null as unknown as Node,
+    );
+    this.renderLog();
+  }
+
+  private logShown = -1;
+  private renderLog(): void {
+    const sys = this.system;
+    if (sys.log.length === this.logShown) return;
+    this.logShown = sys.log.length;
+    this.logBox.replaceChildren(...sys.log.slice(-5).map((l) => el('div', { class: l.side === sys.config.perspectiveSide ? 'ours' : 'theirs' }, `${Math.floor(l.t / 60)}:${String(Math.floor(l.t % 60)).padStart(2, '0')}  ${l.text}`)));
+  }
+
+  // ------------------------------------------------------------------ the map
+
+  private draw(): void {
+    // The panel twice a second, or at once after a choice or an order: it is built of elements, not painted.
+    if (this.panelAt < 0 || performance.now() - this.panelAt > 500) { this.renderPanel(); this.panelAt = performance.now(); }
+    const c = this.canvas, r = c.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (!r.width || !r.height) return;
+    if (c.width !== Math.round(r.width * dpr) || c.height !== Math.round(r.height * dpr)) { c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr); }
+    const ctx = c.getContext('2d');
+    if (!ctx) return;
+    const W = r.width, H = r.height, view = this.view, sys = this.system, year = sys.config.year;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = '#04070c';
+    ctx.fillRect(0, 0, W, H);
+    const at = (p: Flat) => toScreen(view, p, W, H);
+    ctx.lineWidth = 1;
+    ctx.font = '11px ui-monospace, Menlo, Consolas, monospace';
+    ctx.textBaseline = 'middle';
+    // Orbits, each about the body it goes round, and the bodies at their true sizes (never under a dot).
+    for (const b of SOL_BODIES) {
+      const p = at(bodyPosition(b.id, year));
+      if (b.orbits) {
+        const centre = at(bodyPosition(b.orbits, year)), radius = b.orbitKm / view.kmPerPx;
+        if (radius > 6 && radius < 60_000) { ctx.strokeStyle = 'rgba(120,150,190,0.22)'; ctx.beginPath(); ctx.arc(centre.x, centre.y, radius, 0, Math.PI * 2); ctx.stroke(); }
+      }
+      const size = Math.max(b.id === 'sun' ? 4 : 2.2, b.radiusKm / view.kmPerPx);
+      if (p.x < -size || p.y < -size || p.x > W + size || p.y > H + size) continue;
+      ctx.fillStyle = b.colour;
+      ctx.beginPath(); ctx.arc(p.x, p.y, Math.min(size, 4000), 0, Math.PI * 2); ctx.fill();
+      // A body that is not a place is named once its orbit is big enough on the screen to tell it from its neighbours.
+      const isSite = SOL_SITES.some((s) => s.body === b.id);
+      if (!isSite && (b.id === 'sun' || b.orbitKm / view.kmPerPx > 40)) { ctx.fillStyle = 'rgba(190,205,225,0.6)'; ctx.fillText(b.name, p.x + size + 5, p.y); }
+    }
+    // Crossings: a line from where the fleet left to where it is going, and the fleet as far along it as it has got.
+    for (const f of sys.fleets.values()) {
+      const w = f.where;
+      if (w.state !== 'crossing') continue;
+      const a = at(sitePosition(w.from, year)), b = at(sitePosition(w.to, year));
+      const k = Math.min(1, Math.max(0, (sys.time - w.departedAt) / Math.max(0.001, w.arriveAt - w.departedAt)));
+      const colour = f.spec.side === sys.config.perspectiveSide ? SIDE.ours : SIDE.theirs;
+      ctx.strokeStyle = colour; ctx.globalAlpha = 0.5; ctx.setLineDash([6, 5]);
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      ctx.setLineDash([]); ctx.globalAlpha = 1;
+      const x = a.x + (b.x - a.x) * k, y = a.y + (b.y - a.y) * k;
+      ctx.fillStyle = colour; ctx.beginPath(); ctx.moveTo(x, y - 6); ctx.lineTo(x + 5, y + 4); ctx.lineTo(x - 5, y + 4); ctx.closePath(); ctx.fill();
+      ctx.fillText(`${f.spec.name} ${Math.max(0, w.arriveAt - sys.time).toFixed(0)} s`, x + 9, y);
+    }
+    // The places: a ring, a name, and what each side has there. Names that would sit on one another step down.
+    const placed: { x: number; y: number }[] = [];
+    const here = this.actions.currentSite();
+    for (const site of SOL_SITES) {
+      const p = at(sitePosition(site.id, year));
+      if (p.x < -40 || p.y < -40 || p.x > W + 40 || p.y > H + 40) continue;
+      const ours = sys.holds(sys.config.perspectiveSide, site.id), theirs = sys.holds(sys.config.perspectiveSide === 'A' ? 'B' : 'A', site.id);
+      ctx.strokeStyle = ours && theirs ? '#ffd24a' : theirs ? SIDE.theirs : ours ? SIDE.ours : 'rgba(170,185,205,0.7)';
+      ctx.lineWidth = site.id === here ? 2.5 : 1.5;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 9, 0, Math.PI * 2); ctx.stroke();
+      if (ours && theirs) { ctx.globalAlpha = 0.35 + 0.35 * Math.abs(Math.sin(performance.now() / 300)); ctx.beginPath(); ctx.arc(p.x, p.y, 14, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1; }
+      ctx.lineWidth = 1;
+      let ly = p.y - 16;
+      while (placed.some((q) => Math.abs(q.x - p.x) < 110 && Math.abs(q.y - ly) < 26)) ly += 26;
+      placed.push({ x: p.x, y: ly });
+      if (Math.abs(ly - (p.y - 16)) > 1) { ctx.strokeStyle = 'rgba(170,185,205,0.35)'; ctx.beginPath(); ctx.moveTo(p.x + 9, p.y); ctx.lineTo(p.x + 14, ly); ctx.stroke(); }
+      ctx.fillStyle = '#dbe6f4';
+      ctx.fillText(site.name.toUpperCase(), p.x + 14, ly);
+      const count = (side: 'A' | 'B'): number => { const sim = sys.simAt(site.id); return sim ? sim.ships.filter((s) => s.side === side && s.alive && !s.escaped && s.role !== 'fighter').length : 0; };
+      const mine = count(sys.config.perspectiveSide), other = count(sys.config.perspectiveSide === 'A' ? 'B' : 'A');
+      let tx = p.x + 14;
+      if (mine) { ctx.fillStyle = SIDE.ours; ctx.fillText(`■ ${mine}`, tx, ly + 12); tx += ctx.measureText(`■ ${mine}`).width + 10; }
+      if (other) { ctx.fillStyle = SIDE.theirs; ctx.fillText(`■ ${other}`, tx, ly + 12); }
+      // A fleet spinning up: a ring closing on the place.
+      for (const f of sys.fleetsAt(site.id)) {
+        const w = f.where;
+        if (w.state !== 'present' || w.leaveAt === undefined) continue;
+        const left = Math.max(0, w.leaveAt - sys.time) / 8;
+        ctx.strokeStyle = f.spec.side === sys.config.perspectiveSide ? SIDE.ours : SIDE.theirs;
+        ctx.beginPath(); ctx.arc(p.x, p.y, 12 + 14 * left, 0, Math.PI * 2); ctx.stroke();
+      }
+    }
+    // The scale, as a bar of a round length.
+    const bar = scaleBar(view.kmPerPx, W);
+    ctx.strokeStyle = '#c8d6e6'; ctx.fillStyle = '#c8d6e6';
+    ctx.beginPath(); ctx.moveTo(16, H - 18); ctx.lineTo(16 + bar.px, H - 18); ctx.moveTo(16, H - 23); ctx.lineTo(16, H - 13); ctx.moveTo(16 + bar.px, H - 23); ctx.lineTo(16 + bar.px, H - 13); ctx.stroke();
+    ctx.fillText(formatDistance(bar.km), 22 + bar.px, H - 18);
+  }
+}

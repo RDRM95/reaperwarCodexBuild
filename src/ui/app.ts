@@ -1,4 +1,7 @@
-import { OCULUS_DEFAULT, withOculus } from '@/scenarios/oculus';
+import { SystemBattle, type SystemConfig } from '@/system/systemBattle';
+import { SystemMap } from './systemMap';
+import { buildSolSystem } from '@/system/solScenario';
+import { OCULUS_DEFAULT, OCULUS_PER_SHIP, withOculus } from '@/scenarios/oculus';
 import { audio, panOf, signatureCues, type SoundId } from '@/audio/engine';
 import { shieldStyle } from '@/rendering/visualWeight';
 import { deathSounds } from '@/rendering/deathSequence';
@@ -167,6 +170,7 @@ export class BattleController {
   private remote?: RemoteBattle;
   private worker?: Worker;
   private ended = false;
+  private systemEndShown = false;
   /** Events consumed by the HUD since last frame. */
   private pendingEvents: BattleEvent[] = [];
   /** Set while this battle is a benchmark run (see benchmark.ts). */
@@ -182,9 +186,14 @@ export class BattleController {
     private canvas: HTMLCanvasElement,
     overlayCanvas: HTMLCanvasElement,
     isReplay: boolean,
+    /** Set when this battle is one place of a system battle: the place's own simulation is shown, and time is the system's. */
+    readonly system?: { battle: SystemBattle; site: string },
   ) {
     this.isReplay = isReplay;
-    if (app.prefs.simulationThread === 'worker' && typeof Worker !== 'undefined') {
+    if (system) {
+      // A place of a system battle is stepped with every other place, on this thread.
+      this.sim = system.battle.simAt(system.site)!;
+    } else if (app.prefs.simulationThread === 'worker' && typeof Worker !== 'undefined') {
       // The simulation steps in a worker; this thread draws a mirror of it. See docs/apex/SIM_WORKER_DESIGN_2026-11-11.md.
       const worker = new Worker(new URL('../simulation/simWorker.ts', import.meta.url), { type: 'module' });
       const remote = new RemoteBattle(config, message => worker.postMessage(message), SIM_DT);
@@ -247,6 +256,12 @@ export class BattleController {
   }
 
   get playerFleetIds(): string[] {
+    // At a place of a system battle fleets come and go: the player's are those of his that are here now.
+    if (this.system) {
+      const ids: string[] = [];
+      for (const fleet of this.system.battle.fleetsAt(this.system.site)) if (fleet.spec.playerControlled && fleet.where.state === 'present') ids.push(fleet.where.simFleetId);
+      return ids;
+    }
     return this.config.fleets.filter((f) => f.playerControlled).map((f) => f.id);
   }
 
@@ -1102,8 +1117,10 @@ export class BattleController {
       const budgetMs = Math.max(2, Math.min(8, dtReal * 1000 * 0.35));
       const budgetEnd = performance.now() + budgetMs;
       while (this.accumulator >= SIM_DT) {
-        this.sim.step();
+        if (this.system) this.system.battle.step(); else this.sim.step();
         this.accumulator -= SIM_DT;
+        // The system battle is over: the map says how it went.
+        if (this.system?.battle.result && !this.systemEndShown) { this.systemEndShown = true; this.app.toggleSystemMap(true); }
         if (performance.now() >= budgetEnd) {
           // Permit bounded catch-up after a heavy volley, without creating a
           // seconds-long spiral where each frame tries to repay old work.
@@ -1479,6 +1496,9 @@ export class BattleController {
       case 'm':
         if (!e.repeat) this.toggleSensors();
         break;
+      case 'n':
+        if (!e.repeat && this.system) this.app.toggleSystemMap();
+        break;
       case 'tab':
         e.preventDefault();
         this.selectFleet();
@@ -1547,6 +1567,8 @@ export class BattleController {
   dispose(): void {
     this.disposed = true;
     cancelAnimationFrame(this.raf);
+    // A place of a system battle goes on being fought after the camera leaves it: it must not go on telling this screen.
+    if (this.system) this.sim.onEvent = undefined;
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('resize', this.onResize);
@@ -1576,6 +1598,9 @@ export class App {
   customTimelines: RuleSet[] = [];
   history: BattleResult[] = [];
   battle?: BattleController;
+  /** The system battle being fought, if the battle on the screen is one place of one; and its map. */
+  system?: SystemBattle;
+  systemMap?: SystemMap;
   lastBattle?: LastBattle;
   screen: ScreenName = 'menu';
   campaign?: CampaignState;
@@ -1690,6 +1715,7 @@ export class App {
       this.battle = undefined;
       this.canvas.style.visibility = 'hidden';
     }
+    if (screen !== 'battle') this.endSystem();
     this.screen = screen;
     clear(this.ui);
     let node: HTMLElement;
@@ -1787,14 +1813,15 @@ export class App {
     this.show('postwar');
   }
 
-  startBattle(config: BattleConfig, opts: { replay?: boolean; comparison?: ComparisonReport; comparisonSide?: 'a' | 'b'; campaign?: CampaignBattleLink; civilization?: CivilizationBattleLink } = {}): void {
+  startBattle(config: BattleConfig, opts: { replay?: boolean; comparison?: ComparisonReport; comparisonSide?: 'a' | 'b'; campaign?: CampaignBattleLink; civilization?: CivilizationBattleLink; system?: { battle: SystemBattle; site: string } } = {}): void {
     if (this.battle) this.battle.dispose();
+    if (!opts.system) this.endSystem();
     // A replay is the battle that was fought: it keeps the Oculus that battle had.
-    if (!opts.replay) config = withOculus(config, this.prefs.reaperOculus ?? OCULUS_DEFAULT);
+    if (!opts.replay && !opts.system) config = withOculus(config, this.prefs.reaperOculus ?? OCULUS_DEFAULT);
     clear(this.ui);
     this.screen = 'battle';
     this.canvas.style.visibility = 'visible';
-    const controller = new BattleController(this, config, this.canvas, this.overlayCanvas, !!opts.replay);
+    const controller = new BattleController(this, config, this.canvas, this.overlayCanvas, !!opts.replay, opts.system);
     this.battle = controller;
     this.ui.appendChild(controller.hud.root);
     controller.hud.setComparison(opts.comparison, opts.comparisonSide);
@@ -1804,6 +1831,58 @@ export class App {
       this.prefs.lastScenarioId = config.scenarioId;
       void this.savePrefs();
     }
+  }
+
+  // ------------------------------------------------------------ a battle across a system
+
+  /** Begin a system battle and go down into the place it is for. */
+  startSystem(config: SystemConfig): void {
+    this.endSystem();
+    // The Reapers fly Oculus as the player has set, as in any battle started from the game.
+    const each = OCULUS_PER_SHIP[this.prefs.reaperOculus ?? OCULUS_DEFAULT];
+    if (each !== undefined) config = { ...config, fleets: config.fleets.map((f) => (f.faction === 'reaper' && f.oculus === undefined ? { ...f, oculus: each } : f)) };
+    const system = new SystemBattle(config);
+    this.system = system;
+    this.systemMap = new SystemMap(system, {
+      viewSite: (site) => this.viewSite(site),
+      close: () => this.toggleSystemMap(false),
+      currentSite: () => this.battle?.system?.site,
+      toast: (text) => this.toast(text),
+      menu: () => this.show('menu'),
+    });
+    this.viewSite(config.objectiveSite);
+    this.toast('N: THE SYSTEM MAP');
+  }
+
+  /** The Sol battle, under the timeline the player last chose (Strict Lore fields it without the invented emplacements). */
+  startSolSystem(): void {
+    this.playUi('ui_confirm');
+    this.startSystem(buildSolSystem(this.getTimeline(this.prefs.lastTimelineId), Math.floor(Math.random() * 100000)));
+  }
+
+  /** Go down into the battle at a place of the system battle. */
+  viewSite(site: string): void {
+    const system = this.system, sim = system?.simAt(site);
+    if (!system || !sim) { this.toast('NOTHING HAS BEEN THERE YET'); return; }
+    const was = this.battle?.system ? { speedIndex: this.battle.speedIndex, paused: this.battle.paused } : undefined;
+    this.systemMap?.show(false);
+    this.startBattle(sim.config, { system: { battle: system, site } });
+    if (was && this.battle) { this.battle.speedIndex = was.speedIndex; this.battle.paused = was.paused; }
+    if (this.systemMap) document.body.appendChild(this.systemMap.root);
+  }
+
+  /** Open or close the system map over the battle. Time goes on while it is open. */
+  toggleSystemMap(on?: boolean): void {
+    const map = this.systemMap;
+    if (!map || !this.system) return;
+    if (!map.root.isConnected) document.body.appendChild(map.root);
+    map.show(on ?? !map.open);
+  }
+
+  private endSystem(): void {
+    this.systemMap?.dispose();
+    this.systemMap = undefined;
+    this.system = undefined;
   }
 
   /** Called by the HUD when a battle ends and the player views results. */

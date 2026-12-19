@@ -72,6 +72,36 @@ export const PLANET_STYLES: Record<string, PlanetStyle> = {
   pluto: { ocean: [40, 45, 52], land: [95, 102, 115], landHigh: [160, 162, 170], ice: [195, 204, 218], atmosphere: 0x6688aa, cloudiness: 0, seaLevel: 0.2, seed: 71 },
   // Sur'Kesh: humid jungle world — shallow green seas, dense dark-green lowlands, misty highlands.
   surkesh: { ocean: [18, 70, 80], land: [40, 90, 44], landHigh: [120, 140, 90], ice: [225, 235, 225], atmosphere: 0x6fc0a8, cloudiness: 0.4, seaLevel: 0.44, seed: 57 },
+  // The other bodies of Sol, for a battle across the system. Likenesses in colour only: the surface is the same
+  // generated relief as any world's, so Jupiter and Saturn have no bands and Luna no maria.
+  luna: { ocean: [72, 72, 74], land: [126, 126, 124], landHigh: [176, 176, 172], ice: [198, 198, 196], atmosphere: 0x0c0c0e, cloudiness: 0, seaLevel: 0.36, seed: 83 },
+  mars: { ocean: [112, 58, 38], land: [164, 86, 54], landHigh: [200, 134, 96], ice: [236, 226, 216], atmosphere: 0xd29a6a, cloudiness: 0.03, seaLevel: 0.22, seed: 91 },
+  jupiter: { ocean: [150, 108, 78], land: [204, 168, 128], landHigh: [228, 204, 170], ice: [236, 226, 206], atmosphere: 0xe2c090, cloudiness: 0.62, seaLevel: 0.5, seed: 97 },
+  saturn: { ocean: [176, 150, 104], land: [214, 194, 146], landHigh: [232, 218, 180], ice: [240, 232, 208], atmosphere: 0xe8d8a0, cloudiness: 0.55, seaLevel: 0.5, seed: 101 },
+};
+
+/**
+ * A body as a place of a system battle shows it: at its true size and at its true distance below the fighting,
+ * or, where that is further than the camera can see (a gas giant from among its moons, a moon from its planet),
+ * brought in to SKY_REACH with its size reduced by the same share, so that it fills the sky by exactly as much.
+ * Lengths in kilometres in, scene units out (ten to the kilometre).
+ */
+export const SKY_REACH = 380_000;
+export function apparent(radiusKm: number, distanceKm: number): { radius: number; distance: number } {
+  const radius = radiusKm * 10, distance = distanceKm * 10;
+  if (distance <= SKY_REACH) return { radius, distance };
+  const k = SKY_REACH / distance;
+  return { radius: radius * k, distance: SKY_REACH };
+}
+
+/** What each place of the Sol battle has in its sky: its own body under it, and its companion body, by true size and distance. */
+const SITE_SKIES: Record<string, { label: string; under?: { style: string; radiusKm: number; altitudeKm: number; rings?: boolean }; beside?: { style: string; radiusKm: number; distanceKm: number } }> = {
+  earth: { label: 'Earth orbit', under: { style: 'earth', radiusKm: 6_371, altitudeKm: 2_000 }, beside: { style: 'luna', radiusKm: 1_737, distanceKm: 384_400 } },
+  luna: { label: 'Luna', under: { style: 'luna', radiusKm: 1_737, altitudeKm: 600 }, beside: { style: 'earth', radiusKm: 6_371, distanceKm: 384_400 } },
+  mars: { label: 'Mars', under: { style: 'mars', radiusKm: 3_390, altitudeKm: 900 } },
+  jupiter: { label: 'Jupiter', under: { style: 'jupiter', radiusKm: 69_911, altitudeKm: 180_000 } },
+  saturn: { label: 'Saturn', under: { style: 'saturn', radiusKm: 58_232, altitudeKm: 150_000, rings: true } },
+  charon: { label: 'Charon Relay', beside: { style: 'pluto', radiusKm: 1_188, distanceKm: 19_591 } },
 };
 
 export function makePlanetTexture(style: PlanetStyle, size = 1024): THREE.CanvasTexture {
@@ -443,7 +473,8 @@ export interface EnvironmentBuild {
  * a visual choice, not a simulation value.
  */
 /** `hdr`: the scene is drawn into the HDR target (bloom on), so hand-written shaders convert their colours. */
-export function buildEnvironment(env: Environment, hdr = false): EnvironmentBuild {
+/** `site`: the place of a system battle this is (system/sol.ts), whose bodies are then shown at their true sizes. */
+export function buildEnvironment(env: Environment, hdr = false, site?: string): EnvironmentBuild {
   const group = new THREE.Group();
   const sky: THREE.Object3D[] = [];
   const stars = makeStarfield(undefined, undefined, hdr);
@@ -455,8 +486,8 @@ export function buildEnvironment(env: Environment, hdr = false): EnvironmentBuil
   let planet: THREE.Mesh | undefined;
   let name = 'Deep space';
 
-  const addPlanet = (style: PlanetStyle, radius: number, position: THREE.Vector3, label: string, moon?: boolean) => {
-    const tex = makePlanetTexture(style);
+  const addPlanet = (style: PlanetStyle, radius: number, position: THREE.Vector3, label: string, moon?: boolean, detail = 1024) => {
+    const tex = makePlanetTexture(style, detail);
     const mat = planetSurfaceMaterial(tex, sunDirection);
     mat.transparent = false;
     mat.depthWrite = true;
@@ -478,7 +509,41 @@ export function buildEnvironment(env: Environment, hdr = false): EnvironmentBuil
     }
   };
 
-  switch (env) {
+  const place = site ? SITE_SKIES[site] : undefined;
+  if (place) {
+    // Its own body, straight under the fighting and a little ahead, so that its limb crosses the picture.
+    if (place.under) {
+      const a = apparent(place.under.radiusKm, place.under.radiusKm + place.under.altitudeKm);
+      const down = new THREE.Vector3(0, -0.97, 0.24).normalize();
+      // At its true size a world is three times as large in the picture as the backdrop worlds are: twice the detail.
+      addPlanet(PLANET_STYLES[place.under.style], a.radius, down.clone().multiplyScalar(a.distance), place.label, false, 2048);
+      if (place.under.rings) {
+        // Saturn's rings, from 1.24 to 2.27 of its radius, as one pale translucent band.
+        const rings = new THREE.Mesh(new THREE.RingGeometry(a.radius * 1.24, a.radius * 2.27, 128, 1),
+          new THREE.MeshBasicMaterial({ color: 0xcdbb8c, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false }));
+        rings.position.copy(down).multiplyScalar(a.distance);
+        rings.rotation.set(Math.PI / 2 - 0.47, 0, 0.3);
+        group.add(rings);
+      }
+    }
+    if (place.beside) {
+      const a = apparent(place.beside.radiusKm, place.beside.distanceKm);
+      const style = PLANET_STYLES[place.beside.style];
+      const m = new THREE.Mesh(new THREE.SphereGeometry(a.radius, 48, 32), planetSurfaceMaterial(makePlanetTexture(style, 512), sunDirection));
+      m.position.copy(new THREE.Vector3(0.62, 0.22, -0.75).normalize()).multiplyScalar(a.distance);
+      m.name = 'companion';
+      group.add(m);
+    }
+    if (site === 'charon') {
+      // The relay itself, where the fighting is.
+      const relay = makeCharonRelay();
+      relay.position.set(1250, 220, -1650);
+      relay.rotation.set(0.16, 0.42, -0.1);
+      group.add(relay);
+    }
+    name = place.label;
+  }
+  switch (place ? 'deep_space' : env) {
     case 'earth_orbit':
       addPlanet(PLANET_STYLES.earth, 21_000, new THREE.Vector3(0, -24_500, 6_000), 'Earth orbit', true);
       break;

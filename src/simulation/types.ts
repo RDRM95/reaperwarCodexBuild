@@ -113,6 +113,26 @@ export interface BattleConfig {
   objective: string;
   /** Optional narrative label for world-state choices used by the scenario. */
   worldState?: Record<string, string>;
+  /**
+   * A battle that is one place of a larger one (system/systemBattle.ts): it does not end because a side has no
+   * ship here or because a clock has run out. Fleets come and go by `addFleet` and `removeFleet`, and whoever runs
+   * the larger battle decides when it is over.
+   */
+  openEnded?: boolean;
+}
+
+/** A ship as a fleet carries it from one place to another: what it is and the state it left in. */
+export interface CarriedShip {
+  classId: string;
+  /** Its name; unset for a ship that has not been in a battle yet and is named when it first arrives. */
+  name?: string;
+  /** Hull and barriers as shares of the class's full figures (a barrier recovers on the way). */
+  hull: number;
+  barriers: number;
+  /** Rounds left in each weapon that counts them, in the ship's own weapon order; unset for one that does not. */
+  ammo: (number | undefined)[];
+  /** Craft aboard a carrier: those in its hangar and those of its own that were flying, which it recovers to leave. */
+  hangar?: number;
 }
 
 export interface WeaponState {

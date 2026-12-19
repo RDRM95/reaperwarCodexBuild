@@ -65,8 +65,7 @@ import type {
   ShipOrder,
   ShipState,
   Side,
-  WeaponState,
-} from './types';
+  WeaponState, CarriedShip } from './types';
 
 export const SIM_DT = 0.05;
 /** The most Oculus one ship can be given by its fleet's orders, and the most a fleet so ordered puts in the air. */
@@ -147,14 +146,19 @@ export class BattleSimulation implements AiContext {
   /** Listener for events (renderer/UI). */
   onEvent?: (e: BattleEvent) => void;
 
-  constructor(config: BattleConfig) {
+  /**
+   * `names`: a name generator to share with other battles (the places of one system battle), so that no two ships
+   * anywhere in them are given the same name. Unset: this battle's own.
+   */
+  constructor(config: BattleConfig, names?: ShipNameGenerator) {
     assertLoreCompatible(config);
     this.config = config;
     this.rules = config.rules;
     this.rng = new Rng(config.seed);
     // Reserve future arrivals too: an earlier generated name must not steal a
     // scenario's explicitly named vessel before its reinforcement wave lands.
-    this.shipNames = new ShipNameGenerator(config.fleets.flatMap(fleet => fleet.ships.flatMap(group => group.names ?? [])));
+    this.shipNames = names ?? new ShipNameGenerator();
+    this.shipNames.reserve(config.fleets.flatMap(fleet => fleet.ships.flatMap(group => group.names ?? [])));
     this.emit({ t: 0, type: 'battle_start', name: config.name });
     for (const f of config.fleets) {
       if ((f.arrivalTime ?? 0) <= 0) this.deployFleet(f);
@@ -221,6 +225,47 @@ export class BattleSimulation implements AiContext {
       });
     }
     if (this.time > 0) this.emit({ t: this.time, type: 'reinforcement_arrival', fleetId: spec.id, side: spec.side });
+  }
+
+  /**
+   * Bring a fleet into a battle already being fought (a fleet arriving from another place of a system battle), each
+   * ship in the state it was carried in. `spec.ships` is ignored: the fleet is the ships carried. The fleet's id
+   * must be one this battle has not had.
+   */
+  addFleet(spec: FleetSpec, carried: readonly CarriedShip[]): void {
+    if (this.fleets.has(spec.id)) throw new Error(`Fleet ${spec.id} has been in this battle already`);
+    // One group a ship, in order, so that the ships made are the ships carried.
+    this.deployFleet({ ...spec, arrivalTime: undefined, ships: carried.map((c) => ({ classId: c.classId, count: 1, ...(c.name ? { names: [c.name] } : {}) })) });
+    const made = this.ships.filter((s) => s.fleetId === spec.id && !s.carrierId);
+    made.forEach((ship, i) => {
+      const c = carried[i];
+      if (!c) return;
+      ship.hull = Math.max(1, ship.maxHull * Math.min(1, c.hull));
+      ship.barriers = ship.maxBarriers * Math.max(0, Math.min(1, c.barriers));
+      ship.weapons.forEach((w, k) => { if (w.ammo !== undefined && c.ammo[k] !== undefined) w.ammo = c.ammo[k]; });
+      if (ship.hangar && c.hangar !== undefined) ship.hangar.remaining = c.hangar;
+    });
+  }
+
+  /**
+   * Take a fleet out of the battle (it is leaving for another place): its ships are gone from here, neither lost
+   * nor destroyed, and are returned as they stand. A carrier recovers its own craft that are flying; what a ship
+   * has left of barriers it keeps.
+   */
+  removeFleet(fleetId: string): CarriedShip[] {
+    const carried: CarriedShip[] = [];
+    for (const ship of this.ships) {
+      if (ship.fleetId !== fleetId || !ship.alive || ship.escaped || ship.carrierId) continue;
+      let hangar = ship.hangar?.remaining;
+      if (ship.hangar) for (const f of this.carrierFighters.get(ship.id) ?? []) if (f.alive && !f.escaped) { hangar = (hangar ?? 0) + 1; f.escaped = true; }
+      carried.push({ classId: ship.classId, name: ship.name, hull: ship.hull / ship.maxHull, barriers: ship.maxBarriers > 0 ? ship.barriers / ship.maxBarriers : 0,
+        ammo: ship.weapons.map((w) => w.ammo), ...(hangar !== undefined ? { hangar } : {}) });
+      ship.escaped = true;
+      ship.targetId = undefined;
+    }
+    // Any craft of this fleet without a carrier of its own here (placed directly) goes with it and is not carried.
+    for (const ship of this.ships) if (ship.fleetId === fleetId && ship.alive && !ship.escaped) ship.escaped = true;
+    return carried;
   }
 
   /**
@@ -1532,6 +1577,7 @@ export class BattleSimulation implements AiContext {
   }
 
   private checkEnd(): void {
+    if (this.config.openEnded) return;
     const a = this.sidePoints('A');
     const b = this.sidePoints('B');
     // A side with a fleet still on its way is still in the battle. Without this a side that destroyed the first
