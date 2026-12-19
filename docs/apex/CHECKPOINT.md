@@ -8,7 +8,7 @@ Read this section first. Everything below it is older.
 
 **The owner's word:** "begin" (the system-wide Sol battle recommended on 18 Dec: Sol, Homeworld 2's manner, places and crossings).
 
-**Done, on `claude/beautiful-volta-kq8793`, not published** (`docs/apex/SOL_SYSTEM_2026-12-19.md`): `src/system/{sol,systemBattle,solScenario}.ts`; `BattleSimulation.addFleet` / `removeFleet` and `BattleConfig.openEnded`; `src/ui/systemMap.ts`; `App.startSystem` / `viewSite`, the N key; true-size bodies per place in `environment.ts`. Menu: "Sol System Battle". Tests `tests/system-battle.test.ts`, `tests/system-map.test.ts`, `e2e/sol-system.spec.ts`. Unit suite 1,210 passed, browser suite 71 passed.
+**Done and published as PR #112 (merge `2fdb120`, deployed) on the owner's word "Publish Sol battle"** (`docs/apex/SOL_SYSTEM_2026-12-19.md`): `src/system/{sol,systemBattle,solScenario}.ts`; `BattleSimulation.addFleet` / `removeFleet` and `BattleConfig.openEnded`; `src/ui/systemMap.ts`; `App.startSystem` / `viewSite`, the N key; true-size bodies per place in `environment.ts`. Menu: "Sol System Battle". Tests `tests/system-battle.test.ts`, `tests/system-map.test.ts`, `e2e/sol-system.spec.ts`. Unit suite 1,210 passed, browser suite 71 passed.
 
 **Next steps the note lists:** one continuous zoom from a hull to the system (the map is a separate screen); system battles in Custom Battle and other systems; a result screen that totals losses across places; carrying fleet orders across a crossing.
 
