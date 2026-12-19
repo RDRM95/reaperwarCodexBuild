@@ -598,3 +598,19 @@ body.theatre-idle, body.theatre-idle * { cursor: none !important; }
 .helm-readout { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 6; padding: 6px 14px; pointer-events: none; white-space: nowrap;
   font: 600 12px/1.2 Consolas, "Roboto Mono", monospace; letter-spacing: 0.08em; color: #eaf6ff; background: rgba(4, 14, 26, 0.78); border: 1px solid rgba(157, 255, 214, 0.55); border-radius: 3px;
   text-shadow: 0 0 6px rgba(120, 200, 255, 0.5); }
+
+/* The sensors view (M): the battle as a plot. The ship lists and the bottom panels give the plot their room, since
+   every ship and fleet is on it; the top bar and the orders stay. A key to the marks stands along the foot. */
+.hud-left, .hud-bottom { transition: opacity 0.25s ease, visibility 0.25s; }
+.hud.sensors-on .hud-left, .hud.sensors-on .hud-bottom { opacity: 0; visibility: hidden; }
+.hud.sensors-on .hud-left > *, .hud.sensors-on .hud-bottom > * { pointer-events: none; }
+#ui .hud > .sensors-key { pointer-events: none; }
+.sensors-key { position: absolute; left: 20px; right: 20px; bottom: 14px; margin-inline: auto; width: fit-content; z-index: 5; display: none; align-items: center; gap: 12px; padding: 6px 14px;
+  flex-wrap: wrap; justify-content: center; font-family: var(--mono); font-size: 10px; letter-spacing: 0.1em; white-space: nowrap;
+  color: #c8d6e6; background: rgba(6, 9, 15, 0.78); border: 1px solid rgba(120, 170, 220, 0.3); }
+.hud.sensors-on .sensors-key { display: flex; }
+.sensors-key b { color: #9ec4ea; letter-spacing: 0.3em; font-weight: 600; }
+.sensors-key .kind { display: inline-flex; align-items: center; gap: 4px; }
+.sensors-key canvas { display: block; }
+@media (max-width: 1500px) { .sensors-key .hint { display: none; } }
+@media (prefers-reduced-motion: reduce) { .hud-left, .hud-bottom { transition: none; } }
