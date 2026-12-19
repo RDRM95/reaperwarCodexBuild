@@ -21,7 +21,7 @@ import { FACTIONS, type CommsEvent } from '@/data/factions';
 import { getShipClass } from '@/data/ships';
 import type { FactionId } from '@/data/types';
 import { WEAPONS, getWeapon } from '@/data/weapons';
-import { applyRulesToShip, applyRulesToWeapon, cloneRules, type EffectiveWeapon, type RuleSet } from '@/timelines/rules';
+import { applyRulesToShip, applyRulesToWeapon, cloneRules, codexDestroyers, CODEX_DESTROYER, type EffectiveWeapon, type RuleSet } from '@/timelines/rules';
 import { assertLoreCompatible } from '@/timelines/lore';
 import { CLOSING_SPRINT, fireOn, fleetDecision, formationLineZ, holdsFormation, movementGoal, openingSlot, shipDecision, type AiContext } from './ai';
 import { hardcoreReaperBeamDamage } from './reaperHardcore';
@@ -69,6 +69,8 @@ import type {
 } from './types';
 
 export const SIM_DT = 0.05;
+/** The most Oculus one ship can be given by its fleet's orders, and the most a fleet so ordered puts in the air. */
+export const OCULUS_SHIP_LIMIT = 24, OCULUS_FLEET_LIMIT = 160;
 
 /** Stable per-fleet layout identity. Do not consume combat RNG or hash user
  * account data: only the battle seed and authored anonymous fleet ID. */
@@ -365,7 +367,7 @@ export class BattleSimulation implements AiContext {
       prevHeading: v3(0, 0, 1),
       lengthKm,
       radiusKm: Math.max(0.02, lengthKm * 0.5),
-      signature: cls.signature,
+      signature: cls.signature * (cls.id === 'reaper_destroyer' && codexDestroyers(rules) ? CODEX_DESTROYER.signature : 1),
       hull: stats.hull,
       maxHull: stats.hull,
       armour: stats.armour,
@@ -395,7 +397,8 @@ export class BattleSimulation implements AiContext {
       carrierId,
     };
     if (cls.fighterComplement) {
-      ship.hangar = { classId: cls.fighterComplement.classId, remaining: cls.fighterComplement.count, launchTimer: 2 };
+      const asked = cls.fighterComplement.classId === 'reaper_oculus' && spec.oculus !== undefined;
+      ship.hangar = { classId: cls.fighterComplement.classId, remaining: asked ? Math.max(0, Math.min(OCULUS_SHIP_LIMIT, Math.floor(spec.oculus!))) : cls.fighterComplement.count, launchTimer: 2 };
     }
     if (carrierId) {
       let fighters = this.carrierFighters.get(carrierId);
@@ -863,12 +866,14 @@ export class BattleSimulation implements AiContext {
     if (!ship.hangar) return;
     const h = ship.hangar;
     const oculus = h.classId === 'reaper_oculus';
-    const oculusRoom = oculus ? Math.max(0, 24 - (this.oculusLaunchCount.get(fleet.spec.id) ?? 0)) : Infinity;
+    // A fleet that was given its Oculus by its orders (FleetSpec.oculus) launches them under any rules.
+    const asked = fleet.spec.oculus !== undefined;
+    const oculusRoom = oculus ? Math.max(0, (asked ? OCULUS_FLEET_LIMIT : 24) - (this.oculusLaunchCount.get(fleet.spec.id) ?? 0)) : Infinity;
     // Generic canon scenarios preserve their existing fleet roster. Oculus
     // wings auto-deploy only in explicit Reaper Hardcore engagements; scenario
     // designers may still place Oculus fighters directly in any battle.
     if (fleet.orders.fightersDeployed && h.remaining > 0 && oculusRoom > 0 &&
-        (!oculus || !!this.rules.special.reaperHardcore)) {
+        (!oculus || asked || !!this.rules.special.reaperHardcore)) {
       h.launchTimer -= dt;
       if (h.launchTimer <= 0) {
         h.launchTimer = 0.4;

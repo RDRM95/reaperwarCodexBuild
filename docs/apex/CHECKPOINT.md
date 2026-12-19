@@ -2,9 +2,17 @@
 
 Lead engineer's running checkpoint for the handover of 9 November 2026 (priorities P1–P8). Short by design; the evidence lives in the files it names.
 
-## State on 7 Dec 2026 — the black squares, the bridge as a CIC, what is seen from a seat
+## State on 11 Dec 2026 — more Oculus, the Reapers' other ships
 
 Read this section first. Everything below it is older.
+
+**The owner's request:** "not enough oculus, can we get some canon reaper ships beyond destroyer and capital? must fit in canon deisgn and functuon tho".
+
+**Done** (`docs/apex/REAPER_AUXILIARIES_2026-12-11.md`): `FleetSpec.oculus` and the game's Oculus setting (`src/scenarios/oculus.ts`, applied in `App.startBattle`; default wings, 8 a carrying ship); a selector on Reaper fleets in Custom Battle; classes `collector_cruiser`, `reaper_transport`, `reaper_processor` with models in `src/rendering/ships/reaperAuxiliary.ts`; weapon `collector_particle_beam` drawn yellow (`BeamLook`); chapter `reaper_harvest_convoy`. Tests `tests/reaper-auxiliaries.test.ts`, `e2e/oculus-setting.spec.ts`.
+
+**Not published.** PRs #108 and #109 are published; this work is on `claude/beautiful-volta-kq8793` and waits for the owner's word.
+
+## State on 7 Dec 2026 — the black squares, the bridge as a CIC, what is seen from a seat
 
 **The owner's requests, in their words:** "still got the black square issue, seems to flicker and hold a big grey/black sqaure, happens more when more action, game ruining, cockpit cams have glitch, clip artifacts, , looking for more impressive everything, more polished, professional"; then "bride view looks terrible, give a proper mass effect bridge, tech and CIC"; then "no bars on the window, looks sloppy, something better, like a cool tactical display, different ti tge hud one".
 
@@ -35,7 +43,7 @@ Read this section first. Everything below it is older.
 - `src/audio/engine.ts` rebuilt: `spaceOf`, `detuneOf`, `panOf`, `sceneLevels`, `setScene`. `tests/audio.test.ts` plays every sound against a stand-in for Web Audio.
 - `carrierBays.ts`; `asari_fighter`, `quarian_frigate`; the bridge's `crew` mesh and `crewMaterial`; `plumes.ts`; `boltGeometry`.
 - Worth knowing: an order to a ship stands until it is cleared, and a fleet's orders do not clear it; the helm is sent to the simulation at most every 80 ms and only when it has changed; nothing in the session can be heard, so sound is checked by structure and level only.
-- **Not published.** The owner's authority to publish on 7 Dec was for the work merged as #108. This work is on `claude/beautiful-volta-kq8793` and waits for their word.
+- **Published on 11 Dec.** The owner asked ("you dint downgrade any models? update if all good"). Every ship model's triangle count and size was compared at #107, #108 and this head: 69 models, none removed, none with fewer triangles. The owner's own pull request #109 carried the work into `codex/apex-combat-overhaul` as a merge commit (`c9f3489`), its three checks green, and the Pages deploy run for `c9f3489` succeeded. The live site cannot be fetched from the session.
 
 **Not done, and why:** nothing was seen on a graphics card, so the black-square fix is unproven on the owner's machine; the crew do not move; the wider "more impressive everything" is begun (the room, the lights, the seat, the sky and sun) and not finished: drive plumes, weapon effects and the interface's finish were not touched.
 

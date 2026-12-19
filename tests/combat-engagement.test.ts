@@ -1,3 +1,4 @@
+import { withTunedDestroyers } from './helpers/tunedDestroyers';
 import { describe, expect, it } from 'vitest';
 import { buildCustomBattle, buildScenario } from '@/scenarios';
 import { BattleSimulation } from '@/simulation/battle';
@@ -279,7 +280,7 @@ describe('what hulls spend a battle doing', () => {
   });
 
   it('where one side has seven hulls to one, most of its escorts still fight', () => {
-    const report = measureActivity(new BattleSimulation(buildScenario('battle_of_earth', 'prime_apex', 1)), 300);
+    const report = measureActivity(new BattleSimulation(withTunedDestroyers(buildScenario('battle_of_earth', 'prime_apex', 1))), 300);
     const row = (key: string) => report.rows.get(key)!;
     const firing = (key: string) => row(key).seconds.firing / row(key).hullSeconds;
     // Measured over seeds 1 to 3 (before the combat overhaul, seed 1, in brackets): all hulls firing 52 to 58 %
@@ -290,7 +291,7 @@ describe('what hulls spend a battle doing', () => {
     // Seed 1 alone read 61 %, 77 % and 50 % while cruisers stood beam-on to Reapers with their broadsides, and
     // reads 52.5 %, 68 % and 35 % now that they keep their main gun on them; seeds 2 and 3 moved by four points or
     // less either way. The floors are on the three-seed mean.
-    const seeds = [report, ...[2, 3].map(seed => measureActivity(new BattleSimulation(buildScenario('battle_of_earth', 'prime_apex', seed)), 300))];
+    const seeds = [report, ...[2, 3].map(seed => measureActivity(new BattleSimulation(withTunedDestroyers(buildScenario('battle_of_earth', 'prime_apex', seed))), 300))];
     const mean = (of: (r: typeof report) => number) => seeds.reduce((sum, r) => sum + of(r), 0) / seeds.length;
     const share = (key: string) => (r: typeof report) => r.rows.get(key)!.seconds.firing / r.rows.get(key)!.hullSeconds;
     // 0.52 until conventional guns out-ranged the Reapers' (26 Nov 2026): measured 0.518 since. The dreadnoughts

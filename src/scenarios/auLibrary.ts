@@ -14,6 +14,8 @@ export interface AUChapterFleet {
   faction:FactionId; name:string; formation:FormationType;
   counts:Record<string,number>; tech?:Partial<TechModifiers>;
   arrivalTime?:number;
+  /** A Reaper fleet: Oculus carried by each ship that carries them, launched under any rules. */
+  oculus?:number;
 }
 export interface AUChapter {
   id:string; name:string; subtitle:string; era:string; category:AUChapterCategory;
@@ -423,6 +425,79 @@ export const AU_CHAPTERS:readonly AUChapter[]=[
     extraA:[f('turian','Praetor carrier group','strike_wedge','turian_praetor=2,turian_cruiser=10,turian_frigate=16'),
       f('asari','Republics screen','line_abreast','asari_dreadnought=2,asari_cruiser=8,asari_frigate=16')],
     b:f('reaper','Reaper column','capital_column','reaper_capital=14,reaper_destroyer=60')
+  },
+  {
+    id:'alliance_orbital_line',
+    name:'ALLIANCE — The Orbital Line',
+    subtitle:'Emplacements and a home squadron hold Earth orbit',
+    era:'2186 CE · Apex AU',category:'apex',rules:'canon_me3',
+    environment:'earth_orbit',distance:140,maxDuration:560,
+    description:'What the Alliance puts in orbit that does not move: a defence station with its interceptors, four gun platforms each carrying a dreadnought\'s gun, and three torpedo platforms. Behind the line a home squadron with strike cruisers, an escort carrier and Javelin torpedo frigates. Two Reaper capital ships and their destroyers come in with Oculus out, and a second wave of destroyers two minutes behind them. The emplacements cannot manoeuvre and cannot retreat; measured apart, the line alone and the squadron alone each lose. Fictional Apex emplacements; the outcome is not scripted.',
+    objective:'Hold the orbital line: fight the squadron beside the emplacements, not ahead of them.',
+    a:f('alliance','Orbital line','line_abreast','alliance_orbital_station=1,alliance_defence_platform=4,alliance_torpedo_platform=3'),
+    extraA:[f('alliance','Home squadron','line_abreast','alliance_dreadnought=2,alliance_strike_cruiser=2,alliance_cruiser=4,alliance_escort_carrier=1,alliance_frigate_javelin=6,alliance_frigate=6')],
+    b:{...f('reaper','Reaper assault','strike_wedge','reaper_capital=2,reaper_destroyer=5'),oculus:6},
+    extraB:[f('reaper','Second wave','strike_wedge','reaper_destroyer=4',undefined,120)]
+  },
+  {
+    id:'cerberus_cronos_outer_defences',
+    name:'CERBERUS — Cronos Station, the Outer Defences',
+    subtitle:'The Alliance goes in against emplacements and a station squadron',
+    era:'2186 CE · Apex AU',category:'cerberus',rules:'canon_me3',
+    environment:'deep_space',distance:110,maxDuration:480,
+    description:'The assault on Cerberus\'s headquarters, as this simulator stages its approaches: Guardian gun platforms and Engineer sentry batteries, which do not move, with a station squadron beside them: a Centurion strike carrier, two Atlas heavy cruisers with Cerberus-built Thanix cannon, and Nemesis frigates whose torpedoes bring barriers down. Cronos Station and the assault are canon; these emplacements and ships are fictional Apex designs. The outcome is not scripted; measured, the Alliance wins at the cost of about half its fleet.',
+    objective:'Break the outer defences. The emplacements out-hit anything that sits in front of them: bring weight, and do not let the Nemesis frigates strip your dreadnoughts unanswered.',
+    a:f('alliance','Assault group','strike_wedge','alliance_dreadnought=3,alliance_cruiser=10,alliance_frigate=16,alliance_carrier=1'),
+    b:f('cerberus','Outer defences','line_abreast','cerberus_defence_platform=4,cerberus_sentry_battery=6'),
+    extraB:[f('cerberus','Station squadron','strike_wedge','cerberus_carrier=1,cerberus_atlas=2,cerberus_cruiser=3,cerberus_nemesis=2,cerberus_frigate=4')]
+  },
+  {
+    id:'halo_platform_line',
+    name:'HALO — The Platform Line',
+    subtitle:'A UNSC battle group and its orbital guns against a Covenant assault carrier',
+    era:'Crossover sandbox',category:'crossover',rules:'multiverse_crossover',
+    environment:'deep_space',distance:160,maxDuration:520,
+    description:'Five Moncton-class orbital weapon platforms, each a magnetic accelerator cannon with a station built round it, and ahead of them a UNSC battle group: an Epoch-class carrier with its Longswords, a Marathon, two Halcyons, two Halberd destroyers, and Paris and Charon frigates. Against them a CAS-class assault carrier and two CCS-class battlecruisers. UNSC ships of this era carry no shields and trust to armour; Covenant ships hide weaker hulls behind strong ones. Measured, the battle group kills both battlecruisers and is destroyed by the carrier, and the day is settled between the carrier and the platforms: the platforms held in four runs of six. Another setting\'s ships on this simulator\'s scale; the outcome is not scripted.',
+    objective:'Break the Covenant line before the assault carrier reaches the platforms.',
+    a:f('unsc','Orbital platforms','line_abreast','unsc_moncton=5'),
+    extraA:[f('unsc','Battle group','line_abreast','unsc_epoch=1,unsc_marathon=1,unsc_halcyon=2,unsc_halberd=2,unsc_paris=3,unsc_charon=3')],
+    b:f('covenant','Covenant assault group','strike_wedge','covenant_cas=1,covenant_ccs=2')
+  },
+  {
+    id:'halo_fleet_action',
+    name:'HALO — Fleet Action',
+    subtitle:'A Covenant fleet with its supercarrier against the UNSC and a line of orbital guns',
+    era:'Crossover sandbox',category:'crossover',rules:'multiverse_crossover',
+    environment:'deep_space',distance:150,maxDuration:1100,mathRecommended:true,
+    description:'The Covenant in strength: a CSO-class supercarrier, a CAS-class assault carrier, ORS heavy and RCS armoured cruisers, CCS battlecruisers, a Ruma-pattern light carrier, CPV destroyers, SDV corvettes and CRS light cruisers, with their Seraphs. Against them three Infinity-class supercarriers, six Moncton platforms and a UNSC battle group of every class from the Charon to the Vindication. Covenant shields against UNSC armour and magnetic accelerator cannon. Another setting\'s ships on this simulator\'s scale; measured, the UNSC won three runs of four and never with much left.',
+    objective:'Bring the Covenant fleet to the platforms\' guns and break it there.',
+    a:f('unsc','Orbital platforms','line_abreast','unsc_moncton=6'),
+    extraA:[f('unsc','Home Fleet','line_abreast','unsc_infinity=3,unsc_vindication=4,unsc_autumn=6,unsc_epoch=2,unsc_orion=2,unsc_halcyon=4,unsc_halberd=8,unsc_paris=8,unsc_charon=6,unsc_stalwart=4,unsc_sahara=2')],
+    b:f('covenant','Fleet of Particular Justice','strike_wedge','covenant_cso=1,covenant_cas=1,covenant_ors=2,covenant_rcs=2,covenant_ccs=4,covenant_ruma=1,covenant_cpv=4,covenant_sdv=6,covenant_crs=6')
+  },
+  {
+    id:'halo_covenant_reapers',
+    name:'CROSSOVER — The Covenant Meets the Reapers',
+    subtitle:'Energy shields and plasma against Harbinger\'s wing',
+    era:'Crossover sandbox',category:'crossover',rules:'multiverse_crossover',
+    environment:'deep_space',distance:120,maxDuration:700,
+    description:'A Covenant battle fleet under a CAS-class assault carrier, with ORS and RCS cruisers, CCS battlecruisers, a light carrier and its escorts, runs into Harbinger with nine capital ships, twenty-four destroyers and two Collector cruisers. A meeting that no setting has; on this simulator\'s scale the Covenant won four runs of four, with between three and six of its twenty ships left.',
+    objective:'Break the Reaper wing before its capital ships close.',
+    a:f('covenant','Covenant battle fleet','strike_wedge','covenant_cas=1,covenant_ors=2,covenant_rcs=2,covenant_ccs=3,covenant_ruma=1,covenant_cpv=3,covenant_sdv=4,covenant_crs=4'),
+    b:{...f('reaper','Harbinger\'s wing','strike_wedge','harbinger=1,reaper_capital=9,reaper_destroyer=24,collector_cruiser=2'),oculus:8}
+  },
+  {
+    id:'reaper_harvest_convoy',
+    name:'REAPERS — The Harvest Convoy',
+    subtitle:'Raiders against the ships a harvest is for',
+    era:'2186 CE · Reaper War',category:'reaper',rules:'canon_me3',
+    environment:'deep_space',distance:130,maxDuration:600,
+    description:'A Reaper convoy between worlds: processor ships and troop transports, which carry no guns but point defence, behind an escort of two capital ships, eight destroyers and four Collector cruisers, with Oculus out. An Alliance and Hierarchy raiding group, four dreadnoughts among it, goes in after the convoy. The Collector cruiser is a Mass Effect 2 hull; transports and processor ships are canon types whose shapes here are the simulator\'s own. An invented engagement; the outcome is not scripted.',
+    objective:'Get through the escort to the processor ships and transports.',
+    a:f('alliance','Raiding group','strike_wedge','alliance_dreadnought=2,alliance_carrier=1,alliance_cruiser=14,alliance_frigate=24,alliance_frigate_thanix=6'),
+    extraA:[f('turian','Hierarchy raiders','strike_wedge','turian_dreadnought=2,turian_cruiser=10,turian_frigate=16')],
+    b:{...f('reaper','Convoy escort','strike_wedge','reaper_capital=2,reaper_destroyer=8,collector_cruiser=4'),oculus:12},
+    extraB:[f('reaper','Harvest convoy','defensive_screen','reaper_transport=8,reaper_processor=3')]
   },
   {
     id:'cerberus_phantom_wolfpack',

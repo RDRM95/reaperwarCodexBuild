@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased — Alliance, Cerberus, UNSC and Covenant fleshed out; other navies' guns their own
+
+- Alliance: Javelin torpedo racks, twin turrets that train nearly all round, an interceptor, a Javelin torpedo frigate, a strike cruiser, an escort carrier, and three things in orbit that do not move: a gun platform, a torpedo platform and a defence station.
+- Cerberus: a Cerberus-built Thanix cannon, torpedoes that bring barriers down, the Centurion strike carrier (Cerberus fighters had no ship to fly from), the Nemesis electronic-warfare frigate, the Atlas heavy cruiser, and the Guardian gun platform and Engineer sentry battery.
+- UNSC (crossover): Charon, Stalwart and Paris frigates, the Halberd destroyer, Halcyon and Autumn cruisers, the Vindication battleship, Epoch and Orion carriers, the Sahara prowler, the Longsword and the Moncton orbital platform, with MACs in five sizes, Archer pods, Shiva missiles and mines.
+- Covenant (crossover): the Seraph, the SDV heavy corvette, the CRS light cruiser, the CPV heavy destroyer, the RCS armoured and ORS heavy cruisers, the Ruma-pattern light carrier and the CSO supercarrier, with pulse lasers, plasma cannon and three sizes of energy projector.
+- Another navy's guns are drawn and heard as their own: a MAC round, an Archer salvo, a plasma torpedo, an energy projector, pulse lasers, plasma bolts, a Javelin ripple and an overload torpedo each have their own look and sound, and a Covenant shield answers as an energy shield.
+- Five new chapters: "ALLIANCE — The Orbital Line", "CERBERUS — Cronos Station, the Outer Defences", "HALO — The Platform Line", "HALO — Fleet Action" and "CROSSOVER — The Covenant Meets the Reapers".
+- No figure of any existing weapon or class is changed. See `docs/apex/expansion-20261218/`.
+
+## Unreleased — no one on the bridge
+
+- The crew are taken off every bridge: the seats stand empty. Figures drawn one way were wrong for each navy in a different way.
+
+## Unreleased — the Reaper fleet checked against the owner's canon reference
+
+- The Collector cruiser's particle beam now ignores kinetic barriers, bears over a wide arc and fires short shots often, as the reference has it; the hull gains its eye-shaped flank weapons. The Oculus gains its three sensor apertures and rib rings.
+- Entries for the Collector cruiser, troop transport, processor ship, Oculus and Harbinger are rewritten from the reference and say what canon states and what is the simulator's.
+- New: the Codex's Reaper destroyer, which kills a cruiser in seconds and can be killed by one cruiser or a carrier's fighters. Strict Lore always uses it; so do ten alternate timelines (Prime/Apex and the other humanity-side histories). The balanced canon rules, the Reaper-strengthening timelines and the crossover sandbox keep the heavier destroyer they were tuned with. A custom timeline chooses in the timeline editor. See `docs/apex/REAPER_CANON_CHECK_2026-12-18.md`.
+
+## Unreleased — more Oculus, and the Reapers' other ships
+
+- Oculus: a battle started from the game gives the Reapers eight from each capital ship, Harbinger and Collector cruiser, under any rules. Before, they flew only under Reaper Hardcore rules, four a capital ship. Settings → Reaper Oculus chooses by the rules, wings (8) or swarm (16); a Reaper fleet in Custom Battle can be given its own number, up to 24 a ship.
+- New ship: the Collector cruiser (Mass Effect 2's): a particle beam from its bow, drawn yellow, and Oculus.
+- New ships: the Reaper troop transport and the Reaper processor ship. Both are canon types whose shapes canon does not give: these hulls are the simulator's own and say so. Point defence only.
+- New chapter: "REAPERS — The Harvest Convoy".
+- Battles built in code, comparisons, replays and the benchmark are unchanged. See `docs/apex/REAPER_AUXILIARIES_2026-12-11.md`.
+
 ## Unreleased — the player's own orders to any ship, movement, sound
 
 - New: take the helm of any of your ships with C (W/S throttle, A/D turn, R/F climb, X all stop, C gives it back).

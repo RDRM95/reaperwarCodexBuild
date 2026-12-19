@@ -10,6 +10,7 @@ import { buildGethCruiser, buildGethDreadnought, buildGethFighter, buildGethFrig
 import { buildQuarianCruiser, buildQuarianFighter, buildQuarianFrigate, buildQuarianHeavy, buildQuarianLiveship } from './quarian';
 import { buildHarbinger, buildReaperAscendant, buildReaperCapital, buildReaperDestroyer } from './reaper';
 import { buildReaperOculus } from './oculus';
+import { buildCollectorCruiser, buildReaperProcessor, buildReaperTransport } from './reaperAuxiliary';
 import { buildSalarianCruiser, buildSalarianDreadnought, buildSalarianFighter, buildStgFrigate } from './salarian';
 import { buildTurianCruiser, buildTurianDreadnought, buildTurianFighter, buildTurianFrigate, buildTurianImperator, buildTurianPraetor } from './turian';
 import type { BuiltShip } from './types';
@@ -17,6 +18,10 @@ import { plateHull } from '../plating';
 import { healNormals } from '../geometry';
 import { buildChaosDesolator, buildChaosMurder, buildImperiumLunar, buildImperiumRetribution } from './crossover';
 import { buildCovenantCas, buildCovenantCcs, buildUnscInfinity, buildUnscMarathon } from './halo';
+import { ALLIANCE_EXPANSION_BUILDERS } from './allianceExpansion';
+import { CERBERUS_EXPANSION_BUILDERS } from './cerberusExpansion';
+import { UNSC_EXPANSION_BUILDERS } from './haloUnsc';
+import { COVENANT_EXPANSION_BUILDERS } from './haloCovenant';
 import { buildPastCycleCruiser, buildPastCycleDreadnought, buildPlayerCivCruiser, buildPlayerCivDreadnought, buildProtheanCruiser, buildProtheanDreadnought, buildSkynetHarvester, buildSkynetHunter } from './auHumanity';
 
 export type { BuiltShip } from './types';
@@ -74,6 +79,9 @@ const BUILDERS: Record<string, () => BuiltShip> = {
   reaper_capital: buildReaperCapital,
   reaper_ascendant: buildReaperAscendant,
   reaper_destroyer: buildReaperDestroyer,
+  collector_cruiser: buildCollectorCruiser,
+  reaper_transport: buildReaperTransport,
+  reaper_processor: buildReaperProcessor,
   harbinger: buildHarbinger,
   unsc_marathon: buildUnscMarathon,
   unsc_infinity: buildUnscInfinity,
@@ -91,6 +99,10 @@ const BUILDERS: Record<string, () => BuiltShip> = {
   player_civ_dreadnought: buildPlayerCivDreadnought,
   skynet_hunter: buildSkynetHunter,
   skynet_harvester: buildSkynetHarvester,
+  ...ALLIANCE_EXPANSION_BUILDERS,
+  ...CERBERUS_EXPANSION_BUILDERS,
+  ...UNSC_EXPANSION_BUILDERS,
+  ...COVENANT_EXPANSION_BUILDERS,
 };
 
 /** A model is drawn at its stated length to within this share of it. */

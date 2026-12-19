@@ -76,6 +76,13 @@ export interface FleetSpec {
   playerControlled?: boolean;
   /** Scenario-level technology override for this fleet (e.g. Reaper-upgraded geth). Merged over the faction's rules. */
   techOverride?: Partial<TechModifiers>;
+  /**
+   * Oculus carried by each ship of this fleet that carries Oculus, in place of its class's own number; with this
+   * set they are launched under any rules, up to OCULUS_FLEET_LIMIT in the fleet. Unset: the class's own number,
+   * launched only under Reaper Hardcore rules and no more than 24 to a fleet, as it always was (the established
+   * scenarios are measured without them).
+   */
+  oculus?: number;
 }
 
 export type Environment =

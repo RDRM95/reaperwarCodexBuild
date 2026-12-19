@@ -37,7 +37,9 @@ describe('canon preset integrity', () => {
         expect(w.id).toBe(hp.weaponId);
         expect(w.damage).toBe(WEAPONS[hp.weaponId].damage);
         expect(w.armourBypass).toBe(0);
-        expect(w.barrierEfficiencyMultiplier).toBe(1);
+        // Canon rules change nothing: what a barrier keeps against a weapon is the weapon's own catalogue figure
+        // (1 unless it states otherwise: the Collector particle beam states 0).
+        expect(w.barrierEfficiencyMultiplier).toBe(WEAPONS[hp.weaponId].barrierFactor ?? 1);
       }
     }
   });

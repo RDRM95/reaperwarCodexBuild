@@ -1,3 +1,4 @@
+import { withTunedDestroyers } from './helpers/tunedDestroyers';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { dot, v3 } from '@/core/vec3';
 import type { ShipRole } from '@/data/types';
@@ -7,13 +8,13 @@ import { BattleSimulation, SIM_DT } from '@/simulation/battle';
 /** Keep real navigation, target selection and firing arcs active throughout a
  * long approach; suppress damage so casualties cannot disguise lost spacing. */
 function battle() {
-  const sim = new BattleSimulation(buildCustomBattle({
+  const sim = new BattleSimulation(withTunedDestroyers(buildCustomBattle({
     seed: 42, rulesId: 'prime_apex', environment: 'deep_space', startingDistanceKm: 80, maxDuration: 180,
     sideA: { faction: 'alliance', name: 'Battlegroup front', formation: 'line_abreast',
       counts: { alliance_dreadnought: 18, alliance_cruiser: 36, alliance_frigate: 36 } },
     sideB: { faction: 'reaper', name: 'Pressure wings', formation: 'strike_wedge',
       counts: { reaper_capital: 6, reaper_destroyer: 24 } },
-  }));
+  })));
   for (const ship of sim.ships) for (const weapon of ship.weapons) weapon.def = { ...weapon.def, damage: 0 };
   return sim;
 }

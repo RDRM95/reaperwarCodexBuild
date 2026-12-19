@@ -1,3 +1,4 @@
+import { withTunedDestroyers } from './helpers/tunedDestroyers';
 import { describe, expect, it } from 'vitest';
 import { distance, length, sub, v3 } from '@/core/vec3';
 import { buildCustomBattle } from '@/scenarios';
@@ -182,11 +183,11 @@ describe('disciplined fleet combat regressions', () => {
   });
 
   it('keeps a large mixed battle firing across successive windows with real losses', () => {
-    const sim = new BattleSimulation(buildCustomBattle({
+    const sim = new BattleSimulation(withTunedDestroyers(buildCustomBattle({
       seed: 42, rulesId: 'prime_apex', environment: 'deep_space', startingDistanceKm: 60, maxDuration: 150,
       sideA: { faction: 'alliance', name: 'Combined arms', formation: 'line_abreast', counts: { alliance_dreadnought: 18, alliance_cruiser: 36, alliance_frigate: 36 } },
       sideB: { faction: 'reaper', name: 'Pressure', formation: 'strike_wedge', counts: { reaper_capital: 6, reaper_destroyer: 24 } },
-    }));
+    })));
     expect(sim.ships).toHaveLength(120);
     for (let i = 0; i < Math.round(90 / SIM_DT) && !sim.finished; i++) sim.step();
     expect(sim.time).toBeGreaterThan(60);

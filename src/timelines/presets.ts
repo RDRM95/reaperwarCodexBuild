@@ -400,6 +400,22 @@ export const makeCustom = (): RuleSet => {
   return r;
 };
 
+/**
+ * The timelines that take the Codex's Reaper destroyer (rules.ts, CODEX_DESTROYER), besides Strict Lore, which
+ * always does. The owner, 18 Dec 2026: "allow for both strict low and my aus , you decide best".
+ *
+ * They are the alternate histories in which the galaxy or humanity stands better: measured on Prime/Apex chapters,
+ * the Codex's destroyer changed how fast and at what cost the allies won, and not who won. The balanced canon
+ * rules keep the heavier destroyer they were tuned with (with the Codex's, the Final Battle of Earth turns from a
+ * Reaper victory to an allied one), as do the timelines made to strengthen the Reapers, the crossover sandbox and
+ * the other eras. Any custom timeline can choose either in the timeline editor.
+ */
+export const CODEX_DESTROYER_TIMELINES: readonly RuleSet[] = [
+  PREPARED_GALAXY, HUMANITY_ASCENDANT, CERBERUS_REFORMED, PRIME_APEX, CERBERUS_ASCENDANT,
+  ALIGNED_HUMANITY, IRON_DAWN, BEACON_1800, RELAY_FREE_HUMANITY, HFY_TERRAN_ASCENDANCY,
+];
+for (const timeline of CODEX_DESTROYER_TIMELINES) timeline.special = { ...timeline.special, codexDestroyers: true };
+
 export const PRESETS: RuleSet[] = [
   CANON_ME3,
   STRICT_LORE,

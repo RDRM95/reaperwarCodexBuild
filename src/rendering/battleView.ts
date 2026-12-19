@@ -4,10 +4,11 @@ import { cinematicWing, planShot, type ShotKind } from './director';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { BattleLike } from '@/simulation/battleLike';
 import { SIM_DT } from '@/simulation/battle';
-import type { BattleEvent, ShipState } from '@/simulation/types';
+import type { BattleEvent, ShipState, WeaponState } from '@/simulation/types';
+import type { WeaponSignature } from '@/data/types';
 import { getFaction } from '@/data/factions';
 import { CameraRig, type CameraSubject, type CinematicFrame, type ShotMove } from './cameras';
-import { EffectsSystem } from './effects';
+import { EffectsSystem, type BeamDraw, type BeamLook } from './effects';
 import type { DetonationMoment } from './nuclear';
 import { buildEnvironment, disposeEnvironment, type EnvironmentBuild } from './environment';
 import { KM } from './geometry';
@@ -16,12 +17,12 @@ import { SHIP_CLASSES } from '@/data/ships';
 import { InstancedFleet } from './instancedFleet';
 import { DETAIL_MESH_NAMES, lodLevelSquared, type LodLevel } from './lod';
 import { detailReach } from '@/core/hardwareProfile';
-import { engineGlowSize, explosionSize, farPointBrightness, muzzleFlashSize, tracerColour } from './visualWeight';
+import { CHARGE_LEAD, MAC_HEAVY, chargeShare, engineGlowSize, explosionSize, farPointBrightness, muzzleFlashSize, projectorWeight, shieldStyle, tracerColour } from './visualWeight';
 import { pointOnLevel, rectContains, type ScreenRect } from '@/ui/areaOrders';
 import { cockpitStyle, seatFor, type Seat } from './cockpit';
 import { fitBridgeSeat, readHull } from './seatFit';
 import { InteriorView } from './interior/interiorView';
-import { weaponBeamOrigin, weaponFlashPose } from './weaponFlash';
+import { weaponBeamOrigin, weaponFlashPose, weaponMuzzleInto } from './weaponFlash';
 import { weaponWorldOffset } from '@/simulation/fireControl';
 import { primaryGunneryMount,isMainGunShot,gunneryFrame } from './gunnery';
 import { attitudeOffset, drawnUp, hullAttitude, turnBank } from './attitude';
@@ -197,6 +198,18 @@ export class BattleView {
   private exposureRecovery = 1;
   /** Called when a staged death reaches its breakup (render units), so the explosion is heard when it is seen. */
   onBreakup?: (role: string, position: THREE.Vector3) => void;
+  /**
+   * Told when a weapon that is seen to charge before it fires (a MAC, an energy projector) begins to: `position`
+   * is its muzzle. The sound of it is the interface's affair.
+   */
+  onWeaponCharge?: (ship: ShipState, weapon: WeaponState, position: THREE.Vector3) => void;
+  /** The weapons now charging, so that each is announced once a firing. */
+  private readonly charging = new Set<WeaponState>();
+  /** Ships whose point defence is all drawn by signature (see ownPointDefence), and how many ships there were when they were last counted. */
+  private ownPd: ShipState[] = [];
+  private ownPdCounted = -1;
+  /** A shot at a missile that was gone before the view saw it fired: drawn when the simulation says where the missile died. */
+  private readonly pendingPulses = new Map<number, { from: THREE.Vector3; signature: WeaponSignature }>();
   /** Post-processing chain when bloom is on; the scene renders straight to the canvas otherwise. */
   private bloom?: BloomPipeline;
   lodCounts = { full: 0, reduced: 0, point: 0 };
@@ -278,6 +291,9 @@ export class BattleView {
     this.effects.clear();
     this.nextBeamShieldAt.clear();
     this.nextBeamWoundAt.clear();
+    this.charging.clear();
+    this.pendingPulses.clear();
+    this.ownPdCounted = -1;
     this.blasts = [];
     this.endPrewarm(true);
     if (this.env) { this.scene.remove(this.env.group); disposeEnvironment(this.env); }
@@ -512,7 +528,7 @@ export class BattleView {
           animateReaperRig(v.reaperRig, ship, sim.time, dt, this.reaperEngaged(ship));
         }
       }
-      if (v.reaperRig && v.built.muzzle) {
+      if ((v.reaperRig || ship.classId === 'collector_cruiser') && v.built.muzzle) {
         // Weapon light: full while the main beam fires, partial when a shot at a target is imminent.
         let firing = false, imminent = false;
         for (const w of ship.weapons) {
@@ -552,12 +568,16 @@ export class BattleView {
     // GPU visuals read simulation-owned data directly. No per-shot allocations.
     this.effects.setTracers(sim.projectiles, alpha, SIM_DT);
     this.effects.setMissiles(sim.missiles, alpha, SIM_DT, this.rig.camera.position);
-    const beams: { start: THREE.Vector3; end: THREE.Vector3; kind: 'thanix' | 'reaper_beam'; intensity: number }[] = [];
+    const beams: BeamDraw[] = [];
     for (const ship of sim.ships) {
       if (!ship.alive) continue;
       for (const w of ship.weapons) {
+        const signature = w.def.signature;
+        if (signature && CHARGE_LEAD[signature] !== undefined) this.showCharge(ship, w, signature, CHARGE_LEAD[signature]!);
         if (w.beamRemaining > 0 && w.beamStart && w.beamEnd) {
-          const kind = w.def.kind === 'thanix' ? 'thanix' : 'reaper_beam';
+          // Another navy's beam is drawn as its own (see BeamLook), whatever kind the simulation resolves it as.
+          const kind: BeamLook = signature === 'energy_projector' ? 'energy_projector' : signature === 'pulse_laser' ? 'pulse_laser'
+            : w.def.kind === 'thanix' ? 'thanix' : w.def.id === 'collector_particle_beam' ? 'collector' : 'reaper_beam';
           const v = this.visuals.get(ship.id);
           // Eyes and narrow forward projectors use their model muzzle;
           // turreted lance decks use the actual visible-hull hardpoint.
@@ -571,7 +591,7 @@ export class BattleView {
           if (w.beamHit && t?.alive && t.barriers > 0 && sim.time >= (this.nextBeamShieldAt.get(t.id) ?? 0)) {
             const victim = this.visuals.get(t.id);
             if (victim && !victim.removed) {
-              this.effects.barriers.hit(t.id, t.classId, victim.built.group, end, w.def.damage * 0.25);
+              this.effects.barriers.hit(t.id, t.classId, victim.built.group, end, w.def.damage * 0.25, false, shieldStyle(t.faction));
               this.nextBeamShieldAt.set(t.id, sim.time + 0.25);
             }
           }
@@ -585,17 +605,20 @@ export class BattleView {
               this.noteBlow(victim, 'beam', end, this.tmpD.copy(end).sub(start));
             }
           }
-          const intensity = w.def.id === 'oculus_beam' ? 0.055 :
-            kind === 'reaper_beam' ? (ship.role === 'reaper_capital' ? 1.3 : 0.7) : 0.9;
+          // A projector resting on bare plating boils it.
+          if (kind === 'energy_projector' && w.beamHit && t && t.barriers <= 0 && this.visuals.get(t.id)?.built.group.visible)
+            this.effects.projectorBurn(end, start, projectorWeight(w.def.damage), this.tmpD.set(t.vel.x, t.vel.y, t.vel.z).multiplyScalar(KM));
+          const intensity = w.def.id === 'oculus_beam' ? 0.055 : kind === 'energy_projector' ? projectorWeight(w.def.damage) : kind === 'pulse_laser' ? 1 :
+            kind === 'reaper_beam' ? (ship.role === 'reaper_capital' ? 1.3 : 0.7) : kind === 'collector' ? 1.0 : 0.9;
           // Seen from its own gun camera a beam starts a few tenths of a unit from the lens: at full width it is a
           // wall of light across the picture. The gunner's own beam is drawn narrower (OWN_BEAM_IN_SIGHT).
           const own = this.rig.mode === 'gunnery' && ship.id === (this.gunneryLockedShipId ?? this.followId);
-          beams.push({ start, end, kind, intensity: own ? intensity * OWN_BEAM_IN_SIGHT : intensity });
+          beams.push({ start, end, kind, intensity: own ? intensity * OWN_BEAM_IN_SIGHT : intensity, age: (w.def.beamDuration ?? 1.5) - w.beamRemaining, left: w.beamRemaining, serial: w.index });
         }
       }
     }
     this.effects.setBeams(beams);
-    this.effects.setPointDefence(sim.flashes, KM);
+    this.effects.setPointDefence(sim.flashes, KM, this.ownPointDefence(sim).length ? this.skipOwnFlash : undefined);
     this.effects.update(dt);
     // The exposure comes back by itself after a flash has pulled it down: quickly at first, as an iris opens.
     if (this.exposureDip > 0) {
@@ -968,6 +991,93 @@ export class BattleView {
     this.selectedIds.delete(ship.id);
   }
 
+  /**
+   * The ships whose every point-defence laser carries a signature. The simulation resolves such a weapon as it
+   * does a GARDIAN laser and leaves a trace for the view to draw; the view draws the shot as the weapon's own
+   * (effects.pulse) and so must not draw the trace as well. A trace does not say whose it is, but it begins on
+   * its ship: one that begins within one of these hulls is that ship's. Counted again when ships are added.
+   */
+  private ownPointDefence(sim: BattleLike): ShipState[] {
+    if (this.ownPdCounted !== sim.ships.length) {
+      this.ownPdCounted = sim.ships.length;
+      this.ownPd = sim.ships.filter((s) => { const pd = s.weapons.filter((w) => w.def.kind === 'gardian'); return pd.length > 0 && pd.every((w) => w.def.signature === 'pulse_laser' || w.def.signature === 'plasma_cannon'); });
+    }
+    return this.ownPd;
+  }
+
+  private readonly skipOwnFlash = (from: { x: number; y: number; z: number }): boolean => {
+    for (const s of this.ownPd) {
+      if (!s.alive) continue;
+      const dx = from.x - s.pos.x, dy = from.y - s.pos.y, dz = from.z - s.pos.z, reach = s.lengthKm * 0.62 + 0.4;
+      if (dx * dx + dy * dy + dz * dz <= reach * reach) return true;
+    }
+    return false;
+  };
+
+  /**
+   * A weapon that is seen to charge before it fires: in the last `lead` seconds of its reload, with a target it
+   * could fire on within reach, light gathers at its muzzle (effects.chargeGlow), and whoever listens is told once
+   * as it begins.
+   */
+  private showCharge(ship: ShipState, w: WeaponState, signature: WeaponSignature, lead: number): void {
+    if (w.beamRemaining > 0 || w.cooldown > lead) { this.charging.delete(w); return; }
+    if (w.ammo !== undefined && w.ammo <= 0) return;
+    const share = chargeShare(w.cooldown, lead);
+    if (share <= 0) return;
+    const t = ship.targetId ? this.sim.getShip(ship.targetId) : undefined;
+    if (!t?.alive || t.escaped) return;
+    const dx = t.pos.x - ship.pos.x, dy = t.pos.y - ship.pos.y, dz = t.pos.z - ship.pos.z, reach = w.def.range * 1.05;
+    if (dx * dx + dy * dy + dz * dz > reach * reach) return;
+    // The light is drawn on a hull that is drawn as its own model; the charge is announced wherever the hull is.
+    const v = this.visuals.get(ship.id), shown = v && !v.removed && v.built.group.visible;
+    const at = shown ? weaponMuzzleInto(this.tmpC, v.built.group, v.built.muzzle, w) : this.tmpC.set(ship.pos.x, ship.pos.y, ship.pos.z).multiplyScalar(KM);
+    if (shown) this.effects.chargeGlow(at, share, signature, w.def.damage, w.index + ship.pointValue);
+    if (!this.charging.has(w)) { this.charging.add(w); this.onWeaponCharge?.(ship, w, at); }
+  }
+
+  /**
+   * A signature weapon has fired: what is seen at the hull as it does. A MAC's discharge at the bow; a missile, a
+   * torpedo or a bolt leaving its pod, rack, tube or turret; and for a weapon the simulation resolves at once (as
+   * it does a point-defence laser), the shot itself, crossing to what it was fired at.
+   */
+  private signatureFired(ship: ShipState, w: WeaponState, targetId: string): void {
+    const signature = w.def.signature!;
+    const v = this.visuals.get(ship.id);
+    const mount = v ? undefined : weaponWorldOffset(ship, w);
+    const pose = v ? weaponFlashPose(v.built.group, v.built.muzzle, w) : {
+      position: new THREE.Vector3(mount!.x, mount!.y, mount!.z).multiplyScalar(KM),
+      direction: new THREE.Vector3(ship.heading.x, ship.heading.y, ship.heading.z).normalize(),
+    };
+    const pov = this.rig.mode === 'gunnery' && ship.id === this.followId;
+    if (signature === 'mac') {
+      const heavy = w.def.damage >= MAC_HEAVY;
+      this.effects.macDischarge(pose.position, pose.direction, muzzleFlashSize(w.def.damage, pov) * 1.35, heavy);
+      this.rig.addShake(pov ? 0.2 : heavy ? 0.08 : 0.04);
+      if (this.rig.mode === 'projectile') this.projectileTrack = { id: this.sim.projectiles[this.sim.projectiles.length - 1]?.id ?? 0 };
+      return;
+    }
+    if (signature === 'energy_projector') return; // its glow and its beam are drawn from the weapon's own state
+    // Whatever leaves a pod or a rack leaves it outward: away from the hull's axis where the mount is off it.
+    const centre = this.tmpA.set(ship.pos.x, ship.pos.y, ship.pos.z).multiplyScalar(KM);
+    const outward = pose.position.clone().sub(centre);
+    outward.addScaledVector(pose.direction, -outward.dot(pose.direction) * 0.6);
+    if (outward.lengthSq() < 1e-6 || w.def.arc < 180) outward.copy(pose.direction); else outward.normalize();
+    if ((signature === 'pulse_laser' || signature === 'plasma_cannon') && w.def.kind === 'gardian') {
+      // Resolved in the tick it was fired: draw the shot going to what it was fired at.
+      let to: { x: number; y: number; z: number } | undefined = this.sim.getShip(targetId)?.pos;
+      if (!to && targetId.startsWith('missile-')) {
+        const id = Number(targetId.slice(8));
+        to = this.sim.missiles.find((m) => m.id === id)?.pos;
+        // The shot that killed it: the missile is gone already, and the simulation's next word says where it died.
+        if (!to) { if (this.pendingPulses.size > 64) this.pendingPulses.clear(); this.pendingPulses.set(id, { from: pose.position, signature }); }
+      }
+      if (to) this.effects.pulse(pose.position, this.tmpB.set(to.x, to.y, to.z).multiplyScalar(KM), signature);
+      return;
+    }
+    const size = signature === 'plasma_torpedo' ? 1.5 : signature === 'archer' ? 1.1 + 0.8 * Math.min(1, w.def.damage / 3000) : signature === 'javelin' || signature === 'overload' ? 0.8 : 0.5;
+    this.effects.launchFlash(signature, pose.position, outward, pov ? size * 0.6 : size);
+  }
+
   private processEvents(): void {
     const q = this.eventQueue;
     this.eventQueue = [];
@@ -995,12 +1105,14 @@ export class BattleView {
               this.rig.addShake(.045);
             }
           }
-          if (e.kind !== 'mass_accelerator') break;
           const ship = this.sim.getShip(e.shipId);
           const v = ship ? this.visuals.get(ship.id) : undefined;
           if (!ship) break;
           const w = ship.weapons[e.weaponIndex];
           if (!w) break;
+          // Another navy's weapon fires as its own, whatever kind the simulation resolves it as.
+          if (w.def.signature) { this.signatureFired(ship, w, e.targetId); break; }
+          if (e.kind !== 'mass_accelerator') break;
           const big = w.def.damage >= 600;
           if (!big && Math.random() > 0.35) break; // thin out small-gun flashes
           const worldMuzzle = v ? undefined : weaponWorldOffset(ship, w);
@@ -1041,7 +1153,9 @@ export class BattleView {
               this.hullAnchor(t.id), this.detonationDetail(surface, e.damage));
             break;
           }
-          if (v && e.barrierDamage > 3) this.effects.barriers.hit(t!.id, t!.classId, v.built.group, pos, e.barrierDamage);
+          const struckBy = e.weaponId ? shooter?.weapons.find((w) => w.def.id === e.weaponId)?.def.signature : undefined;
+          // An overload warhead lights the barrier over a wide area: it is the barrier it is made to break.
+          if (v && e.barrierDamage > 3) this.effects.barriers.hit(t!.id, t!.classId, v.built.group, pos, e.barrierDamage * (struckBy === 'overload' ? 8 : 1), false, shieldStyle(t!.faction));
           if (v && !v.removed && e.hullDamage > 0 && !e.glancing) {
             // The round has reached the plating: it leaves its mark, and if the hull dies of it, this is how.
             const from = this.sim.getShip(e.shipId);
@@ -1049,6 +1163,17 @@ export class BattleView {
             const way = from ? this.tmpD.set(e.pos.x - from.pos.x, e.pos.y - from.pos.y, e.pos.z - from.pos.z) : undefined;
             this.woundAt(v, pos, e.hullDamage, 1, way, beam ? 2.6 : 1.8);
             this.noteBlow(v, beam ? 'beam' : 'kinetic', pos, way ?? this.tmpD.set(0, 0, 1));
+          }
+          // An energy shield answers a blow in its own way, whatever the blow was.
+          if (t && !e.glancing && e.barrierDamage > e.hullDamage && e.barrierDamage > 3 && shieldStyle(t.faction) === 'energy') {
+            this.effects.shieldFlare(pos, e.barrierDamage, v && !v.removed ? v.built.group.position : undefined, this.tmpD.set(t.vel.x, t.vel.y, t.vel.z).multiplyScalar(KM));
+            break;
+          }
+          // A signature weapon strikes as its own kind of thing (a MAC's kinetic blow, plasma that splashes and boils).
+          if (struckBy && !e.glancing && this.effects.signatureImpact(struckBy, pos, e.barrierDamage, e.hullDamage, v && !v.removed ? v.built.group.position : undefined,
+            t ? this.tmpD.set(t.vel.x, t.vel.y, t.vel.z).multiplyScalar(KM) : undefined)) {
+            if (struckBy === 'mac' && e.hullDamage > 400) this.rig.addShake(Math.min(0.1, (v ? v.built.lengthUnits : 2) * 4 / Math.max(50, this.rig.camera.position.distanceTo(pos))));
+            break;
           }
           this.effects.impact(pos, e.barrierDamage, e.hullDamage, v ? v.built.lengthUnits * 0.55 : 2, () => (v && !v.removed ? v.built.group.position : undefined), e.damageType, e.glancing);
           break;
@@ -1085,11 +1210,13 @@ export class BattleView {
         case 'barriers_down': {
           const ship = this.sim.getShip(e.shipId);
           const visual = ship ? this.visuals.get(ship.id) : undefined;
-          if (ship && visual) this.effects.barriers.hit(ship.id, ship.classId, visual.built.group, visual.built.group.position, 0, true);
+          if (ship && visual) this.effects.barriers.hit(ship.id, ship.classId, visual.built.group, visual.built.group.position, 0, true, shieldStyle(ship.faction));
           break;
         }
         case 'missile_intercepted': {
-          this.effects.impact(new THREE.Vector3(e.pos.x * KM, e.pos.y * KM, e.pos.z * KM), 0, 30, 1, () => undefined, 'warhead');
+          const at = new THREE.Vector3(e.pos.x * KM, e.pos.y * KM, e.pos.z * KM), shot = this.pendingPulses.get(e.missileId);
+          if (shot) { this.effects.pulse(shot.from, at, shot.signature); this.pendingPulses.delete(e.missileId); }
+          this.effects.impact(at, 0, 30, 1, () => undefined, 'warhead');
           break;
         }
         case 'ship_destroyed': {

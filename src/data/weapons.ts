@@ -1,6 +1,10 @@
 import { canon, estimate, inferred } from '@/core/provenance';
 import { CROSSOVER_WEAPONS } from './crossover';
 import { SANDBOX_WEAPONS } from './auFactions';
+import { ALLIANCE_EXPANSION_WEAPONS } from './allianceExpansion';
+import { CERBERUS_EXPANSION_WEAPONS } from './cerberusExpansion';
+import { UNSC_EXPANSION_WEAPONS } from './haloUnsc';
+import { COVENANT_EXPANSION_WEAPONS } from './haloCovenant';
 import type { DamageType, WeaponDef } from './types';
 
 /**
@@ -272,6 +276,33 @@ export const WEAPONS: Record<string, WeaponDef> = {
     provenance: inferred(
       'Destroyers (~160 m) carry a smaller version of the capital weapon that still cuts through frigates and cruisers.',
       'Codex: Reaper Destroyer; ME3 Earth/Rannoch cinematics. Figures SIMULATION_ESTIMATE.',
+    ),
+  },
+  collector_particle_beam: {
+    id: 'collector_particle_beam',
+    name: 'Collector particle beam',
+    kind: 'reaper_beam',
+    damageType: 'reaper_beam',
+    // The owner's canon reference (18 Dec 2026, Mass Effect Wiki, Collector Cruiser page, editors' text): it "ignores
+    // kinetic barriers", "can critically damage an Alliance frigate in a few shots", fires "in several directions",
+    // as "rapid repeated shots or as one heavy blast". So: no barrier stops it, it bears over a wide arc, and it
+    // fires short shots often. Measured over six seeds, an Alliance frigate is destroyed by between its second and
+    // its sixth shot, most often its fourth.
+    damage: 520,
+    cooldown: 3.4,
+    range: 42,
+    projectileSpeed: Infinity,
+    accuracy: 0.9,
+    penetration: 1.0,
+    beamDuration: 1.0,
+    barrierFactor: 0,
+    heat: 0,
+    antiSmall: false,
+    antiCapital: true,
+    arc: 150,
+    provenance: inferred(
+      'The Collector cruiser\'s main weapon is a large particle beam that ignores kinetic barriers and fires in several directions; it destroyed the SSV Normandy SR-1 (Mass Effect 2).',
+      'Mass Effect Wiki, Collector Cruiser (editors\' text; no Codex entry covers the ship), as read for the owner\'s reference of 18 Dec 2026. Figures SIMULATION_ESTIMATE.',
     ),
   },
   reaper_point_defence: {
@@ -825,6 +856,10 @@ export const WEAPONS: Record<string, WeaponDef> = {
   },
   ...CROSSOVER_WEAPONS,
   ...SANDBOX_WEAPONS,
+  ...ALLIANCE_EXPANSION_WEAPONS,
+  ...CERBERUS_EXPANSION_WEAPONS,
+  ...UNSC_EXPANSION_WEAPONS,
+  ...COVENANT_EXPANSION_WEAPONS,
 };
 
 export const WEAPON_LIST: WeaponDef[] = Object.values(WEAPONS);

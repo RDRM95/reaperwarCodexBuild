@@ -20,6 +20,12 @@ const BAYS: Record<string, Bay[]> = {
   alliance_carrier: pair(0.11, -0.01, 0.4, 0.05, 0, 1),
   // The Praetor's flight decks stand either side of its beam; their mouths are at their forward ends.
   turian_praetor: pair(0.085, -0.004, 0.19, 0.12, 0, 1),
+  // The UNSC's carriers (18 Dec 2026): at the lit hangar mouths their models draw.
+  unsc_epoch: pair(0.065, -0.055, 0.08, 0.6, -0.2, 0.75),
+  unsc_orion: pair(0.09, -0.027, 0.082, 0.6, -0.2, 0.75),
+  // The Covenant's carriers (18 Dec 2026).
+  covenant_ruma: pair(0.16, 0.005, -0.2, 1, 0, 0.35),
+  covenant_cso: pair(0.08, -0.019, -0.2, 0.6, -0.3, 0.75),
 };
 /** Any other ship that carries fighters: a bay low on either flank, a little forward of amidships, thrown out and ahead. */
 const FLANK = pair(0.06, -0.04, 0.08, 0.5, -0.25, 0.85);

@@ -52,7 +52,8 @@ test('the Cockpit camera on a warship stands on a modelled bridge', async ({ pag
   await page.waitForTimeout(1500);
   expect((await view(page)).fov).toBeGreaterThan(65);
 
-  // 1b. The room is a combat information centre (7 Dec 2026): it is crewed, the glass across the bow carries a
+  // 1b. The room is a combat information centre (7 Dec 2026) with no one drawn aboard (18 Dec 2026: the owner had
+  // the crew taken off every bridge): the glass across the bow carries a
   // tactical display of its own which has been painted, the flat reticle is not drawn over that display's
   // boresight, and from a seat the hull does not mirror the surroundings' lamps (the white glare on its deck).
   const room = await page.evaluate(() => {
@@ -66,13 +67,12 @@ test('the Cockpit camera on a warship stands on a modelled bridge', async ({ pag
     v.renderer.render(v.interior.scene, v.interior.camera);
     const calls = info.render.calls as number;
     info.autoReset = auto;
-    return { calls, meshes: built.group.children.map((o: { name: string }) => o.name).sort() as string[], crew: built.crew as number, drawn: drawn / (canvas.width * canvas.height),
+    return { calls, meshes: built.group.children.map((o: { name: string }) => o.name).sort() as string[], drawn: drawn / (canvas.width * canvas.height),
       reticle: getComputedStyle(document.querySelector('.cockpit-reticle')!).display, environment: v.scene.environmentIntensity as number };
   });
-  expect(room.meshes).toEqual(['crew', 'display', 'glass', 'holograms', 'lights', 'screens', 'structure', 'trims']);
+  expect(room.meshes).toEqual(['display', 'glass', 'holograms', 'lights', 'screens', 'structure', 'trims']);
   // One draw call a mesh: the glass and the holograms have two sides and are still drawn once.
-  expect(room.calls).toBe(8);
-  expect(room.crew).toBeGreaterThanOrEqual(10);
+  expect(room.calls).toBe(7);
   // Lines and figures, not a filled panel: some of the glass, and by no means most of it.
   expect(room.drawn).toBeGreaterThan(0.01);
   expect(room.drawn).toBeLessThan(0.2);

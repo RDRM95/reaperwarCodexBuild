@@ -2,6 +2,10 @@ import { canon, estimate, inferred } from '@/core/provenance';
 import type { ShipClassDef } from './types';
 import { CROSSOVER_SHIPS } from './crossover';
 import { SANDBOX_SHIPS } from './auFactions';
+import { ALLIANCE_EXPANSION_SHIPS } from './allianceExpansion';
+import { CERBERUS_EXPANSION_SHIPS } from './cerberusExpansion';
+import { UNSC_EXPANSION_SHIPS } from './haloUnsc';
+import { COVENANT_EXPANSION_SHIPS } from './haloCovenant';
 
 /** Invented tuning for an explicitly alternate-universe hull, not a lore measurement. */
 const auEstimate = (value: number) => ({ value, provenance: 'AU_MODIFIED' as const, note: 'AU simulation estimate; not a canonical specification.' });
@@ -1276,7 +1280,84 @@ export const SHIP_CLASSES: Record<string, ShipClassDef> = {
       { weaponId: 'oculus_beam', offset: [0, 0, 7], facing: 0, count: 1 },
     ],
     pointValue: 6,
-    description: 'Armoured cybernetic flying eye. Four-craft wings intercept organic fighters with short red particle-beam attacks. A procedural fan interpretation, not an extracted game model.',
+    description: 'A fighter and interceptor flown by what is left of a Collector drone: a dark armoured eye whose central lens fires a beam that cuts through barriers. Capital ships release them in swarms. No canon size is stated. A procedural fan interpretation, not an extracted game model.',
+  },
+  collector_cruiser: {
+    id: 'collector_cruiser',
+    name: 'Collector cruiser',
+    shortName: 'Collector cruiser',
+    faction: 'reaper',
+    role: 'cruiser',
+    designProvenance: canon('The Collector cruiser is a shipped hull of Mass Effect 2, the only known Collector ship type, flown by the Collectors under Harbinger (Mass Effect Wiki, Collector Cruiser, editors\' text; no Codex entry covers it: the owner\'s canon reference of 18 Dec 2026 (docs/apex/research/REAPER_CANON_REFERENCE_2026-12-18.md)). Hull is an original model after the owner\'s reference pictures.'),
+    lengthM: estimate(1100, 'No canon length is stated: it "dwarfs both Normandys" and the Collector Base dwarfs it.'),
+    hull: estimate(8200),
+    armour: estimate(170),
+    barriers: estimate(5200),
+    barrierRegen: estimate(48),
+    maxSpeed: estimate(0.8),
+    acceleration: estimate(0.12),
+    turnRate: estimate(6),
+    sensorRange: estimate(110),
+    signature: 1.7,
+    ecm: 0.22,
+    crewQuality: 1.1,
+    hardpoints: [
+      { weaponId: 'collector_particle_beam', offset: [0, 0, 520], facing: 0, count: 1 },
+      { weaponId: 'reaper_point_defence', offset: [0, 0, 0], facing: 0, count: 4 },
+    ],
+    fighterComplement: { classId: 'reaper_oculus', count: 8 },
+    pointValue: 700,
+    description: 'The Collectors\' ship, which abducted whole colonies: organic growths over a metal frame, like a termite mound, with rings and struts round its stern. Its particle beam ignores kinetic barriers, bears in several directions and cripples a frigate in a few shots; eye-shaped weapons on its flanks are its point defence. In the simulation it stands between a Reaper destroyer and a capital ship, and flies Oculus: the Collectors used Oculi, but that a cruiser carries them is the simulator\'s choice, not a stated fact.',
+  },
+  reaper_transport: {
+    id: 'reaper_transport',
+    name: 'Reaper troop transport',
+    shortName: 'Troop transport',
+    faction: 'reaper',
+    role: 'carrier',
+    designProvenance: canon('Reaper troop transports are a canon type. Codex (Reaper Variants): 200 meters to one kilometer in length; they carry husks to unconquered planets and take harvest victims to processing; they do not appear to be self-aware and are flown remotely by other Reapers. No weapons are stated and no source describes or shows one (the owner\'s canon reference of 18 Dec 2026 (docs/apex/research/REAPER_CANON_REFERENCE_2026-12-18.md)): this hull, its point defence and every figure are the simulator\'s adaptation.'),
+    lengthM: estimate(600, 'Codex range 200 to 1,000 m; 600 m taken.'),
+    hull: estimate(5200),
+    armour: estimate(120),
+    barriers: estimate(3000),
+    barrierRegen: estimate(30),
+    maxSpeed: estimate(0.7),
+    acceleration: estimate(0.1),
+    turnRate: estimate(5),
+    sensorRange: estimate(60),
+    signature: 1.5,
+    ecm: 0.1,
+    crewQuality: 0.8,
+    hardpoints: [
+      { weaponId: 'reaper_point_defence', offset: [0, 0, 0], facing: 0, count: 6 },
+    ],
+    pointValue: 180,
+    description: 'A barge that carries husks to a world and takes the harvested away. It is not self-aware: other Reapers fly it from elsewhere. Canon gives it no weapons and no shape; here it has point defence and nothing else, and keeps behind the Reapers that guard it.',
+  },
+  reaper_processor: {
+    id: 'reaper_processor',
+    name: 'Reaper processor ship',
+    shortName: 'Processor ship',
+    faction: 'reaper',
+    role: 'carrier',
+    designProvenance: canon('Reaper processor ships are a canon type. Codex (Harvesting, Reaper Variants): mobile centres for mass DNA harvesting, nicknamed slaughter ships, apparently operated remotely; more than 400 were on Earth. No size, weapon or exterior is stated and no source shows one (the owner\'s canon reference of 18 Dec 2026 (docs/apex/research/REAPER_CANON_REFERENCE_2026-12-18.md)): this hull, its point defence and every figure are the simulator\'s adaptation.'),
+    lengthM: estimate(900, 'Not stated in canon.'),
+    hull: estimate(15000),
+    armour: estimate(300),
+    barriers: estimate(6000),
+    barrierRegen: estimate(40),
+    maxSpeed: estimate(0.4),
+    acceleration: estimate(0.05),
+    turnRate: estimate(2.5),
+    sensorRange: estimate(60),
+    signature: 2.6,
+    ecm: 0.1,
+    crewQuality: 0.8,
+    hardpoints: [
+      { weaponId: 'reaper_point_defence', offset: [0, 0, 0], facing: 0, count: 8 },
+    ],
+    pointValue: 320,
+    description: 'A slaughter ship: the mobile centre the harvested are herded into. More than four hundred stood on Earth. It is not self-aware and is run from elsewhere. Canon gives it no size, weapons or shape; here it is slow and heavily armoured, with point defence and nothing else.',
   },
   reaper_destroyer: {
     id: 'reaper_destroyer',
@@ -1391,10 +1472,14 @@ export const SHIP_CLASSES: Record<string, ShipClassDef> = {
     fighterComplement: { classId: 'reaper_oculus', count: 4 },
     pointValue: 4000,
     description:
-      'The oldest and most powerful Reaper, directing the harvest. In the simulation it is a heavier Sovereign-class unit with an additional primary emitter.',
+      'Thought to be the oldest and largest Reaper, and a leader of the attack on Earth. Its weapons fire considerably faster than other Reapers\': in the simulation it is a heavier capital ship with a third primary emitter.',
   },
   ...CROSSOVER_SHIPS,
   ...SANDBOX_SHIPS,
+  ...ALLIANCE_EXPANSION_SHIPS,
+  ...CERBERUS_EXPANSION_SHIPS,
+  ...UNSC_EXPANSION_SHIPS,
+  ...COVENANT_EXPANSION_SHIPS,
 };
 
 export const getShipClass = (id: string): ShipClassDef => {

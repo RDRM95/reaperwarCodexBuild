@@ -1,4 +1,6 @@
-import { audio, panOf, type SoundId } from '@/audio/engine';
+import { OCULUS_DEFAULT, withOculus } from '@/scenarios/oculus';
+import { audio, panOf, signatureCues, type SoundId } from '@/audio/engine';
+import { shieldStyle } from '@/rendering/visualWeight';
 import { deathSounds } from '@/rendering/deathSequence';
 import { installShipReferenceInspector } from '@/references/ShipReferenceInspector';
 import { DEFAULT_PREFERENCES, storage, type Preferences } from '@/core/storage';
@@ -163,6 +165,13 @@ export class BattleController {
     this.view.onBreakup = (role, position) => {
       const cue = deathSounds(role);
       if (cue.atBreakup) audio.play(cue.atBreakup, position.distanceTo(this.view.rig.camera.position) / 10, cue.intensity);
+    };
+    this.view.onWeaponCharge = (_ship, weapon, position) => {
+      // A MAC's capacitors, a projector gathering: heard from outside as the light at the muzzle is seen (the gun sight has its own sounds).
+      const cue = signatureCues(weapon.def)?.charge, camera = this.view.rig.camera;
+      if (!cue || this.view.rig.mode === 'gunnery') return;
+      const away = position.clone().sub(camera.position), m = camera.matrixWorld.elements;
+      audio.play(cue, away.length() / 10, 0.6, panOf(away.x * m[0] + away.y * m[1] + away.z * m[2], away.length()));
     };
     this.overlay = new TacticalOverlay(overlayCanvas);
     this.overlay.visible = app.prefs.showOverlay;
@@ -715,6 +724,9 @@ export class BattleController {
         const s = this.sim.getShip(e.shipId);
         if (!s) break;
         const d = dist(s.pos), pan = side(s.pos);
+        // Another navy's weapon is heard as its own (signatureCues), whatever kind the simulation resolves it as.
+        const own = signatureCues(s.weapons[e.weaponIndex]?.def);
+        if (own) { audio.play(own.fire, d, own.level * (s.role === 'fighter' ? 0.5 : 1), pan, own.hold); break; }
         if (e.kind === 'mass_accelerator') {
           const w = s.weapons[e.weaponIndex];
           if (w?.def.pierce) audio.play('rail_fire', d, 1, pan);
@@ -730,7 +742,7 @@ export class BattleController {
       case 'barriers_down': {
         // A warship's barriers collapsing is heard; a fighter's is not.
         const s = this.sim.getShip(e.shipId);
-        if (s && s.role !== 'fighter') audio.play('barrier_down', dist(s.pos), s.role === 'frigate' ? 0.45 : 0.8, side(s.pos));
+        if (s && s.role !== 'fighter') audio.play(shieldStyle(s.faction) === 'energy' ? 'shield_down' : 'barrier_down', dist(s.pos), s.role === 'frigate' ? 0.45 : 0.8, side(s.pos));
         break;
       }
       case 'fighters_launched': {
@@ -744,10 +756,16 @@ export class BattleController {
         if (detonationTier(e.payloadDamage) < 2) audio.play('hades_internal', dist(e.pos), Math.min(1, Math.sqrt(e.payloadDamage / 1000)), side(e.pos));
         break;
       case 'projectile_impact': {
-        if (e.damage < 100) break;
-        const d = dist(e.pos);
-        if (e.barrierDamage > e.hullDamage) audio.play('impact_barrier', d, Math.min(1, e.damage / 800), side(e.pos));
-        else audio.play('impact_hull', d, Math.min(1, e.damage / 600), side(e.pos));
+        // (A light round does little and is not heard. An overload warhead is a small charge that costs a barrier
+        // many times itself, and is heard by what it did.)
+        if (e.damage < 100 && e.barrierDamage + e.hullDamage < 100) break;
+        // An energy shield is not heard as a kinetic barrier; a signature weapon on plating is heard as its own.
+        const by = e.weaponId ? signatureCues(this.sim.getShip(e.shipId)?.weapons.find((w) => w.def.id === e.weaponId)?.def)?.impact : undefined;
+        const blow = by === 'overload_impact' ? e.barrierDamage + e.hullDamage : e.damage;
+        if (blow < 100) break;
+        const d = dist(e.pos), struck = this.sim.getShip(e.targetId);
+        if (e.barrierDamage > e.hullDamage) audio.play(struck && shieldStyle(struck.faction) === 'energy' ? 'shield_hit' : by === 'overload_impact' ? by : 'impact_barrier', d, Math.min(1, blow / 800), side(e.pos));
+        else audio.play(by ?? 'impact_hull', d, Math.min(1, blow / 600), side(e.pos));
         break;
       }
       case 'ship_destroyed': {
@@ -1447,6 +1465,8 @@ export class App {
 
   startBattle(config: BattleConfig, opts: { replay?: boolean; comparison?: ComparisonReport; comparisonSide?: 'a' | 'b'; campaign?: CampaignBattleLink; civilization?: CivilizationBattleLink } = {}): void {
     if (this.battle) this.battle.dispose();
+    // A replay is the battle that was fought: it keeps the Oculus that battle had.
+    if (!opts.replay) config = withOculus(config, this.prefs.reaperOculus ?? OCULUS_DEFAULT);
     clear(this.ui);
     this.screen = 'battle';
     this.canvas.style.visibility = 'visible';

@@ -31,6 +31,22 @@ export type WeaponKind =
 
 export type DamageType = 'kinetic' | 'thanix_stream' | 'laser' | 'warhead' | 'reaper_beam';
 
+/**
+ * A weapon whose look and sound belong to its own family, where its kind's would be wrong: another setting's guns
+ * are not Mass Effect's, and are neither drawn nor heard as them. The view and the sound engine read this and
+ * nothing in the simulation does.
+ *
+ * - `mac`: a UNSC magnetic accelerator cannon's slug.
+ * - `archer`: a UNSC missile from a pod, fired in salvoes.
+ * - `plasma_torpedo`: a Covenant guided bolt of plasma.
+ * - `energy_projector`: a Covenant ship's heavy beam.
+ * - `pulse_laser`: a Covenant point-defence or light anti-ship laser, in pulses.
+ * - `plasma_cannon`: a Covenant turret's unguided plasma bolts.
+ * - `javelin`: an Alliance Javelin rack's ripple of disruptor torpedoes.
+ * - `overload`: a torpedo that brings barriers down and does little to a hull.
+ */
+export type WeaponSignature = 'mac' | 'archer' | 'plasma_torpedo' | 'energy_projector' | 'pulse_laser' | 'plasma_cannon' | 'javelin' | 'overload';
+
 export interface WeaponDef {
   id: string;
   name: string;
@@ -83,6 +99,13 @@ export interface WeaponDef {
    * its line, and a hull behind is struck if its plating is within `spread` km of that line.
    */
   pierce?: { hulls: number; keep: number; spread: number };
+  /**
+   * The share of a kinetic barrier's usual stopping power that it keeps against this weapon (1 when unset). At 0
+   * the weapon is not stopped by a barrier at all, and does not wear it down: its whole strike is on the hull.
+   */
+  barrierFactor?: number;
+  /** Its own family's look and sound, where its kind's would be wrong (see WeaponSignature). Unset: its kind's. */
+  signature?: WeaponSignature;
   /** Whether this weapon can target fighters/missiles. */
   antiSmall: boolean;
   /** Prefer firing at larger targets. */

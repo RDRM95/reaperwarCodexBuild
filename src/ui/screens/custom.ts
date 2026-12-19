@@ -145,6 +145,7 @@ export function renderCustom(app: App, params?: { template?: CustomBattleInput }
           f.counts = { ...FACTION_DEFAULTS[fac].counts };
           f.name = FACTION_DEFAULTS[fac].name;
           f.formation = FACTION_DEFAULTS[fac].formation;
+          delete f.oculus;
           render();
         } }, allowedFactions().map((fac) => el('option', { value: fac, selected: f.faction === fac }, FACTIONS[fac].name)))]),
         el('label', { class: 'field', style: { flex: '1' } }, ['Formation', el('select', { onchange: (e: Event) => (f.formation = (e.target as HTMLSelectElement).value as FormationType) }, (Object.keys(FORMATION_LABELS) as FormationType[]).map((k) => el('option', { value: k, selected: f.formation === k }, FORMATION_LABELS[k])))]),
@@ -153,6 +154,12 @@ export function renderCustom(app: App, params?: { template?: CustomBattleInput }
         el('label', { class: 'field', style: { flex: '2' } }, ['Fleet name', el('input', { type: 'text', value: f.name, onchange: (e: Event) => (f.name = (e.target as HTMLInputElement).value) })]),
         el('label', { class: 'field', style: { flex: '1' } }, ['Arrives at (s)', el('input', { type: 'number', min: 0, value: f.arrivalTime ?? 0, 'data-arrival': key, onchange: (e: Event) => (f.arrivalTime = Math.max(0, Number((e.target as HTMLInputElement).value) || 0)) })]),
       ]),
+      // A Reaper fleet chooses its Oculus: its own number, or whatever Settings says.
+      f.faction === 'reaper' ? el('label', { class: 'field' }, ['Oculus from each capital ship and Collector cruiser', el('select', { 'data-oculus': key, onchange: (e: Event) => {
+        const value = (e.target as HTMLSelectElement).value;
+        if (value === 'setting') delete f.oculus; else f.oculus = Number(value);
+      } }, [['setting', 'As set in Settings'], ['0', 'None'], ['4', '4'], ['8', '8 (wings)'], ['16', '16 (swarm)'], ['24', '24 (the most a ship carries)']].map(([value, label]) =>
+        el('option', { value, selected: value === (f.oculus === undefined ? 'setting' : String(f.oculus)) }, label)))]) : null,
       el('table', {}, [
         el('tbody', {}, classes.map((c) => el('tr', {}, [
           el('td', {}, [c.name, el('div', { class: 'dim', style: { fontSize: '10px' } }, `${power(c.pointValue)} each${c.designProvenance.provenance === 'AU_MODIFIED' || isCrossoverFaction(c.faction) ? ' · AU estimate' : ' · simulation estimate'}`)]),

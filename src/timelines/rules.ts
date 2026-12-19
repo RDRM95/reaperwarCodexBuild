@@ -46,6 +46,11 @@ export interface SpecialTechnology {
   reaperHardcore?: boolean;
   /** Indoctrination disabled: no morale/coordination penalty on organics from Reaper presence. */
   indoctrinationDisabled: boolean;
+  /**
+   * Reaper destroyers as the Codex has them (see CODEX_DESTROYER): barriers one cruiser can break, and a beam that
+   * kills a cruiser in seconds. Always so under Strict Lore, whatever this says; any other timeline may choose it.
+   */
+  codexDestroyers?: boolean;
 }
 
 export interface FleetStrength {
@@ -201,8 +206,23 @@ export interface EffectiveShipStats {
   /** AU flag: armour ignored fraction by incoming HADES rounds is handled on the weapon side. */
 }
 
+/**
+ * The Reaper destroyer as the Codex has it, as shares of its catalogue figures.
+ *
+ * Codex (Reaper Variants): a destroyer's barriers are weaker than a capital ship's, and "one cruiser or many
+ * fighters can kill one if they reach range first". The wiki's editors: it "destroys cruisers in seconds". At the
+ * catalogue's figures neither is so: over eight seeds one Alliance cruiser never killed one (its barriers never
+ * fell under 61%), and it took between 72 and 124 s to kill the cruiser. The catalogue's destroyer is the one every
+ * calibrated battle was tuned with, so it stays; these shares are applied on top of it where a timeline asks for
+ * the Codex's destroyer. Set by measurement: docs/apex/REAPER_CANON_CHECK_2026-12-18.md.
+ */
+export const CODEX_DESTROYER = { barriers: 0.1, barrierRegen: 0.1, hull: 0.35, armour: 0.3, beamDamage: 2.5, signature: 2.5 };
+/** Whether this timeline's Reaper destroyers are the Codex's: always under Strict Lore, else by its own choice. */
+export const codexDestroyers = (rules: RuleSet): boolean => !!rules.strictLore || !!rules.special.codexDestroyers;
+
 export function applyRulesToShip(cls: ShipClassDef, rules: RuleSet): EffectiveShipStats {
   const t = techFor(rules, cls.faction);
+  const codex = cls.id === 'reaper_destroyer' && codexDestroyers(rules) ? CODEX_DESTROYER : undefined;
   const isFighter = cls.role === 'fighter';
   const f = isFighter ? t.fighterStrength : 1;
   let crew = cls.crewQuality * t.crewQuality;
@@ -215,10 +235,10 @@ export function applyRulesToShip(cls: ShipClassDef, rules: RuleSet): EffectiveSh
     crew *= rules.strategic.reaperCompetence;
   }
   return {
-    hull: cls.hull.value * t.hullIntegrity * f,
-    armour: cls.armour.value * t.armourStrength * f,
-    barriers: cls.barriers.value * t.kineticBarrierStrength * f,
-    barrierRegen: cls.barrierRegen.value * t.barrierRegen * f,
+    hull: cls.hull.value * t.hullIntegrity * f * (codex?.hull ?? 1),
+    armour: cls.armour.value * t.armourStrength * f * (codex?.armour ?? 1),
+    barriers: cls.barriers.value * t.kineticBarrierStrength * f * (codex?.barriers ?? 1),
+    barrierRegen: cls.barrierRegen.value * t.barrierRegen * f * (codex?.barrierRegen ?? 1),
     maxSpeed: cls.maxSpeed.value * t.speed,
     acceleration: cls.acceleration.value * t.speed,
     turnRate: cls.turnRate.value * (0.8 + 0.2 * t.speed),
@@ -296,6 +316,8 @@ export function applyRulesToWeapon(
   if (isBeam && !isInterceptorBeam) damage *= t.beamDamage;
   if (isTorp) damage *= t.torpedoDamage;
   if (isGardian) damage *= t.gardianEffectiveness;
+  // The Codex's destroyer (CODEX_DESTROYER): its beam kills a cruiser in seconds.
+  if (w.id === 'reaper_destroyer_beam' && codexDestroyers(rules)) damage *= CODEX_DESTROYER.beamDamage;
 
   const hades = (w.id === 'cerberus_hades_spinal' && rules.category !== 'canon' && !rules.strictLore) ||
     (faction !== 'reaper' && isMassEffectFaction(faction) && !rules.strictLore && rules.special.hadesRounds && isMA);
@@ -310,7 +332,7 @@ export function applyRulesToWeapon(
     cooldown: (rules.strictLore && w.id === 'alliance_dn_main' ? 2 : w.cooldown) / t.fireRate,
     accuracy: Math.min(0.99, w.accuracy * t.accuracy),
     armourBypass: hades ? 0.5 : 0,
-    barrierEfficiencyMultiplier: hades ? 0.6 : 1,
+    barrierEfficiencyMultiplier: (hades ? 0.6 : 1) * (w.barrierFactor ?? 1),
     internalWarheadFraction: hades ? 0.35 : 0,
     substitutedFrom,
   };
