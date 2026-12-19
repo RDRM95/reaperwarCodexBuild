@@ -130,6 +130,12 @@ export class BattleView {
   /** Interpolation alpha within the current fixed step (0..1). */
   alpha = 0;
   selectedIds = new Set<string>();
+  /**
+   * Whether every selected ship is drawn as its own detailed model however far off it is. The battle screen turns
+   * this off while the battle is shown as a plot (the sensors view): a selected fleet of a thousand ships is
+   * otherwise ten thousand draw calls of models too small to see, under a plot that covers them.
+   */
+  selectionAsModels = true;
   followId?: string;
   /** A gunnery camera can never jump to another hull after locking. */
   gunneryLockedShipId?: string;
@@ -454,7 +460,7 @@ export class BattleView {
       const pz = (ship.prevPos.z + (ship.pos.z - ship.prevPos.z) * alpha) * KM;
       const dx = px - cam.x, dy = py - cam.y, dz = pz - cam.z;
       const distanceSquared = dx * dx + dy * dy + dz * dz;
-      const priority = this.selectedIds.has(ship.id) || this.followId === ship.id ||
+      const priority = (this.selectionAsModels && this.selectedIds.has(ship.id)) || this.followId === ship.id ||
         this.cine.fromId === ship.id || this.cine.toId === ship.id ||
         (this.cine.members?.includes(ship.id) ?? false);
       const level = priority ? 'full' : lodLevelSquared(distanceSquared, lengthUnits, ship.role, lodOn, reach);
