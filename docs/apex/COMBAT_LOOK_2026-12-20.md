@@ -97,7 +97,10 @@ The station trim moves small battles: two strike cruisers still beat two Hierarc
 ## Checked
 
 - New: `tests/damage-look.test.ts` (4), `tests/sovereign-erebus.test.ts` (6), `tests/keys-help.test.ts` (3); `tests/fighter-wings.test.ts` rewritten for strike runs (8).
-- Fourteen older tests' expectations were changed, each with its measured reason beside it: fighter activity and wing cohesion, the length of the Battle of Earth (fighters are the last caught), the Alliance expansion's measured duels, stations no longer exactly on their marks, the roll of a warship no longer zero.
+- About twenty older tests' expectations or fixtures were changed, each with its measured reason beside it: fighter activity and wing cohesion, the length of the Battle of Earth (fighters are the last caught), the Alliance expansion's measured duels, stations no longer exactly on their marks, the roll of a warship no longer zero.
+- `e2e/combat-look.spec.ts`: in the real game: the controls list by its button, `?` and Escape; Sovereign in a battle by its name; near misses flaring off barriers, the Reaper stream walked and at times going on past; a hurt hull drawn by the new shader with nothing failing to compile; the rift gun charging for forty seconds and destroying a Reaper capital ship with its one round.
+- Unit suite: 1,240 passed in 139 files. Browser suite: 74 passed. The one-file build opens from disk and runs a battle on the worker and on the main thread.
+- Pictures: `docs/apex/qa/combat-look-20261220/` (damage before and after, the craters, the Reaper stream, the Erebus).
 - Software rendering only. Nothing was seen on a graphics card, and no sound was heard.
 
 ## Not done
