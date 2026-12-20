@@ -5,7 +5,8 @@ import { el, fmtNum, fmtTime, setChildren } from '../dom';
 import { applyTheme, panelTitle, themeFor } from '../factionTheme';
 import { COLUMN_FLOOR, NOTICE_FLOOR, NOTICE_HALF_WIDTH, startBelow } from '../hudLayout';
 import { FACTIONS } from '@/data/factions';
-import { getShipClass } from '@/data/ships';
+import { SHIP_CLASSES, getShipClass } from '@/data/ships';
+import { getSite } from '@/system/sol';
 import type { BattleEvent, BattleResult, FormationType, OrderType, ShipState, TargetPriority } from '@/simulation/types';
 import { FORMATION_LABELS } from '@/simulation/types';
 import { assessReapers } from '@/simulation/reaperIntel';
@@ -118,6 +119,9 @@ export function createHud(app: App, ctrl: BattleController): Hud {
     ringStep,
     el('span', { class: 'dim hint' }, ctrl.system ? 'RIGHT-CLICK: MOVE · SHIFT: HEIGHT · M: BACK · WHEEL ON OUT: THE SYSTEM' : 'RIGHT-CLICK: MOVE · SHIFT: HEIGHT · M: BACK'),
   ]);
+  // In a system battle that turns on one ship: where that ship is and how far its work has got, at the top of the picture.
+  const goal = ctrl.system?.battle.config.goal;
+  const systemGoal = el('div', { class: 'system-goal-line', 'data-hud': 'system-goal', style: { display: goal ? '' : 'none' } }, [el('b', {}), el('div', { class: 'system-goal-bar' }, [el('i', {})])]);
   const shipList = el('div', { class: 'ship-list scroll' });
   const enemyList = el('div', { class: 'ship-list scroll' });
   const targetPanel = el('div', { class: 'target-panel' });
@@ -215,7 +219,8 @@ export function createHud(app: App, ctrl: BattleController): Hud {
     killScorePanel,
   ]);
 
-  const root = el('div', { class: 'hud' }, [header, left, right, bottom, sensorsKey, subtitle, toastHost]);
+  const root = el('div', { class: 'hud' }, [header, left, right, bottom, sensorsKey, systemGoal, subtitle, toastHost]);
+  if (goal) root.classList.add('has-goal');
   applyTheme(root, theme);
 
   let toastEl: HTMLElement | undefined;
@@ -524,6 +529,12 @@ export function createHud(app: App, ctrl: BattleController): Hud {
     sensorsBtn.classList.toggle('active', sensors);
     sensorsBtn.setAttribute('aria-pressed', String(sensors));
     sensorsBtn.textContent = sensors ? 'Leave sensors (M)' : 'Sensors (M)';
+    if (goal && ctrl.system) {
+      const sys = ctrl.system.battle, at = sys.goalShipAt(), name = (SHIP_CLASSES[goal.classId]?.shortName ?? SHIP_CLASSES[goal.classId]?.name ?? goal.classId).toUpperCase();
+      const where = at === 'awaited' ? 'NOT YET IN THE SYSTEM' : at === 'crossing' ? 'CROSSING' : at === 'lost' ? 'LOST' : at === ctrl.system.site ? 'HERE' : `AT ${getSite(at).name.toUpperCase()}`;
+      (systemGoal.children[0] as HTMLElement).textContent = at === goal.site ? `${name} ${where} · ${goal.doing.toUpperCase()} · ${Math.floor(sys.goalSeconds)} / ${goal.seconds} S` : `${name} ${where} · NEEDED AT ${getSite(goal.site).name.toUpperCase()} FOR ${goal.seconds} S`;
+      ((systemGoal.children[1] as HTMLElement).firstElementChild as HTMLElement).style.width = `${Math.min(100, (sys.goalSeconds / goal.seconds) * 100).toFixed(1)}%`;
+    }
     const step = ctrl.overlay.plotStats.ringStepKm;
     ringStep.textContent = step > 0 ? `RINGS ${formatRange(step).toUpperCase()}` : '';
     pauseBtn.classList.toggle('active', ctrl.paused);

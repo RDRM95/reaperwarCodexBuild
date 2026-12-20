@@ -62,6 +62,12 @@ export interface PlanetStyle {
   cloudiness: number;
   seaLevel: number;
   seed: number;
+  /** A gas giant: this many belts and zones from pole to pole, in `ocean` (belts), `land` and `landHigh` (zones), with no land, sea, ice or cloud. */
+  bands?: number;
+  /** A great oval storm, where and how large (latitude -1 to 1 north positive, longitude 0 to 1, half-width in longitude), in this colour. */
+  storm?: { lat: number; lon: number; size: number; colour: [number, number, number] };
+  /** An airless world: this many craters, bright-rimmed and some rayed, over its `ocean` plains and `land` highlands. */
+  craters?: number;
 }
 
 export const PLANET_STYLES: Record<string, PlanetStyle> = {
@@ -72,12 +78,13 @@ export const PLANET_STYLES: Record<string, PlanetStyle> = {
   pluto: { ocean: [40, 45, 52], land: [95, 102, 115], landHigh: [160, 162, 170], ice: [195, 204, 218], atmosphere: 0x6688aa, cloudiness: 0, seaLevel: 0.2, seed: 71 },
   // Sur'Kesh: humid jungle world — shallow green seas, dense dark-green lowlands, misty highlands.
   surkesh: { ocean: [18, 70, 80], land: [40, 90, 44], landHigh: [120, 140, 90], ice: [225, 235, 225], atmosphere: 0x6fc0a8, cloudiness: 0.4, seaLevel: 0.44, seed: 57 },
-  // The other bodies of Sol, for a battle across the system. Likenesses in colour only: the surface is the same
-  // generated relief as any world's, so Jupiter and Saturn have no bands and Luna no maria.
-  luna: { ocean: [72, 72, 74], land: [126, 126, 124], landHigh: [176, 176, 172], ice: [198, 198, 196], atmosphere: 0x0c0c0e, cloudiness: 0, seaLevel: 0.36, seed: 83 },
+  // The other bodies of Sol, for a battle across the system. Generated likenesses, not maps: Luna's dark plains
+  // and craters, Jupiter's belts and its great storm and Saturn's paler bands are of the right kind and in no real place.
+  luna: { ocean: [92, 92, 96], land: [132, 132, 130], landHigh: [182, 182, 178], ice: [150, 150, 148], atmosphere: 0x0c0c0e, cloudiness: 0, seaLevel: 0.44, seed: 83, craters: 260 },
   mars: { ocean: [112, 58, 38], land: [164, 86, 54], landHigh: [200, 134, 96], ice: [236, 226, 216], atmosphere: 0xd29a6a, cloudiness: 0.03, seaLevel: 0.22, seed: 91 },
-  jupiter: { ocean: [150, 108, 78], land: [204, 168, 128], landHigh: [228, 204, 170], ice: [236, 226, 206], atmosphere: 0xe2c090, cloudiness: 0.62, seaLevel: 0.5, seed: 97 },
-  saturn: { ocean: [176, 150, 104], land: [214, 194, 146], landHigh: [232, 218, 180], ice: [240, 232, 208], atmosphere: 0xe8d8a0, cloudiness: 0.55, seaLevel: 0.5, seed: 101 },
+  jupiter: { ocean: [142, 94, 62], land: [212, 178, 138], landHigh: [236, 222, 196], ice: [236, 226, 206], atmosphere: 0xe2c090, cloudiness: 0, seaLevel: 0.5, seed: 97, bands: 13,
+    storm: { lat: -0.36, lon: 0.31, size: 0.035, colour: [176, 72, 44] } },
+  saturn: { ocean: [190, 164, 116], land: [222, 202, 152], landHigh: [236, 224, 186], ice: [240, 232, 208], atmosphere: 0xe8d8a0, cloudiness: 0, seaLevel: 0.5, seed: 101, bands: 9 },
 };
 
 /**
@@ -123,8 +130,33 @@ export function makePlanetTexture(style: PlanetStyle, size = 1024): THREE.Canvas
         const e = fbm(noise, nx + lat * 4, ny + lat * 7, 6) + 0.1 * fbm(noise, nx * 4, ny * 4, 3);
         const i = (y * w + x) * 4;
         let r: number, g: number, b: number;
+        if (style.bands) {
+          // Belts and zones by latitude, their edges drawn out and curled by the flow, with finer bands inside them.
+          const flow = (e - 0.5) * 0.11 + (fbm(noise2, nx * 2.6 + lat * 9, ny * 2.6, 4) - 0.5) * 0.035;
+          const l = lat + flow * (1 - Math.abs(lat) * 0.6);
+          const broad = 0.5 + 0.5 * Math.sin(l * style.bands * Math.PI * 0.5);
+          const fine = 0.5 + 0.5 * Math.sin(l * style.bands * Math.PI * 1.9 + 1.3);
+          const v = Math.min(1, Math.max(0, broad * 0.78 + fine * 0.22 + (e - 0.5) * 0.25));
+          const lo = v < 0.5 ? style.ocean : style.land, hi = v < 0.5 ? style.land : style.landHigh, t = v < 0.5 ? v * 2 : (v - 0.5) * 2;
+          // The poles are duller and darker.
+          const dim = 1 - 0.3 * polar;
+          r = (lo[0] + (hi[0] - lo[0]) * t) * dim;
+          g = (lo[1] + (hi[1] - lo[1]) * t) * dim;
+          b = (lo[2] + (hi[2] - lo[2]) * t) * dim;
+          if (style.storm) {
+            const dx = ((u - style.storm.lon + 1.5) % 1) - 0.5, dy = (-lat - style.storm.lat) * 0.5;
+            const q = Math.hypot(dx / style.storm.size, dy / (style.storm.size * 0.62));
+            if (q < 1.25) {
+              const k = Math.min(1, Math.max(0, (1.25 - q) / 0.4)) * (0.72 + 0.28 * Math.sin(q * 9 + Math.atan2(dy, dx) * 2));
+              r += (style.storm.colour[0] - r) * k; g += (style.storm.colour[1] - g) * k; b += (style.storm.colour[2] - b) * k;
+            }
+          }
+          d[i] = r; d[i + 1] = g; d[i + 2] = b; d[i + 3] = 255;
+          continue;
+        }
         if (e < style.seaLevel) {
-          const depth = (style.seaLevel - e) / style.seaLevel;
+          // An airless world's plains are level and dull, not deepening seas.
+          const depth = ((style.seaLevel - e) / style.seaLevel) * (style.craters ? 0.3 : 1);
           r = style.ocean[0] * (1 - depth * 0.5);
           g = style.ocean[1] * (1 - depth * 0.4);
           b = style.ocean[2] * (1 - depth * 0.25);
@@ -134,7 +166,7 @@ export function makePlanetTexture(style: PlanetStyle, size = 1024): THREE.Canvas
           g = style.land[1] + (style.landHigh[1] - style.land[1]) * t;
           b = style.land[2] + (style.landHigh[2] - style.land[2]) * t;
           // Coastal brightening.
-          if (t < 0.08) {
+          if (t < 0.08 && !style.craters) {
             r = r * 0.7 + 150 * 0.3;
             g = g * 0.7 + 140 * 0.3;
             b = b * 0.7 + 100 * 0.3;
@@ -159,15 +191,42 @@ export function makePlanetTexture(style: PlanetStyle, size = 1024): THREE.Canvas
       }
     }
     ctx.putImageData(img, 0, 0);
+    if (style.craters) {
+      // Craters: a dark floor, a bright rim towards the light, and on a few of the larger a spray of rays.
+      const cr = rng.fork('craters');
+      for (let n = 0; n < style.craters; n++) {
+        const cx = cr.next() * w, cy = (0.08 + cr.next() * 0.84) * h, big = cr.next() < 0.06;
+        const rad = (big ? 0.012 + cr.next() * 0.014 : 0.0015 + cr.next() * cr.next() * 0.008) * w;
+        // Wider towards the poles, as the map is stretched there.
+        const stretch = 1 / Math.max(0.35, Math.cos((cy / h - 0.5) * Math.PI));
+        for (const wrap of [-w, 0, w]) {
+          if (cx + wrap < -rad * 8 || cx + wrap > w + rad * 8) continue;
+          ctx.save();
+          ctx.translate(cx + wrap, cy);
+          ctx.scale(stretch, 1);
+          if (big && cr.next() < 0.5) {
+            ctx.strokeStyle = 'rgba(214,214,208,0.16)';
+            for (let k = 0; k < 14; k++) { const a = cr.next() * Math.PI * 2, len = rad * (2.5 + cr.next() * 5); ctx.lineWidth = Math.max(1, rad * 0.14); ctx.beginPath(); ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad); ctx.lineTo(Math.cos(a) * len, Math.sin(a) * len); ctx.stroke(); }
+          }
+          ctx.fillStyle = 'rgba(40,40,44,0.34)';
+          ctx.beginPath(); ctx.arc(0, 0, rad, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = 'rgba(226,226,220,0.5)'; ctx.lineWidth = Math.max(1, rad * 0.2);
+          ctx.beginPath(); ctx.arc(0, 0, rad, Math.PI * 0.9, Math.PI * 1.9); ctx.stroke();
+          ctx.strokeStyle = 'rgba(20,20,24,0.4)';
+          ctx.beginPath(); ctx.arc(0, 0, rad, -Math.PI * 0.1, Math.PI * 0.9); ctx.stroke();
+          ctx.restore();
+        }
+      }
+    }
   });
 }
 
 /** A planetary surface receives sunlight, not the camera-relative studio fill
  * used to keep metallic ships legible. Its day/night boundary stays fixed as
  * the spectator camera moves. Cloud alpha uses the same solar shading. */
-function planetSurfaceMaterial(map: THREE.Texture, sunDirection: THREE.Vector3, opacity = 1): THREE.ShaderMaterial {
+function planetSurfaceMaterial(map: THREE.Texture, sunDirection: THREE.Vector3, opacity = 1, detail = 0): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
-    uniforms: { map: { value: map }, sunDirection: { value: sunDirection.clone().normalize() }, opacity: { value: opacity } },
+    uniforms: { map: { value: map }, sunDirection: { value: sunDirection.clone().normalize() }, opacity: { value: opacity }, detail: { value: detail } },
     vertexShader: `
       #include <common>
       #include <logdepthbuf_pars_vertex>
@@ -180,11 +239,23 @@ function planetSurfaceMaterial(map: THREE.Texture, sunDirection: THREE.Vector3, 
       }`,
     fragmentShader: `
       #include <logdepthbuf_pars_fragment>
-      uniform sampler2D map; uniform vec3 sunDirection; uniform float opacity;
+      uniform sampler2D map; uniform vec3 sunDirection; uniform float opacity; uniform float detail;
       varying vec2 vUv; varying vec3 vWorldNormal;
+      float hash2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash2(i), hash2(i + vec2(1.0, 0.0)), f.x), mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0, 1.0)), f.x), f.y); }
+      float fbm5(vec2 p){ float a = 0.5, s = 0.0; for(int k = 0; k < 5; k++){ s += a * vnoise(p); p = p * 2.03 + 11.7; a *= 0.5; } return s; }
       void main(){
         #include <logdepthbuf_fragment>
-        vec4 albedo = texture2D(map, vUv);
+        vec2 uv = vUv;
+        // A world seen from close to: the map is coarser than the picture, so its edges are broken up below the
+        // size of its cells (a coast, a belt's edge) and its flat colours are given grain.
+        if(detail > 0.0){
+          vec2 q = vUv * vec2(2.0, 1.0);
+          uv += ((vec2(fbm5(q * 70.0), fbm5(q * 70.0 + 37.1)) - 0.47) * 0.014 + (vec2(fbm5(q * 600.0), fbm5(q * 600.0 + 11.3)) - 0.47) * 0.003) * detail;
+        }
+        vec4 albedo = texture2D(map, uv);
+        if(detail > 0.0) albedo.rgb *= 0.84 + 0.32 * fbm5(vUv * vec2(2.0, 1.0) * 2400.0) * detail + (1.0 - detail) * 0.16;
         float alpha = albedo.a * opacity;
         if(alpha < 0.015) discard;
         float daylight = max(0.0, dot(normalize(vWorldNormal), sunDirection));
@@ -362,7 +433,7 @@ export function paintSky(noise: (x: number, y: number) => number): (x: number, y
  * The Citadel: Presidium ring (7.2 km diameter, canon) and five wards
  * (~44 km long, canon), built at render scale. Original procedural model.
  */
-export function makeCitadel(): THREE.Group {
+export function makeCitadel(open = 0.18): THREE.Group {
   const g = new THREE.Group();
   const hull = new THREE.MeshStandardMaterial({ color: 0xb8bcc4, metalness: 0.5, roughness: 0.45 });
   const dark = new THREE.MeshStandardMaterial({ color: 0x3a4250, metalness: 0.6, roughness: 0.5 });
@@ -397,8 +468,11 @@ export function makeCitadel(): THREE.Group {
     }
     // Wards attach at the ring and open outward (partially open Citadel).
     ward.position.set(Math.cos(a) * ringR, Math.sin(a) * ringR, 0);
-    ward.rotation.z = a + Math.PI / 2;
-    ward.rotation.x = -0.18;
+    // Turned to its place on the ring first and then tilted about its own width, so that each ward leans out
+    // from the axis (its lit face inward) and the five open like a flower.
+    ward.rotation.order = 'ZXY';
+    ward.rotation.z = a - Math.PI / 2;
+    ward.rotation.x = -open;
     g.add(ward);
   }
   g.name = 'citadel';
@@ -474,7 +548,7 @@ export interface EnvironmentBuild {
  */
 /** `hdr`: the scene is drawn into the HDR target (bloom on), so hand-written shaders convert their colours. */
 /** `site`: the place of a system battle this is (system/sol.ts), whose bodies are then shown at their true sizes. */
-export function buildEnvironment(env: Environment, hdr = false, site?: string): EnvironmentBuild {
+export function buildEnvironment(env: Environment, hdr = false, site?: string, feature?: string): EnvironmentBuild {
   const group = new THREE.Group();
   const sky: THREE.Object3D[] = [];
   const stars = makeStarfield(undefined, undefined, hdr);
@@ -488,7 +562,7 @@ export function buildEnvironment(env: Environment, hdr = false, site?: string): 
 
   const addPlanet = (style: PlanetStyle, radius: number, position: THREE.Vector3, label: string, moon?: boolean, detail = 1024) => {
     const tex = makePlanetTexture(style, detail);
-    const mat = planetSurfaceMaterial(tex, sunDirection);
+    const mat = planetSurfaceMaterial(tex, sunDirection, 1, detail > 1024 ? (style.bands ? 0.45 : 1) : 0);
     mat.transparent = false;
     mat.depthWrite = true;
     const p = new THREE.Mesh(new THREE.SphereGeometry(radius, 96, 64), mat);
@@ -514,15 +588,57 @@ export function buildEnvironment(env: Environment, hdr = false, site?: string): 
     // Its own body, straight under the fighting and a little ahead, so that its limb crosses the picture.
     if (place.under) {
       const a = apparent(place.under.radiusKm, place.under.radiusKm + place.under.altitudeKm);
-      const down = new THREE.Vector3(0, -0.97, 0.24).normalize();
+      // A world close under the fighting fills the lower sky wherever it is put. One far off (a gas giant from
+      // among its moons) is a disc, and stands ahead and below, where the battle is watched from, not underfoot.
+      const far = place.under.altitudeKm * 10 > SKY_REACH;
+      // (At a right angle to the sun, so that half its face is lit.)
+      const down = (far ? new THREE.Vector3(-0.62, -0.45, -0.62) : new THREE.Vector3(0, -0.97, 0.24)).normalize();
       // At its true size a world is three times as large in the picture as the backdrop worlds are: twice the detail.
-      addPlanet(PLANET_STYLES[place.under.style], a.radius, down.clone().multiplyScalar(a.distance), place.label, false, 2048);
+      const style = PLANET_STYLES[place.under.style];
+      addPlanet(style, a.radius, down.clone().multiplyScalar(a.distance), place.label, false, 2048);
+      // A banded world is seen from some twenty degrees off its equator, so that its belts cross the picture
+      // (and Saturn's rings open a little), not from over its pole.
+      const up = down.clone().negate();
+      const axis = new THREE.Vector3(0.4, 0, 1).projectOnPlane(up).normalize().multiplyScalar(Math.cos(0.38)).add(up.clone().multiplyScalar(Math.sin(0.38))).normalize();
+      const body = group.children.find((c) => c.name === 'planet');
+      if (style.bands && body) body.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis);
       if (place.under.rings) {
-        // Saturn's rings, from 1.24 to 2.27 of its radius, as one pale translucent band.
-        const rings = new THREE.Mesh(new THREE.RingGeometry(a.radius * 1.24, a.radius * 2.27, 128, 1),
-          new THREE.MeshBasicMaterial({ color: 0xcdbb8c, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false }));
+        // Saturn's rings, from 1.24 to 2.27 of its radius: the faint inner ring, the bright middle one, the gap
+        // and the outer ring, with finer ringlets through all of them. A likeness of their kind, not a map.
+        const inner = a.radius * 1.24, outer = a.radius * 2.27;
+        const rings = new THREE.Mesh(new THREE.RingGeometry(inner, outer, 160, 1), new THREE.ShaderMaterial({
+          uniforms: { inner: { value: inner }, outer: { value: outer } },
+          vertexShader: `
+            #include <common>
+            #include <logdepthbuf_pars_vertex>
+            varying float vR;
+            void main(){
+              vR = length(position.xy);
+              gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+              #include <logdepthbuf_vertex>
+            }`,
+          fragmentShader: `
+            #include <logdepthbuf_pars_fragment>
+            uniform float inner; uniform float outer;
+            varying float vR;
+            float hash1(float p){ return fract(sin(p * 127.1) * 43758.5453); }
+            float ringlets(float t){ float i = floor(t), f = fract(t); f = f * f * (3.0 - 2.0 * f); return mix(hash1(i), hash1(i + 1.0), f); }
+            void main(){
+              #include <logdepthbuf_fragment>
+              float t = clamp((vR - inner) / (outer - inner), 0.0, 1.0);
+              // Thin at the inner ring, dense in the middle one, empty at the gap, thinner again outside it.
+              float body = t < 0.26 ? mix(0.05, 0.16, t / 0.26) : t < 0.7 ? mix(0.5, 0.62, (t - 0.26) / 0.44) : t < 0.755 ? 0.02 : mix(0.4, 0.24, (t - 0.755) / 0.245);
+              float fine = 0.62 + 0.38 * ringlets(t * 90.0) * (0.6 + 0.4 * ringlets(t * 23.0 + 5.0));
+              float edge = smoothstep(0.0, 0.012, t) * smoothstep(1.0, 0.988, t);
+              vec3 colour = mix(vec3(0.62, 0.54, 0.42), vec3(0.86, 0.8, 0.66), ringlets(t * 37.0 + 2.0));
+              gl_FragColor = vec4(colour * (0.55 + 0.45 * fine), body * fine * edge);
+              #include <tonemapping_fragment>
+              #include <colorspace_fragment>
+            }`,
+          transparent: true, depthWrite: false, side: THREE.DoubleSide,
+        }));
         rings.position.copy(down).multiplyScalar(a.distance);
-        rings.rotation.set(Math.PI / 2 - 0.47, 0, 0.3);
+        rings.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), axis);
         group.add(rings);
       }
     }
@@ -533,6 +649,14 @@ export function buildEnvironment(env: Environment, hdr = false, site?: string): 
       m.position.copy(new THREE.Vector3(0.62, 0.22, -0.75).normalize()).multiplyScalar(a.distance);
       m.name = 'companion';
       group.add(m);
+    }
+    if (feature === 'citadel') {
+      // The Citadel, brought to Earth: above and ahead of the fighting, some 115 km off, its wards open towards it.
+      const citadel = makeCitadel(0.5);
+      citadel.position.set(-380, 640, -900);
+      // Its open end towards the fighting, and a little off it, so that the ring and the five wards are all seen.
+      citadel.lookAt(new THREE.Vector3(520, -260, 240));
+      group.add(citadel);
     }
     if (site === 'charon') {
       // The relay itself, where the fighting is.

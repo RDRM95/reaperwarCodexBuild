@@ -31,6 +31,7 @@ test('the Sol battle: the system map, a fleet sent across the system, other plac
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('/');
   await page.click('[data-menu="sol-system-battle"]');
+  await page.click('[data-sol="sol_system"]');
   await expect(page.locator('[data-action="pause"]')).toBeVisible({ timeout: 60_000 });
 
   // 1. It starts at Earth, with every place that has a fleet being fought as its own battle.
@@ -141,6 +142,7 @@ test('one zoom: the wheel goes from a ship out to the whole system and in again 
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('/');
   await page.click('[data-menu="sol-system-battle"]');
+  await page.click('[data-sol="sol_system"]');
   await expect(page.locator('[data-action="pause"]')).toBeVisible({ timeout: 60_000 });
   await page.waitForTimeout(1500);
   await page.mouse.move(640, 420);

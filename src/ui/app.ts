@@ -1,6 +1,6 @@
 import { SystemBattle, type SystemConfig } from '@/system/systemBattle';
 import { SystemMap } from './systemMap';
-import { buildSolSystem } from '@/system/solScenario';
+import { SOL_SCENARIOS } from '@/system/solScenario';
 import { OCULUS_DEFAULT, OCULUS_PER_SHIP, withOculus } from '@/scenarios/oculus';
 import { audio, panOf, signatureCues, type SoundId } from '@/audio/engine';
 import { shieldStyle } from '@/rendering/visualWeight';
@@ -1880,14 +1880,15 @@ export class App {
       menu: () => this.show('menu'),
       enterSite: (site) => this.viewSite(site, true),
     });
-    this.viewSite(config.objectiveSite);
+    this.viewSite(config.startSite ?? config.objectiveSite);
     this.toast('N: THE SYSTEM MAP');
   }
 
   /** The Sol battle, under the timeline the player last chose (Strict Lore fields it without the invented emplacements). */
-  startSolSystem(): void {
+  startSolSystem(id?: string): void {
     this.playUi('ui_confirm');
-    this.startSystem(buildSolSystem(this.getTimeline(this.prefs.lastTimelineId), Math.floor(Math.random() * 100000)));
+    const scenario = SOL_SCENARIOS.find((s) => s.id === id) ?? SOL_SCENARIOS[0];
+    this.startSystem(scenario.build(this.getTimeline(this.prefs.lastTimelineId), Math.floor(Math.random() * 100000)));
   }
 
   /** Go down into the battle at a place of the system battle. */

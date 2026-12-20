@@ -2,7 +2,7 @@ import { SHIP_CLASSES } from '@/data/ships';
 import type { FactionId } from '@/data/types';
 import { BattleSimulation, SIM_DT } from '@/simulation/battle';
 import { ShipNameGenerator } from '@/simulation/shipNames';
-import type { CarriedShip, FleetSpec, FormationType, ShipSpec, ShipState, Side } from '@/simulation/types';
+import type { CarriedShip, FleetOrders, FleetSpec, FormationType, ShipSpec, ShipState, Side } from '@/simulation/types';
 import type { RuleSet, TechModifiers } from '@/timelines/rules';
 import { SPOOL_SECONDS, getSite, hopSeconds, siteDistanceKm, sitePosition } from './sol';
 
@@ -34,6 +34,22 @@ export interface SystemFleetSpec {
   playerControlled?: boolean;
   oculus?: number;
   techOverride?: Partial<TechModifiers>;
+  /** A garrison: with nobody commanding it, it stays at its place whatever happens elsewhere. */
+  garrison?: boolean;
+}
+
+/** A ship that must be brought to a place and kept alive there: the battle is won by doing it and lost with the ship. */
+export interface SystemGoal {
+  side: Side;
+  classId: string;
+  site: string;
+  /** Seconds the ship must be at the place, alive, in all. */
+  seconds: number;
+  /** What is being done while it is there ("The Crucible is docking with the Citadel"). */
+  doing: string;
+  /** The reasons given at the end: when it is done, and when the ship is lost. */
+  done: string;
+  lost: string;
 }
 
 export interface SystemConfig {
@@ -47,14 +63,22 @@ export interface SystemConfig {
   fleets: SystemFleetSpec[];
   /** The place the battle is for. */
   objectiveSite: string;
+  /** The place the player is shown first. Unset: the place the battle is for. */
+  startSite?: string;
   /** The side whose battle this is, for the result. */
   perspectiveSide: Side;
+  /** A ship to bring to a place and keep there. Unset: the battle is to the last ship. */
+  goal?: SystemGoal;
+  /** What is at a place besides its bodies, by place ("citadel"). */
+  features?: Record<string, string>;
+  /** The headings of the result, for the side whose battle it is. */
+  outcome?: { won: string; lost: string };
 }
 
 export type FleetWhere =
   | { state: 'awaited'; site: string; at: number }
   | { state: 'present'; site: string; simFleetId: string; leaveAt?: number; to?: string }
-  | { state: 'crossing'; from: string; to: string; departedAt: number; arriveAt: number; carried: CarriedShip[] }
+  | { state: 'crossing'; from: string; to: string; departedAt: number; arriveAt: number; carried: CarriedShip[]; orders?: PortableOrders }
   | { state: 'lost'; site?: string };
 
 export interface SystemFleet {
@@ -63,6 +87,12 @@ export interface SystemFleet {
   /** How many times it has arrived somewhere: each arrival is a new fleet of that place's battle. */
   arrivals: number;
 }
+
+/** The orders a fleet keeps when it goes to another place: those that are not about anything at the place it left. */
+export type PortableOrders = Pick<FleetOrders, 'formation' | 'focusFire' | 'primaryFire' | 'priority' | 'protectCapitals' | 'fightersDeployed' | 'pointDefenceMissiles'>;
+
+/** What a side has lost in the system: warships by class, small craft as one figure, and warships by place. */
+export interface SystemLosses { byClass: Record<string, number>; byPlace: Record<string, number>; ships: number; craft: number; left: number }
 
 export interface SystemResult { winner: Side | 'draw'; reason: string; time: number }
 export interface SystemLogEntry { t: number; side: Side; text: string }
@@ -89,6 +119,10 @@ export class SystemBattle {
   private readonly lastContact = new Map<string, number>();
   /** How many fleets have arrived at each place, to stand them apart. */
   private readonly arrivalsAt = new Map<string, number>();
+  /** Seconds the goal's ship has been at its place, alive. */
+  goalSeconds = 0;
+  /** Whether the goal's ship has been in the system at all: it cannot be lost before it comes. */
+  private goalSeen = false;
 
   constructor(config: SystemConfig) {
     this.config = config;
@@ -130,6 +164,37 @@ export class SystemBattle {
   holds(side: Side, site: string): boolean {
     const sim = this.sims.get(site);
     return !!sim && sim.ships.some((s) => s.side === side && s.alive && !s.escaped && s.role !== 'fighter');
+  }
+
+  /** Where the goal's ship is now: the place it is at, 'crossing', 'awaited' (not yet in the system) or 'lost'. */
+  goalShipAt(): string {
+    const goal = this.config.goal;
+    if (!goal) return 'lost';
+    let awaited = false;
+    for (const fleet of this.fleets.values()) {
+      if (fleet.spec.side !== goal.side) continue;
+      const w = fleet.where;
+      if (w.state === 'awaited') { if (fleet.spec.ships.some((g) => g.classId === goal.classId)) awaited = true; continue; }
+      if (w.state === 'crossing' && w.carried.some((c) => c.classId === goal.classId)) return 'crossing';
+      if (w.state === 'present' && this.simShips(w.site, w.simFleetId).some((s) => s.classId === goal.classId)) return w.site;
+    }
+    return awaited ? 'awaited' : 'lost';
+  }
+
+  /** What a side has lost so far, and what it has left. A ship is lost where it was destroyed. */
+  losses(side: Side): SystemLosses {
+    const out: SystemLosses = { byClass: {}, byPlace: {}, ships: 0, craft: 0, left: 0 };
+    for (const [site, sim] of this.sims) {
+      for (const s of sim.ships) {
+        if (s.side !== side || s.alive) continue;
+        if (s.role === 'fighter') { out.craft++; continue; }
+        out.ships++;
+        out.byClass[s.classId] = (out.byClass[s.classId] ?? 0) + 1;
+        out.byPlace[site] = (out.byPlace[site] ?? 0) + 1;
+      }
+    }
+    for (const fleet of this.fleets.values()) if (fleet.spec.side === side && fleet.where.state !== 'awaited') out.left += this.shipsOf(fleet).length;
+    return out;
   }
 
   private simShips(site: string, simFleetId: string): ShipState[] {
@@ -178,7 +243,7 @@ export class SystemBattle {
       if (w.state === 'awaited' && w.at <= this.time) {
         this.arrive(fleet, w.site, fresh(fleet.spec.ships), undefined);
       } else if (w.state === 'crossing' && w.arriveAt <= this.time) {
-        this.arrive(fleet, w.to, w.carried.map((c) => ({ ...c, barriers: 1 })), w.from);
+        this.arrive(fleet, w.to, w.carried.map((c) => ({ ...c, barriers: 1 })), w.from, false, w.orders);
       } else if (w.state === 'present') {
         if (!this.simShips(w.site, w.simFleetId).length) {
           fleet.where = { state: 'lost', site: w.site };
@@ -193,6 +258,8 @@ export class SystemBattle {
   private depart(fleet: SystemFleet, site: string, simFleetId: string, to: string): void {
     const sim = this.sims.get(site)!;
     // What cannot move stays, as a fleet of its own that keeps this one's name; what can goes.
+    const o = sim.fleets.get(simFleetId)?.orders;
+    const orders: PortableOrders | undefined = o && { formation: o.formation, focusFire: o.focusFire, primaryFire: o.primaryFire, priority: o.priority, protectCapitals: o.protectCapitals, fightersDeployed: o.fightersDeployed, pointDefenceMissiles: o.pointDefenceMissiles };
     const carried = sim.removeFleet(simFleetId);
     const going = carried.filter((c) => (SHIP_CLASSES[c.classId]?.maxSpeed.value ?? 0) > 0);
     const staying = carried.filter((c) => !going.includes(c));
@@ -204,11 +271,11 @@ export class SystemBattle {
     if (!going.length) { fleet.where = { state: 'lost', site }; return; }
     const reaper = fleet.spec.faction === 'reaper';
     const seconds = hopSeconds(siteDistanceKm(site, to, this.config.year), reaper);
-    fleet.where = { state: 'crossing', from: site, to, departedAt: this.time, arriveAt: this.time + seconds, carried: going };
+    fleet.where = { state: 'crossing', from: site, to, departedAt: this.time, arriveAt: this.time + seconds, carried: going, orders };
     this.note(fleet.spec.side, `${fleet.spec.name} has left ${getSite(site).name} for ${getSite(to).name}.`);
   }
 
-  private arrive(fleet: SystemFleet, site: string, carried: CarriedShip[], from: string | undefined, inPlace = false): void {
+  private arrive(fleet: SystemFleet, site: string, carried: CarriedShip[], from: string | undefined, inPlace = false, orders?: PortableOrders): void {
     let sim = this.sims.get(site);
     if (!sim) {
       const s = getSite(site), index = [...this.sims.keys()].length;
@@ -216,7 +283,7 @@ export class SystemBattle {
         id: `${this.config.id}:${site}`, name: `${this.config.name} — ${s.name}`, scenarioId: this.config.id,
         seed: (this.config.seed * 7919 + index * 104_729 + site.length) | 0, rules: this.config.rules, fleets: [],
         environment: s.environment, maxDuration: Number.MAX_SAFE_INTEGER, perspectiveSide: this.config.perspectiveSide,
-        objective: this.config.description, openEnded: true, worldState: { system_site: site },
+        objective: this.config.description, openEnded: true, worldState: { system_site: site, ...(this.config.features?.[site] ? { system_feature: this.config.features[site] } : {}) },
       }, this.names);
       this.sims.set(site, sim);
     }
@@ -245,6 +312,9 @@ export class SystemBattle {
       ...(fleet.spec.oculus !== undefined ? { oculus: fleet.spec.oculus } : {}),
     };
     sim.addFleet(spec, carried);
+    // The orders it was under where it came from, where they mean anything here.
+    const made = sim.fleets.get(simFleetId);
+    if (orders && made) Object.assign(made.orders, orders);
     fleet.arrivals++;
     fleet.where = { state: 'present', site, simFleetId };
     this.lastContact.set(fleet.spec.id, this.time);
@@ -258,7 +328,7 @@ export class SystemBattle {
       if (w.state !== 'present' || fleet.spec.playerControlled || w.leaveAt !== undefined) continue;
       const enemy: Side = fleet.spec.side === 'A' ? 'B' : 'A';
       if (this.holds(enemy, w.site)) { this.lastContact.set(fleet.spec.id, this.time); continue; }
-      if (this.time - (this.lastContact.get(fleet.spec.id) ?? 0) < IDLE_SECONDS || !this.canMove(fleet)) continue;
+      if (this.time - (this.lastContact.get(fleet.spec.id) ?? 0) < IDLE_SECONDS || !this.canMove(fleet) || fleet.spec.garrison) continue;
       // Only the side that is attacking goes looking: the defenders' unled fleets hold what they have.
       if (fleet.spec.side === this.config.perspectiveSide) continue;
       let best: string | undefined, bestDistance = Infinity;
@@ -267,12 +337,23 @@ export class SystemBattle {
         const d = siteDistanceKm(w.site, site, this.config.year);
         if (d < bestDistance) { best = site; bestDistance = d; }
       }
+      // The ship the enemy's battle turns on draws every fleet that is free to go, wherever it is.
+      const goal = this.config.goal, prize = goal && goal.side === enemy ? this.goalShipAt() : undefined;
+      if (prize && this.sims.has(prize) && prize !== w.site) best = prize;
       const to = best ?? (w.site !== this.config.objectiveSite ? this.config.objectiveSite : undefined);
       if (to) this.orderJump(fleet.spec.id, to);
     }
   }
 
   private checkEnd(): void {
+    const goal = this.config.goal;
+    if (goal) {
+      const at = this.goalShipAt();
+      if (at !== 'awaited') this.goalSeen = true;
+      if (at === goal.site) this.goalSeconds += SIM_DT;
+      if (this.goalSeconds >= goal.seconds) { this.result = { winner: goal.side, time: this.time, reason: goal.done }; return; }
+      if (this.goalSeen && at === 'lost') { this.result = { winner: goal.side === 'A' ? 'B' : 'A', time: this.time, reason: goal.lost }; return; }
+    }
     const alive = (side: Side): boolean => [...this.fleets.values()].some((f) => f.spec.side === side && f.where.state !== 'lost' && this.shipsOf(f).length > 0);
     const a = alive('A'), b = alive('B');
     if (a && b) return;

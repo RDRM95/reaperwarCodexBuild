@@ -1,5 +1,7 @@
 import { AU_KM, SOL_BODIES, SOL_SITES, bodyPosition, formatDistance, getSite, siteDistanceKm, siteOnMap, hopSeconds, type Flat } from '@/system/sol';
+import { SHIP_CLASSES } from '@/data/ships';
 import type { SystemBattle, SystemFleet } from '@/system/systemBattle';
+import type { Side } from '@/simulation/types';
 import { el } from './dom';
 
 /**
@@ -241,7 +243,7 @@ export class SystemMap {
     const sys = this.system, enemy = sys.config.perspectiveSide === 'A' ? 'B' : 'A';
     const fleets = [...sys.fleets.values()].map((f) => { const w = f.where; return `${f.spec.id}:${w.state}:${w.state === 'present' ? `${w.site}:${w.leaveAt !== undefined}` : w.state === 'crossing' ? w.to : ''}`; });
     const sites = SOL_SITES.map((s) => `${s.id}:${sys.holds(sys.config.perspectiveSide, s.id)}:${sys.holds(enemy, s.id)}:${!!sys.simAt(s.id)}`);
-    return [this.selected ?? '', this.actions.currentSite() ?? '', sys.result?.winner ?? '', ...fleets, ...sites].join('|');
+    return [this.selected ?? '', this.actions.currentSite() ?? '', sys.result?.winner ?? '', this.resultDismissed, ...fleets, ...sites].join('|');
   }
 
   private renderPanel(): void {
@@ -251,6 +253,7 @@ export class SystemMap {
     const shape = this.shape();
     if (shape === this.panelShape) {
       for (const [id, span] of this.statusOf) { const f = sys.fleets.get(id); if (f) span.textContent = this.status(f); }
+      this.renderGoal();
       this.renderLog();
       return;
     }
@@ -294,15 +297,82 @@ export class SystemMap {
     });
     const crossing = [...sys.fleets.values()].filter((f) => f.where.state === 'crossing');
     const result = sys.result;
-    this.panel.replaceChildren(
-      result ? el('div', { class: `system-result ${result.winner === sys.config.perspectiveSide ? 'won' : 'lost'}`, 'data-system': 'result' }, [
-        el('b', {}, result.winner === sys.config.perspectiveSide ? 'SOL HELD' : result.winner === 'draw' ? 'NOTHING LEFT' : 'SOL LOST'), el('div', {}, `${result.reason} After ${Math.round(result.time)} s.`),
-        el('button', { class: 'btn small primary', 'data-action': 'system-menu', onclick: () => this.actions.menu() }, 'Main menu')]) : el('div', { class: 'dim system-map-intro' },
+    this.goalBox = sys.config.goal && !result ? el('div', { class: 'system-goal', 'data-system': 'goal' }, [el('b', {}), el('div', { class: 'system-goal-bar' }, [el('i', {})]), el('span', { class: 'dim' })]) : undefined;
+    this.renderGoal();
+    this.renderResult();
+    const parts: (Node | undefined | null)[] = [
+      result ? el('div', { class: `system-result ${result.winner === sys.config.perspectiveSide ? 'won' : 'lost'}`, 'data-system': 'result-note' }, [
+        el('b', {}, this.heading()), el('div', {}, `${result.reason} After ${Math.round(result.time)} s.`),
+        el('div', { class: 'row' }, [
+          el('button', { class: 'btn small', 'data-action': 'system-result-show', onclick: () => { this.resultDismissed = false; this.panelAt = -1; } }, 'Losses'),
+          el('button', { class: 'btn small primary', 'data-action': 'system-menu-note', onclick: () => this.actions.menu() }, 'Main menu')])]) : el('div', { class: 'dim system-map-intro' },
         chosen ? `Chosen: ${chosen.spec.name}. Pick where to send it, or click it again to let it go.` : 'Click one of your fleets to choose it, then send it to a place.'),
+      this.goalBox,
       ...blocks,
-      crossing.length ? el('div', { class: 'system-site' }, [el('div', { class: 'system-site-head' }, [el('b', {}, 'CROSSING')]), ...crossing.map(row)]) : null as unknown as Node,
-    );
+      crossing.length ? el('div', { class: 'system-site' }, [el('div', { class: 'system-site-head' }, [el('b', {}, 'CROSSING')]), ...crossing.map(row)]) : null,
+    ];
+    this.panel.replaceChildren(...parts.filter((n): n is Node => !!n));
     this.renderLog();
+  }
+
+  private goalBox?: HTMLElement;
+  private resultBox?: HTMLElement;
+  /** Whether the player has put the result away to look at the map. */
+  private resultDismissed = false;
+
+  private heading(): string {
+    const sys = this.system, result = sys.result;
+    if (!result) return '';
+    if (result.winner === 'draw') return 'NOTHING LEFT';
+    const won = result.winner === sys.config.perspectiveSide;
+    return won ? sys.config.outcome?.won ?? 'SOL HELD' : sys.config.outcome?.lost ?? 'SOL LOST';
+  }
+
+  /** The ship the battle turns on: where it is, and how far its work at the place has got. */
+  private renderGoal(): void {
+    const sys = this.system, goal = sys.config.goal, box = this.goalBox;
+    if (!goal || !box) return;
+    const at = sys.goalShipAt(), name = SHIP_CLASSES[goal.classId]?.shortName ?? SHIP_CLASSES[goal.classId]?.name ?? goal.classId, done = Math.min(1, sys.goalSeconds / goal.seconds);
+    const where = at === 'awaited' ? 'not yet in the system' : at === 'crossing' ? 'crossing' : at === 'lost' ? 'lost' : `at ${getSite(at).name}`;
+    (box.children[0] as HTMLElement).textContent = `${name.toUpperCase()}: ${where}`;
+    ((box.children[1] as HTMLElement).firstElementChild as HTMLElement).style.width = `${(done * 100).toFixed(1)}%`;
+    (box.children[2] as HTMLElement).textContent = at === goal.site ? `${goal.doing}: ${Math.floor(sys.goalSeconds)} of ${goal.seconds} s`
+      : `Bring it to ${getSite(goal.site).name} and keep it alive there for ${goal.seconds} s${sys.goalSeconds >= 1 ? ` (${Math.floor(sys.goalSeconds)} s done)` : ''}.`;
+  }
+
+  /** The end, over the map: what happened, and what each side lost, by class and by place. */
+  private renderResult(): void {
+    const sys = this.system, result = sys.result;
+    if (!result || this.resultDismissed) { this.resultBox?.remove(); this.resultBox = undefined; return; }
+    if (this.resultBox) return;
+    const mine = sys.config.perspectiveSide, theirs: Side = mine === 'A' ? 'B' : 'A';
+    const column = (side: Side, title: string): HTMLElement => {
+      const l = sys.losses(side);
+      const classes = Object.entries(l.byClass).sort((a, b) => (SHIP_CLASSES[b[0]]?.pointValue ?? 0) - (SHIP_CLASSES[a[0]]?.pointValue ?? 0));
+      const places = Object.entries(l.byPlace).sort((a, b) => b[1] - a[1]);
+      return el('div', { class: `system-losses ${side === mine ? 'ours' : 'theirs'}`, 'data-losses': side === mine ? 'ours' : 'theirs' }, [
+        el('h4', {}, title),
+        el('div', { class: 'system-losses-total' }, [el('b', { 'data-lost': 'ships' }, String(l.ships)), ` warships lost · ${l.left} left`, l.craft ? ` · ${l.craft} small craft lost` : '']),
+        el('div', { class: 'system-losses-head' }, 'BY CLASS'),
+        ...(classes.length ? classes.map(([id, n]) => el('div', { class: 'system-losses-row' }, [el('span', {}, SHIP_CLASSES[id]?.shortName ?? SHIP_CLASSES[id]?.name ?? id), el('b', {}, String(n))])) : [el('div', { class: 'dim' }, 'None.')]),
+        el('div', { class: 'system-losses-head' }, 'BY PLACE'),
+        ...(places.length ? places.map(([id, n]) => el('div', { class: 'system-losses-row' }, [el('span', {}, getSite(id).name), el('b', {}, String(n))])) : [el('div', { class: 'dim' }, 'None.')]),
+      ]);
+    };
+    const t = result.time;
+    this.resultBox = el('div', { class: `system-result-screen ${result.winner === mine ? 'won' : 'lost'}`, 'data-system': 'result' }, [
+      el('div', { class: 'system-result-card' }, [
+        el('div', { class: 'dim' }, sys.config.name),
+        el('h2', {}, this.heading()),
+        el('p', {}, `${result.reason} After ${Math.floor(t / 60)} min ${String(Math.floor(t % 60)).padStart(2, '0')} s.`),
+        el('div', { class: 'system-losses-pair' }, [column(mine, 'YOUR FLEETS'), column(theirs, 'THE ENEMY')]),
+        el('div', { class: 'row' }, [
+          el('button', { class: 'btn small', 'data-action': 'system-result-map', onclick: () => { this.resultDismissed = true; this.panelAt = -1; } }, 'Look at the map'),
+          el('button', { class: 'btn small primary', 'data-action': 'system-menu', onclick: () => this.actions.menu() }, 'Main menu'),
+        ]),
+      ]),
+    ]);
+    this.root.appendChild(this.resultBox);
   }
 
   private logShown = -1;
