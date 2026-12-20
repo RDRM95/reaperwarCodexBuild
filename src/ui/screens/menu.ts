@@ -57,7 +57,7 @@ export function renderMenu(app: App): HTMLElement {
   ]);
 
   // The battles for Sol, to choose between: shown in place of the timeline panel.
-  const sol = el('div', { class: 'panel menu-info', 'data-sol': 'chooser' }, [
+  const sol = el('div', { class: 'panel menu-sol', 'data-sol': 'chooser' }, [
     el('div', { class: 'panel-title' }, ['SOL SYSTEM BATTLE', el('span', { class: 'badge' }, rules.name)]),
     el('p', { class: 'dim' }, 'A battle across the whole system, at true distances: fleets cross between Earth, Luna, Mars, Jupiter, Saturn and the Charon Relay. Fought under the active timeline.'),
     ...SOL_SCENARIOS.map((s) => el('div', { class: 'sol-choice' }, [
@@ -67,7 +67,8 @@ export function renderMenu(app: App): HTMLElement {
     el('div', { class: 'row' }, [el('button', { class: 'btn small', 'data-sol': 'back', onclick: () => { sol.style.display = 'none'; info.style.display = ''; } }, 'Back')]),
   ]);
   sol.style.display = 'none';
-  function chooseSol(): void { info.style.display = 'none'; sol.style.display = ''; }
+  // Shown outright: on a narrow screen the panels of this column are hidden by the stylesheet, and this one is a choice the player has to make.
+  function chooseSol(): void { info.style.display = 'none'; sol.style.display = 'block'; }
 
   const right = el('div', { class: 'menu-right' }, [el('div', { class: 'grid-bg' }), info, sol]);
   return el('div', { class: 'screen' }, [el('div', { class: 'menu' }, [left, right])]);

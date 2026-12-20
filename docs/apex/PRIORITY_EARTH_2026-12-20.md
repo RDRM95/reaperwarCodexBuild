@@ -72,6 +72,8 @@ These are generated likenesses of the right kind, not maps: nothing is where it 
 
 - `tests/priority-earth.test.ts` (11 tests): the goal (won by time at the place, lost with the ship, not before it has come); garrisons and hunters; orders carried; losses by class and place; the scenario under three rule sets; the Crucible's class and model; a full battle won and one left alone; the worlds' styles; the Citadel's wards.
 - `e2e/priority-earth.spec.ts`: in the real game from the menu: the choice of battle and the way back; the start at the relay; the readouts; a fleet sent by the panel; the Citadel in Earth's scene and the Crucible in its battle; the result with losses that match the simulation's; putting the result away and bringing it back.
+- Unit suite: 1,224 passed in 136 files. Browser suite: 72 of 73 passed on the full run; the one failure was an older menu test that found two panels where it expected one, because the new chooser shared the timeline panel's class. The chooser was given its own class and that test file passed on a re-run (the full suite was not run again after that one-line change).
+- The one-file build opens from disk and runs a battle on the worker and on the main thread with no network requests.
 - Pictures: `docs/apex/qa/priority-earth-20261220/`.
 - Software rendering only. Nothing was seen on a graphics card.
 
