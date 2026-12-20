@@ -2,9 +2,17 @@
 
 Lead engineer's running checkpoint for the handover of 9 November 2026 (priorities P1–P8). Short by design; the evidence lives in the files it names.
 
-## State on 20 Dec 2026 — one zoom from a ship to the system
+## State on 20 Dec 2026 (later) — Priority: Earth
 
 Read this section first. Everything below it is older.
+
+**The owner's word:** "what else can we add, plan and add".
+
+**Done, pushed to the working branch, NOT published** (no pull request; the owner has not said to publish this): `docs/apex/PRIORITY_EARTH_2026-12-20.md`. A second Sol battle (`buildPriorityEarth`, `SOL_SCENARIOS` in `src/system/solScenario.ts`; chooser in `src/ui/screens/menu.ts`; `App.startSolSystem(id)`); the Crucible (`crucible` in `src/data/ships.ts`, `src/rendering/ships/crucible.ts`); `SystemBattle` goal (`SystemGoal`, `goalSeconds`, `goalShipAt()`), `garrison`, `PortableOrders`, `losses(side)`, `startSite`, `features`, `outcome`; result screen and goal readout in `src/ui/systemMap.ts` and `src/ui/screens/hud.ts`; planet bands, storm, craters, close-up detail, ring shader and the Citadel's wards in `src/rendering/environment.ts`.
+
+**Next steps the note lists:** the docking as a manoeuvre with something drawn when the Crucible fires; the Crucible's hull against a picture; a choice of which peoples joined; a smarter Reaper strategy; system battles in Custom Battle and other systems.
+
+## State on 20 Dec 2026 — one zoom from a ship to the system
 
 **The owner's word:** "yes thats a great idea" (to making the zoom one continuous move from a ship out to the whole system).
 
