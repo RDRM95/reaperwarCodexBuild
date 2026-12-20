@@ -20,10 +20,10 @@ const look = (classId, side, yaw, pitch, distance) => page.evaluate(([classId, s
   rig.yaw = yaw; rig.pitch = pitch; rig.distance = distance; }, [classId, side, yaw, pitch, distance]);
 const stat = () => page.evaluate(() => { const b = window.reaperwar.battle, v = b.view; return { t: Math.round(b.sim.time), glances: v.glances, shots: v.streamShots, open: v.streamOpenFrames, proj: b.sim.projectiles.length }; });
 // Run until the lines are firing.
-for (let i = 0; i < 120; i++) { await page.waitForTimeout(500); const s = await stat(); if (s.shots > 3 && s.glances > 3) break; }
+for (let i = 0; i < 160; i++) { await page.waitForTimeout(500); const s = await stat(); if (s.shots > 12 && s.glances > 20) break; }
 await page.evaluate(() => { window.reaperwar.battle.speedIndex = 1; });
 console.log(JSON.stringify(await stat()));
-const shots = [['alliance_dreadnought', 'A', 0.9, 0.25, 60, 'target-dreadnought'], ['reaper_capital', 'B', 2.4, 0.3, 110, 'reaper-firing'], ['alliance_cruiser', 'A', 0.3, 0.5, 220, 'line-wide'], ['reaper_capital', 'B', 0.6, 0.2, 45, 'target-reaper']];
+const shots = [['alliance_dreadnought', 'A', 0.9, 0.25, 40, 'target-dreadnought'], ['reaper_capital', 'B', 2.4, 0.3, 60, 'reaper-firing'], ['alliance_cruiser', 'A', 0.3, 0.4, 90, 'line'], ['reaper_capital', 'B', 0.6, 0.2, 35, 'target-reaper']];
 for (const [c, side, yaw, pitch, d, name] of shots) {
   for (let k = 0; k < 3; k++) { await look(c, side, yaw, pitch, d); await page.waitForTimeout(700); await page.screenshot({ path: `${out}/${name}-${k}.jpg`, type: 'jpeg', quality: 84 }); }
 }

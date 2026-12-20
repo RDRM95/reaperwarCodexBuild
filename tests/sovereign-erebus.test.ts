@@ -33,6 +33,7 @@ describe('Sovereign', () => {
       sideA: { faction: 'alliance', name: 'A', formation: 'line_abreast', counts: { alliance_cruiser: 2 } },
       sideB: { faction: 'reaper', name: 'B', formation: 'line_abreast', counts: { sovereign: 1 } } }));
     const ship = sim.ships.find((x) => x.classId === 'sovereign')!;
+    expect(ship.name).toBe('Sovereign');
     expect(ship.role).toBe('reaper_capital');
     expect(ship.maxBarriers).toBeGreaterThan(50_000);
     expect(sim.ships.some((x) => x.side === 'B' && x.role === 'fighter')).toBe(false);

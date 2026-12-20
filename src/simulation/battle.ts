@@ -50,6 +50,8 @@ const REARM_SECONDS = 12;
  * strafe the warship it had attacked, circling it (the owner, 20 Dec 2026: "they dont hover like humming birds").
  */
 export const STATION_SECONDS = 15;
+/** Reapers that are one of a kind: the first of each in a fleet is called by its name alone. */
+export const NAMED_REAPERS: ReadonlySet<string> = new Set(['sovereign', 'harbinger']);
 /** A fleet on its way arrives this many seconds after its side's last hull on the field is lost, if that is sooner. */
 export const EARLY_ARRIVAL_SECONDS = 5;
 /** Seconds between rebuilds of the table of how much fire is aimed at each ship. */
@@ -400,7 +402,8 @@ export class BattleSimulation implements AiContext {
     const ship: ShipState = {
       id,
       name: this.shipNames.assign({ faction: cls.faction, role: cls.role, classId: cls.id, explicitName: name,
-        reaperFallback: `${cls.shortName ?? cls.name} ${String(n).padStart(2, '0')}` }),
+        // A Reaper that is one of a kind goes by its own name; any other of its class is numbered.
+        reaperFallback: NAMED_REAPERS.has(cls.id) && n === 1 ? cls.name : `${cls.shortName ?? cls.name} ${String(n).padStart(2, '0')}` }),
       classId,
       faction: cls.faction,
       role: cls.role,
