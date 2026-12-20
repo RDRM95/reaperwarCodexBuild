@@ -186,6 +186,7 @@ export function createHud(app: App, ctrl: BattleController): Hud {
     el('div', { class: 'panel' }, [el('div', { class: 'panel-title' }, title('camera')), cameraRow, el('div', { class: 'row', style: { marginTop: '6px' } }, [watchBtn, theatreBtn, sensorsBtn, systemBtn, overlayBtn, gunCamBtn])]),
     el('div', { class: 'spacer' }),
     el('div', { class: 'panel orange hud-timeline', style: { maxWidth: '260px' } }, [el('div', { class: 'panel-title' }, title('timeline')), el('div', { style: { fontSize: '13px' } }, rules.name), el('div', { class: 'dim', style: { fontSize: '11px' } }, rules.tagline)]),
+    el('button', { class: 'btn', 'data-action': 'keys', title: 'Every key and mouse control (?)', onclick: () => ctrl.toggleKeys() }, 'Keys ?'),
     el('button', { class: 'btn', 'data-action': 'menu', onclick: () => toggleMenu() }, 'Menu'),
   ]);
 

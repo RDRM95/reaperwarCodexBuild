@@ -176,7 +176,9 @@ describe('visual weight of flashes', () => {
     // 1,028 sparks and now throw none (none of them does 40 damage to a hull). Before fighters strafed there were
     // 2,708 lighter shots and main guns had 91 %; when fighters strafed but went home with their last torpedo,
     // 5,509 and 86 %. The floor for their share was 0.85 at first and is 0.8 now.
-    expect(main / (main + lightBefore)).toBeLessThan(0.45);
+    // 20 Dec 2026: fighters make torpedo runs and go home where they strafed a hull for as long as they had
+    // ammunition, so there are far fewer light shots: by the old sizes main guns now have 55 % (the ceiling was 0.45).
+    expect(main / (main + lightBefore)).toBeLessThan(0.65);
     expect(main / (main + lightNow)).toBeGreaterThan(0.8);
     expect(lightNow / lightBefore).toBeLessThan(0.1);
     expect(hitNow / hitBefore).toBeLessThan(0.7);

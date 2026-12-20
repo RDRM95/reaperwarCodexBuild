@@ -24,6 +24,20 @@ export const REAPER_ROLL = {
   swaySeconds: 23,
 } as const;
 
+/**
+ * Any other warship (the owner, 20 Dec 2026: "a organic element to fleets in general"). A line of cruisers all
+ * dead level and dead ahead is a rank of one model. Each holds a degree or two of its own roll and trim, and sways
+ * about it slowly, each in its own time: far less than a Reaper, enough that no two hulls sit quite alike.
+ * Fighters are left alone: they bank as they turn, and that is their own motion.
+ */
+export const WARSHIP_TRIM = {
+  roll: 0.045, // 2.6 degrees
+  trim: 0.02, // 1.1 degrees
+  sway: 0.014, // 0.8 degrees
+  /** The sway's period, from this many seconds to twice as many, by the hull. */
+  swaySeconds: 17,
+} as const;
+
 const LEVEL = new THREE.Euler();
 /**
  * The attitude a hull is drawn at for a heading (of length one): its bow on the heading and its deck up, by the
@@ -53,10 +67,17 @@ function fromIdentity(id: string, salt: number): number {
   return (hash >>> 0) / 4294967296;
 }
 
-/** The roll this hull holds, without the sway: zero for anything that is not a Reaper hull. */
+const isReaperHull = (ship: Pick<ShipState, 'role'>): boolean => ship.role === 'reaper_capital' || ship.role === 'reaper_destroyer';
+
+/** The roll this hull holds, without the sway: a Reaper's is large, another warship's a degree or two, a fighter's zero. */
 export function heldRoll(ship: Pick<ShipState, 'id' | 'role' | 'faction'>): number {
-  if (ship.role !== 'reaper_capital' && ship.role !== 'reaper_destroyer') return 0;
+  if (ship.role === 'fighter') return 0;
   let found = held.get(ship);
+  if (!found && !isReaperHull(ship)) {
+    found = { roll: (fromIdentity(ship.id, 1) * 2 - 1) * WARSHIP_TRIM.roll, phase: fromIdentity(ship.id, 2) * Math.PI * 2,
+      yaw: (fromIdentity(ship.id, 3) * 2 - 1) * WARSHIP_TRIM.trim, pitch: (fromIdentity(ship.id, 4) * 2 - 1) * WARSHIP_TRIM.trim };
+    held.set(ship, found);
+  }
   if (!found) {
     const limit = ship.role === 'reaper_capital' ? REAPER_ROLL.capital : REAPER_ROLL.destroyer;
     const trim = ship.role === 'reaper_capital' ? REAPER_ROLL.capitalTrim : REAPER_ROLL.destroyerTrim;
@@ -73,11 +94,13 @@ export function heldRoll(ship: Pick<ShipState, 'id' | 'role' | 'faction'>): numb
 /** The roll to draw this hull at now. `seconds` is battle time. */
 export function hullRoll(ship: Pick<ShipState, 'id' | 'role' | 'faction'>, seconds: number): number {
   const roll = heldRoll(ship);
-  if (ship.role !== 'reaper_capital' && ship.role !== 'reaper_destroyer') return 0;
-  return roll + REAPER_ROLL.sway * Math.sin(seconds * (Math.PI * 2 / REAPER_ROLL.swaySeconds) + held.get(ship)!.phase);
+  if (ship.role === 'fighter') return 0;
+  const phase = held.get(ship)!.phase;
+  if (!isReaperHull(ship)) return roll + WARSHIP_TRIM.sway * Math.sin(seconds * (Math.PI * 2 / (WARSHIP_TRIM.swaySeconds * (1 + phase / (Math.PI * 2)))) + phase);
+  return roll + REAPER_ROLL.sway * Math.sin(seconds * (Math.PI * 2 / REAPER_ROLL.swaySeconds) + phase);
 }
 
-/** The yaw and pitch a hull's bow is held off its heading: zero for anything that is not a Reaper hull. */
+/** The yaw and pitch a hull's bow is held off its heading: zero for a fighter. */
 export function heldTrim(ship: Pick<ShipState, 'id' | 'role' | 'faction'>): { yaw: number; pitch: number } {
   heldRoll(ship);
   const found = held.get(ship);

@@ -670,7 +670,9 @@ describe('in battle', () => {
   };
 
   it('a battle with every class in it runs to an end without a number that is not one, and every weapon is used', () => {
-    const { sim, seen } = fight(21);
+    // Seed 22 since 20 Dec 2026 (it was 21): with fighters flying strike runs the battle at seed 21 is over before
+    // the prowler has laid a mine.
+    const { sim, seen } = fight(22);
     expect(sim.finished).toBe(true);
     expect(sim.result!.winner).toMatch(/^[AB]$/);
     expect(sim.time).toBeGreaterThan(60);

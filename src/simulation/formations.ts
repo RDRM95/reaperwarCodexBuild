@@ -60,6 +60,8 @@ export function assignSlots(ships: SlotShip[], formation: FormationType, seed = 
   const slots = new Map<string, Vec3>();
   for (const [id, v] of raw) slots.set(id, v3(v.x * SLOT_SCALE, v.y * SLOT_SCALE, v.z * SLOT_SCALE));
   const oversized = ships.some(ship => ship.lengthKm > NOMINAL_TIER_MAX_KM[tier(ship.role)]);
+  // (A fleet with hulls beyond the catalogue's sizes is set out by clearance below, and is left to it.)
+  if (!large && !oversized) trimStations(ships, slots);
   if (large || oversized) separateFormationHulls(ships, slots);
   return slots;
 }
@@ -108,6 +110,36 @@ function separateFormationHulls(ships: SlotShip[], slots: Map<string, Vec3>): vo
       pos.y = origin.y + Math.sin(attempt * 1.7) * step * 0.35;
     }
   }
+}
+
+/**
+ * How far a ship of a small fleet stands off its ruled station, as shares of its own length (or of
+ * `TRIM_FLOOR_KM` for a hull shorter than that): fore and aft, to either side, and up and down.
+ */
+export const STATION_TRIM = { along: 0.55, across: 0.3, height: 0.26 }, TRIM_FLOOR_KM = 0.3;
+
+/**
+ * The owner, 20 Dec 2026: "a organic element to fleets in general". A large fleet is laid out in uneven battle
+ * groups (assignBattleGroups), but a fleet small enough for one ruled formation stood on it exactly: every cruiser
+ * the same distance from the next, all on one level, like pieces on a board. Each ship of such a fleet now keeps
+ * station a little off its mark, by an amount of its own that it holds for the battle: ahead or astern by up to
+ * a quarter of its length or so, to one side by less, and above or below. The formation is the same formation.
+ *
+ * Reapers keep their ruled order, as in a large fleet; small craft fly in wings off their own leaders. The trim
+ * is fixed at deployment from the layout's own noise, not the battle's dice.
+ */
+function trimStations(ships: SlotShip[], slots: Map<string, Vec3>): void {
+  // By a ship's place in its fleet and nothing else: a small fleet is set out the same whatever the battle's seed.
+  const seed = 0x51ed;
+  ships.forEach((ship, index) => {
+    if (ship.role === 'fighter' || ship.role === 'reaper_capital' || ship.role === 'reaper_destroyer') return;
+    const slot = slots.get(ship.id);
+    if (!slot) return;
+    const size = Math.max(ship.lengthKm, TRIM_FLOOR_KM);
+    slot.x += (layoutNoise(seed, index, 41) - 0.5) * size * STATION_TRIM.across;
+    slot.y += (layoutNoise(seed, index, 42) - 0.5) * size * STATION_TRIM.height;
+    slot.z += (layoutNoise(seed, index, 43) - 0.5) * size * STATION_TRIM.along;
+  });
 }
 
 /** Stable, independent layout noise. Never use the combat RNG: layouts must be

@@ -20,6 +20,7 @@ import { buildChaosDesolator, buildChaosMurder, buildImperiumLunar, buildImperiu
 import { buildCovenantCas, buildCovenantCcs, buildUnscInfinity, buildUnscMarathon } from './halo';
 import { ALLIANCE_EXPANSION_BUILDERS } from './allianceExpansion';
 import { buildCrucible } from './crucible';
+import { buildErebus } from './erebus';
 import { CERBERUS_EXPANSION_BUILDERS } from './cerberusExpansion';
 import { UNSC_EXPANSION_BUILDERS } from './haloUnsc';
 import { COVENANT_EXPANSION_BUILDERS } from './haloCovenant';
@@ -84,6 +85,8 @@ const BUILDERS: Record<string, () => BuiltShip> = {
   reaper_transport: buildReaperTransport,
   reaper_processor: buildReaperProcessor,
   harbinger: buildHarbinger,
+  // The class is named for it: Sovereign is the class's hull.
+  sovereign: buildReaperCapital,
   unsc_marathon: buildUnscMarathon,
   unsc_infinity: buildUnscInfinity,
   covenant_ccs: buildCovenantCcs,
@@ -101,6 +104,7 @@ const BUILDERS: Record<string, () => BuiltShip> = {
   skynet_hunter: buildSkynetHunter,
   skynet_harvester: buildSkynetHarvester,
   crucible: buildCrucible,
+  cerberus_erebus: buildErebus,
   ...ALLIANCE_EXPANSION_BUILDERS,
   ...CERBERUS_EXPANSION_BUILDERS,
   ...UNSC_EXPANSION_BUILDERS,

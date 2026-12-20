@@ -413,7 +413,9 @@ export function chooseTarget(ctx: AiContext, ship: ShipState, fleet: FleetState)
   // it has nothing to hurt one with, and a wing that went on to strafe a Reaper was shot down to the last craft.
   // With no small craft left to fight it keeps its place in its fleet. No other craft is all gun: every strike
   // fighter has a torpedo, and an Oculus's weapon is a beam.
-  const gunsOnly = ship.role === 'fighter' && ship.weapons.every(w => w.def.antiSmall && w.def.kind === 'mass_accelerator');
+  // A strike craft with its torpedoes gone is the same until it has rearmed: its guns are nothing to a warship,
+  // and it does not stay to strafe one.
+  const gunsOnly = ship.role === 'fighter' && ship.weapons.every(w => (w.def.antiSmall && w.def.kind === 'mass_accelerator') || (w.def.magazine !== undefined && (w.ammo ?? 0) <= 0));
   const counts = (e: ShipState): boolean => gunsOnly ? e.role === 'fighter' : ship.role === 'fighter' || e.role !== 'fighter';
   const currentInReach = currentValid && counts(current) && distance(ship.pos, current.pos) <= range;
   const locked = currentValid && ctx.time < (ship.targetLockUntil ?? 0);
@@ -897,9 +899,37 @@ function combatFacing(ship: ShipState, target: ShipState, station: Vec3): Vec3 {
  * latched for seconds, avoiding frame-by-frame oscillation at knife range. */
 interface FighterPass { targetId: string; until: number; waypoint: Vec3 }
 const fighterPasses = new WeakMap<ShipState, FighterPass>();
+
+/**
+ * A strike run on a warship (the owner, 20 Dec 2026: fighters "should not really go for capital, maybe hit and run
+ * torpedos weaving in and out of capitals, dodging the heavier fire ... but they dont hover like humming birds
+ * around it").
+ *
+ * A fighter used to turn away a third of its range from a warship, fly less than its range on with its nose held
+ * on the hull, and come round: a loop a few kilometres across, flown about one ship, half of it backwards. A run
+ * on a warship is now flown through: in at a sprint, weaving; on past the hull, off its flank and above or below
+ * it, nose the way it is going; out to `STRIKE_EGRESS` ranges beyond; and round for the next run from there.
+ */
+export const STRIKE_EGRESS = 2.6;
+/** Seconds for one weave from side to side, and its width as a share of the distance left to fly (and at most this many kilometres of the battlespace). */
+export const WEAVE_SECONDS = 5, WEAVE_SHARE = 0.12, WEAVE_MAX_KM = 0.9;
+const idPhase = (id: string): number => { let h = 0; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0; return ((h >>> 0) % 4096) / 4096; };
+/** Where a fighter's weave has it now, off the straight line to where it is going: to either side and up and down, each craft in its own time. */
+export function weaveOffset(time: number, ship: ShipState, left: number): Vec3 {
+  const phase = idPhase(ship.id) * Math.PI * 2, w = (time * Math.PI * 2) / WEAVE_SECONDS + phase;
+  const width = Math.min(WEAVE_MAX_KM * S, left * WEAVE_SHARE);
+  const right = normalize(v3(ship.heading.z, 0, -ship.heading.x));
+  return add(scale(right, Math.sin(w) * width), v3(0, Math.sin(w * 0.63 + phase) * width * 0.6, 0));
+}
+
 function fighterAttackGoal(ctx: AiContext, ship: ShipState, target: ShipState, range: number): MovementGoal {
   const to = sub(target.pos, ship.pos);
   const dist = Math.sqrt(lengthSq(to));
+  // A run on a warship, not a fight with another small craft: by a craft that carries something for a warship and
+  // a few of them (torpedoes in a magazine). A Reaper Oculus has a beam and nothing to run out of: it is a drone
+  // that swarms a hull, and it does as it did. (Flown as strike runs, Oculus did far less: twenty-four dreadnoughts
+  // under Reaper Hardcore lost three to a Sovereign's wing and gun where they had lost seven to ten.)
+  const strike = target.role !== 'fighter' && ship.weapons.some(w => w.def.magazine !== undefined && !w.def.antiSmall);
   const leadSeconds = Math.min(1.8, dist / Math.max(0.2, ship.maxSpeed + Math.sqrt(lengthSq(target.vel))));
   const lead = add(target.pos, scale(target.vel, leadSeconds));
   const ongoing = fighterPasses.get(ship);
@@ -920,15 +950,35 @@ function fighterAttackGoal(ctx: AiContext, ship: ShipState, target: ShipState, r
       const response = Math.max(0.4, ship.maxSpeed / Math.max(1e-6, ship.acceleration));
       const ahead = add(wing.station, scale(wing.leader.vel, response));
       // Guns on the target on the way in; on the way out the wing faces where it is going, as its leader does.
+      // On a run on a warship its leader sprints in and out, and so must it, before any catching up.
+      const pace = strike && (leaderBreaking || dist > range) ? 1.2 : 1;
       return { position: ahead, speedFraction: 1, face: leaderBreaking ? add(ship.pos, wing.leader.heading) : lead,
-        sprint: 1 + (WING_CATCH_UP - 1) * Math.min(1, off / (WING_SPACING * 4)) };
+        sprint: pace * (1 + (WING_CATCH_UP - 1) * Math.min(1, off / (WING_SPACING * 4))) };
     }
   }
   const right = normalize(v3(ship.heading.z, 0, -ship.heading.x));
   const lane = Math.max(-1, Math.min(1, ship.slot.x / Math.max(1, 3 * S)));
-  if (breakingOff) return { position: ongoing.waypoint, speedFraction: 1, face: lead };
+  if (breakingOff) {
+    if (!strike) return { position: ongoing.waypoint, speedFraction: 1, face: lead };
+    // Going out from a warship it flies the way it is going, fast, and does not hold a line for the guns behind it.
+    const out = add(ongoing.waypoint, weaveOffset(ctx.time, ship, distance(ship.pos, ongoing.waypoint)));
+    return { position: out, speedFraction: 1, face: out, sprint: 1.2 };
+  }
 
-  if (dist < Math.max(range * 0.32, 0.65 * S) && dot(ship.vel, normalize(to)) > 0) {
+  if (strike && dist < Math.max(range * 0.3, 0.65 * S, target.lengthKm * 0.7 + 0.4 * S) && dot(ship.vel, normalize(to)) > 0) {
+    // The run is made. It goes on past the hull, clear of it to one side and above or below, and well out beyond
+    // before it turns: the next run starts from out there, not from alongside.
+    // A wing breaks one way: every craft of it takes the side, and the height, that its leader's number gives.
+    const key = wing?.leader.id ?? ship.id;
+    const side = idPhase(key) < 0.5 ? -1 : 1;
+    const clear = target.lengthKm * 0.6 + 0.5 * S;
+    const beyond = range * STRIKE_EGRESS + target.lengthKm;
+    const waypoint = add(add(add(ship.pos, scale(ship.heading, beyond)), scale(right, side * (clear + range * 0.35) + lane * range * 0.08)),
+      v3(0, (idPhase(key + 'y') < 0.5 ? -1 : 1) * clear * 0.7, 0));
+    fighterPasses.set(ship, { targetId: target.id, until: ctx.time + Math.max(2, (distance(ship.pos, waypoint) / Math.max(1, ship.maxSpeed)) * 0.85), waypoint });
+    return { position: waypoint, speedFraction: 1, face: waypoint, sprint: 1.2 };
+  }
+  if (!strike && dist < Math.max(range * 0.32, 0.65 * S) && dot(ship.vel, normalize(to)) > 0) {
     // The craft banks away and extends past the contact before its next pass.
     // A fixed station at the target centre creates a permanent dogfight knot.
     const waypoint = add(add(ship.pos, scale(ship.heading, range * 0.92)),
@@ -938,6 +988,11 @@ function fighterAttackGoal(ctx: AiContext, ship: ShipState, target: ShipState, r
     return { position: waypoint, speedFraction: 1, face: waypoint };
   }
   const approachSide = scale(right, lane * range * 0.16);
+  if (strike) {
+    // In at a sprint and weaving, straightening as it closes so that its torpedo is loosed nose on.
+    const jink = dist > range ? weaveOffset(ctx.time, ship, dist) : scale(weaveOffset(ctx.time, ship, dist), Math.max(0, dist / range - 0.45) / 0.55);
+    return { position: add(add(lead, approachSide), jink), speedFraction: 1, face: lead, sprint: dist > range ? 1.2 : 1 };
+  }
   return { position: add(lead, approachSide), speedFraction: 1, face: lead };
 }
 

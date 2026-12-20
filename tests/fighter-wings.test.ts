@@ -56,7 +56,10 @@ describe('fighter wings', () => {
     // Measured: 316 of 316 looks (189 of 208 when first measured, before fighters stayed over their target or
     // flew in formation). A wing-mate is on another target only between its leader's decision and its own next
     // one.
-    expect(looks).toBeGreaterThan(100);
+    //
+    // 20 Dec 2026: a strike craft goes home when its torpedoes are gone (below), so fewer are out at each look:
+    // 78 of 80.
+    expect(looks).toBeGreaterThan(50);
     expect(together / looks).toBeGreaterThan(0.85);
   });
 
@@ -116,31 +119,55 @@ describe('fighter wings', () => {
       // Measured: a wing-mate is within 2.5 km of its leader in 84 % of looks under canon rules (3,065 looks) and
       // 90 % under prime_apex (6,177), and within 1 km in 42 % and 44 %. Before wings flew in formation: 75 % and
       // 60 % within 2.5 km, 27 % and 26 % within 1 km.
+      //
+      // 20 Dec 2026: a run on a warship is flown through and out beyond, weaving, and each craft finishes its own
+      // run before it follows its leader out, so a wing opens more as it passes the hull: 76 % and 70 % within
+      // 2.5 km (2,563 and 2,651 looks), 45 % and 30 % within 1 km. The wing breaks one way and closes up again.
       expect(looks, rulesId).toBeGreaterThan(2000);
-      expect(near / looks, rulesId).toBeGreaterThan(0.78);
-      expect(close / looks, rulesId).toBeGreaterThan(0.35);
+      expect(near / looks, rulesId).toBeGreaterThan(0.62);
+      expect(close / looks, rulesId).toBeGreaterThan(0.24);
     }
   });
 
-  it('a fighter with no small craft to shoot at strafes the hull it is attacking', () => {
-    const sim = new BattleSimulation(buildCustomBattle({ seed: 3, rulesId: 'canon_me3', environment: 'deep_space', startingDistanceKm: 30, maxDuration: 200,
-      sideA: { faction: 'alliance', name: 'A', formation: 'fighter_screen', counts: { alliance_frigate: 1, alliance_fighter: 8 } },
-      sideB: { faction: 'reaper', name: 'B', formation: 'line_abreast', counts: { reaper_destroyer: 1 } } }));
-    const destroyer = sim.ships.find(s => s.role === 'reaper_destroyer')!;
-    destroyer.maxHull = destroyer.hull = 1e12;
-    // The frigate is there so that side A has a hull: a side of fighters alone ends the battle at once. It holds
-    // its fire and the destroyer does no damage, so only the fighters act.
-    for (const s of sim.ships) if (s.side === 'B' || s.role === 'frigate') for (const w of s.weapons) w.def = { ...w.def, damage: 0, range: s.role === 'frigate' ? 0 : w.def.range };
-    while (!sim.finished && sim.time < 90) sim.step();
-    expect(sim.time).toBeGreaterThan(89);
-    let guns = 0, torpedoes = 0;
-    for (const event of sim.events) if (event.type === 'weapon_fired' && event.targetId === destroyer.id) { if (event.weaponId === 'fighter_gun') guns++; else if (event.weaponId === 'fighter_torpedo') torpedoes++; }
-    // Measured: 16 torpedoes (two a craft) and 4,694 gun rounds in 90 s. Before, the 16 torpedoes were all they fired.
-    expect(torpedoes).toBe(16);
-    expect(guns).toBeGreaterThan(3000);
+  /**
+   * The owner, 20 Dec 2026: fighters "should not really go for capital, maybe hit and run torpedos weaving in and out
+   * of capitals, dodging the heavier fire ... but they dont hover like humming birds around it".
+   *
+   * One carrier's 24 fighters against a Reaper capital ship that cannot be hurt and does no damage, for 160 s.
+   * Measured before and after: within 2 km of its hull in 100 % of looks and 41 %; mean distance from it 3.9 km
+   * and 12.4 km; flying with the nose more than 60 degrees off the way it is going in 78 % and 23 %; torpedoes
+   * fired 192 and 244; reloads 72 and 102.
+   */
+  it('a strike on a warship is flown through and out, nose first, not round and round the hull', () => {
+    const sim = new BattleSimulation(buildCustomBattle({ seed: 3, rulesId: 'canon_me3', environment: 'deep_space', startingDistanceKm: 30, maxDuration: 400,
+      sideA: { faction: 'alliance', name: 'A', formation: 'line_abreast', counts: { alliance_carrier: 1 } },
+      sideB: { faction: 'reaper', name: 'B', formation: 'line_abreast', counts: { reaper_capital: 1 } } }));
+    const big = sim.ships.find(s => s.role === 'reaper_capital')!;
+    big.maxHull = big.hull = 1e12;
+    for (const s of sim.ships) if (s.side === 'B' || s.role === 'carrier') for (const w of s.weapons) w.def = { ...w.def, damage: 0, range: s.role === 'carrier' ? 0 : w.def.range };
+    let looks = 0, within = 0, noseOff = 0, moving = 0, sum = 0, next = 20;
+    while (!sim.finished && sim.time < 180) {
+      sim.step();
+      if (sim.time < next) continue;
+      next += 0.25;
+      for (const f of sim.ships) {
+        if (f.role !== 'fighter' || !f.alive || f.escaped || f.rearming || f.targetId !== big.id) continue;
+        const d = Math.hypot(big.pos.x - f.pos.x, big.pos.y - f.pos.y, big.pos.z - f.pos.z);
+        looks++; sum += d;
+        if (d < 2 + big.lengthKm / 2) within++;
+        const v = Math.hypot(f.vel.x, f.vel.y, f.vel.z);
+        if (v > 0.5) { moving++; if ((f.vel.x * f.heading.x + f.vel.y * f.heading.y + f.vel.z * f.heading.z) / v < 0.5) noseOff++; }
+      }
+    }
+    expect(looks).toBeGreaterThan(4000);
+    expect(within / looks).toBeLessThan(0.55);
+    expect(sum / looks).toBeGreaterThan(3.5);
+    expect(noseOff / moving).toBeLessThan(0.35);
+    // And it is no less of an attack: more torpedoes reach the target than when they stayed over it.
+    expect(sim.events.filter(e => e.type === 'weapon_fired' && e.weaponId === 'fighter_torpedo').length).toBeGreaterThan(200);
   });
 
-  it('a fighter out of torpedoes stays over its target with its guns before it turns for its carrier', () => {
+  it('a strike craft out of torpedoes turns for its carrier at once when there is no small craft for its guns', () => {
     // One carrier's wings against a destroyer that cannot be hurt and does no damage; the carrier holds its fire.
     const sim = new BattleSimulation(buildCustomBattle({ seed: 3, rulesId: 'canon_me3', environment: 'deep_space', startingDistanceKm: 40, maxDuration: 200,
       sideA: { faction: 'alliance', name: 'A', formation: 'line_abreast', counts: { alliance_carrier: 1 } },
@@ -149,34 +176,59 @@ describe('fighter wings', () => {
     destroyer.maxHull = destroyer.hull = 1e12;
     for (const s of sim.ships) if (s.side === 'B' || s.role === 'carrier') for (const w of s.weapons) w.def = { ...w.def, damage: 0, range: s.role === 'carrier' ? 0 : w.def.range };
     const spent = new Map<string, number>(), turned = new Map<string, number>();
-    let seen = 0;
+    let seen = 0, strafed = 0;
     while (!sim.finished && sim.time < 150) {
       sim.step();
       for (; seen < sim.events.length; seen++) {
         const event = sim.events[seen];
         if (event.type === 'ammunition_depleted' && !spent.has(event.shipId) && sim.getShip(event.shipId)?.role === 'fighter') spent.set(event.shipId, event.t);
       }
-      for (const fighter of sim.ships) if (fighter.role === 'fighter' && fighter.rearming && !turned.has(fighter.id)) turned.set(fighter.id, sim.time);
+      for (const fighter of sim.ships) {
+        if (fighter.role !== 'fighter') continue;
+        if (fighter.rearming && !turned.has(fighter.id)) turned.set(fighter.id, sim.time);
+        // A craft with no torpedo left has no warship as its target.
+        if (fighter.alive && !fighter.escaped && !fighter.rearming && fighter.weapons.every(w => w.def.magazine === undefined || (w.ammo ?? 0) <= 0) && fighter.targetId === destroyer.id) strafed++;
+      }
     }
-    // Measured: all 24 fighters spend their torpedoes, and each turns for the carrier exactly STATION_SECONDS later,
-    // having fired 2,049 gun rounds between them in that time. Before, each turned in the tick its last torpedo left.
+    // Measured: all 24 spend their torpedoes and each turns for the carrier within a tick. (From 5 Dec to 20 Dec
+    // 2026 each stayed STATION_SECONDS over the destroyer with its guns first: that was the hovering.)
     expect(spent.size).toBe(24);
     expect(turned.size).toBe(24);
-    let rounds = 0;
+    for (const [id, at] of turned) expect(at - spent.get(id)!).toBeLessThan(0.2);
+    // A craft may hold the target for the moment between its last torpedo and its next choice, and no longer.
+    expect(strafed).toBeLessThan(24 * 40);
+    // They go home, reload and come back, oftener than when they stayed: measured, 74 reloads in 150 s (48 before).
+    expect(sim.events.filter(e => e.type === 'fighter_rearmed').length).toBeGreaterThanOrEqual(60);
+  });
+
+  it('with enemy small craft about, a strike craft out of torpedoes stays in the fight with its guns for a time', () => {
+    const sim = new BattleSimulation(buildCustomBattle({ seed: 3, rulesId: 'canon_me3', environment: 'deep_space', startingDistanceKm: 40, maxDuration: 200,
+      sideA: { faction: 'alliance', name: 'A', formation: 'line_abreast', counts: { alliance_carrier: 1 } },
+      sideB: { faction: 'reaper', name: 'B', formation: 'line_abreast', counts: { reaper_destroyer: 1, reaper_oculus: 1 } } }));
+    const destroyer = sim.ships.find(s => s.role === 'reaper_destroyer')!, oculus = sim.ships.find(s => s.classId === 'reaper_oculus')!;
+    destroyer.maxHull = destroyer.hull = 1e12;
+    // The one enemy small craft is alive and far out of the fight, where it draws nobody: it is only there to be about.
+    oculus.maxHull = oculus.hull = 1e12; oculus.maxSpeed = 0; oculus.pos = { x: 0, y: 0, z: 40_000 }; oculus.vel = { x: 0, y: 0, z: 0 };
+    for (const s of sim.ships) if (s.side === 'B' || s.role === 'carrier') for (const w of s.weapons) w.def = { ...w.def, damage: 0, range: s.role === 'carrier' ? 0 : w.def.range };
+    const spent = new Map<string, number>(), turned = new Map<string, number>();
+    let seen = 0;
+    while (!sim.finished && sim.time < 120 && turned.size < 4) {
+      sim.step();
+      oculus.pos = { x: 0, y: 0, z: 40_000 };
+      for (; seen < sim.events.length; seen++) {
+        const event = sim.events[seen];
+        if (event.type === 'ammunition_depleted' && !spent.has(event.shipId) && sim.getShip(event.shipId)?.role === 'fighter') spent.set(event.shipId, event.t);
+      }
+      for (const fighter of sim.ships) if (fighter.role === 'fighter' && fighter.side === 'A' && fighter.rearming && !turned.has(fighter.id)) turned.set(fighter.id, sim.time);
+    }
+    expect(turned.size).toBeGreaterThanOrEqual(4);
     for (const [id, at] of turned) {
       expect(at - spent.get(id)!).toBeGreaterThan(STATION_SECONDS - 0.1);
       expect(at - spent.get(id)!).toBeLessThan(STATION_SECONDS + 0.1);
     }
-    for (const event of sim.events) {
-      if (event.type !== 'weapon_fired' || event.weaponId !== 'fighter_gun' || !spent.has(event.shipId)) continue;
-      if (event.t > spent.get(event.shipId)! && event.t <= turned.get(event.shipId)!) rounds++;
-    }
-    expect(rounds).toBeGreaterThan(1500);
-    // They still go home, reload and come back: measured, three reloads each in 150 s.
-    expect(sim.events.filter(e => e.type === 'fighter_rearmed').length).toBeGreaterThanOrEqual(48);
   });
 
-  it('fighters spend four tenths of a battle firing and make more than four attack runs a minute', () => {
+  it('fighters fire for a quarter of a battle and make more than two strike runs a minute each', () => {
     // Over six seeds, not one: a fighter's battle differs a great deal from seed to seed (3.7 to 5.8 runs a minute).
     const row = { seconds: { firing: 0, idle: 0 }, hullSeconds: 0, runs: 0 };
     for (const seed of [1, 2, 3, 4, 5, 6]) {
@@ -191,8 +243,13 @@ describe('fighter wings', () => {
     // seeds 1 to 6, before and after: firing 56.1 % and 57.4 %; attack runs a minute 4.72 and 4.64; and a fighter
     // lives a fifth longer (8,977 hull-seconds and 10,804). Seed 1 alone went from 4.8 runs a minute to 3.7 and seed 5
     // from 4.6 to 5.8, which is why this is no longer measured on seed 1 alone.
-    expect(row.seconds.firing / row.hullSeconds).toBeGreaterThan(0.5);
-    expect(row.seconds.idle / row.hullSeconds).toBeLessThan(0.05);
-    expect(row.runs / (row.hullSeconds / 60)).toBeGreaterThan(4.2);
+    //
+    // 20 Dec 2026: a strike on a warship is flown through and out, and a craft goes home when its torpedoes are
+    // gone, in place of circling the hull with its guns (above). Measured over seeds 1 to 6: firing 25.9 %; with
+    // no target (on the way to its carrier and back) 19.6 %; 2.34 runs a minute, each of them a torpedo run. It
+    // fires for less of the battle and delivers more torpedoes.
+    expect(row.seconds.firing / row.hullSeconds).toBeGreaterThan(0.2);
+    expect(row.seconds.idle / row.hullSeconds).toBeLessThan(0.28);
+    expect(row.runs / (row.hullSeconds / 60)).toBeGreaterThan(1.9);
   });
 });

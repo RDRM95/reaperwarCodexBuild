@@ -7,17 +7,23 @@ import { PLATING_KEY, applyPlating, platingOf } from './plating';
  * A ship's model is five merged meshes (plating, dark plating, trim, drives, windows). Until now the only thing a
  * model could do when it was hurt was change colour, and the only thing it could do when it died was come apart
  * into those five meshes, each flying its own way: a kit of parts, not a ship breaking. Nothing here needs more
- * geometry or a physics engine. A hull's materials are given a few uniforms that say where it has been opened, and
- * the fragment shader leaves those places out:
+ * geometry or a physics engine. A hull's materials are given a few uniforms that say where it has been hurt:
  *
- *   wounds    holes where rounds have struck (up to `MAX_WOUNDS`), ragged, each with a rim of plating that glows
- *             while it is hot and is scorched for good, in the hull's own frame so they stay where they were made;
+ *   wounds    where rounds have struck (up to `MAX_WOUNDS`): craters, ragged, molten at the bottom while they are
+ *             hot and black for good, each with a glowing rim, in the hull's own frame so they stay where they
+ *             were made. A wound is painted on the plating; nothing is cut out of a living hull;
  *   cuts      up to two ragged planes that everything on one side of is left out: a hull torn into sections is the
  *             same model drawn once for each section, each keeping its own side, with the torn edges glowing;
  *   burn      a ball inside which nothing is left: a warhead that has gone off in the hull, growing;
- *   crumble   the plating going, patch by patch, until none is left: how a wreck ends, in place of vanishing.
+ *   crumble   a wreck burning away from its middle outwards until none is left, in place of vanishing.
  *
- * Through any opening the far side of the hull is seen from inside, dark, lit only by what is burning in there.
+ * The owner, 20 Dec 2026: "fix the minecraft house destory legobrick effect, ships and reapers look hollow inside,
+ * and parts floating because of transparincy". A model is a shell of overlapping pieces with nothing in it. Wounds
+ * used to be holes in that shell, so a hurt ship showed its empty inside through them, with pieces left standing
+ * on nothing; the inside was drawn as a grid of decks and frames (the bricks); and a wreck went patch by patch,
+ * leaving squares of plating in the air. Now a wound is a crater and not a hole; wherever a hull is opened (a
+ * cut, a burn, a wreck burning away) what is seen in the opening is drawn as one solid glowing mass, unlit, so the
+ * hull reads as filled; and a wreck burns away along one front, which leaves nothing behind it.
  *
  * Every material of one hull shares one set of uniforms (`HullDamage.uniforms`), so the hull is opened once however
  * many meshes it is drawn with. A patched material compiles to one extra shader program for each kind of base
@@ -151,9 +157,11 @@ float hdCut(vec4 cut, float n) {
 const OPEN = /* glsl */`
 float hdGlow = 0.0;
 float hdChar = 0.0;
+float hdPit = 0.0;
+float hdMelt = 0.0;
 {
-  // Two scales of raggedness: teeth, and the grain of the metal on them.
-  float n = hdNoise(vHullPos * uGrain) * 0.7 + hdNoise(vHullPos * uGrain * 3.7) * 0.3;
+  // Three scales of raggedness: teeth, the grain of the metal on them, and its splinters.
+  float n = hdNoise(vHullPos * uGrain) * 0.56 + hdNoise(vHullPos * uGrain * 3.7) * 0.28 + hdNoise(vHullPos * uGrain * 11.3 + 2.7) * 0.16;
   // Scorching is not a coat of paint: it lies in patches and streaks, more of them as the hull is hurt more.
   float soot = hdNoise(vHullPos * uGrain * vec3(0.9, 0.9, 0.33) + 5.1) * 0.6 + n * 0.4;
   hdChar = smoothstep(1.0 - uChar * 1.15, 1.08 - uChar * 0.75, soot) * min(1.0, 0.5 + uChar);
@@ -176,41 +184,68 @@ float hdChar = 0.0;
     rel -= way.xyz * clamp(dot(rel, way.xyz), -0.25 * way.w, way.w);
     float d = length(rel);
     float hole = w.w * (0.42 + 0.56 * n);
-    if (d < hole) discard;
-    hdGlow = max(hdGlow, (1.0 - smoothstep(hole, hole + w.w * 0.75, d)) * uWoundHeat[i]);
-    hdChar = max(hdChar, (1.0 - smoothstep(w.w * 0.7, w.w * 2.6, d)) * 0.85);
+    // A crater: its floor is burnt black, cracked, and molten in the cracks while it is hot (most at the bottom);
+    // its lip glows, narrowly and unevenly, and the plating round it is scorched.
+    float pit = 1.0 - smoothstep(hole * 0.86, hole, d);
+    float deep = 1.0 - d / max(hole, 1e-5);
+    float crack = hdNoise(vHullPos * uGrain * 6.3 + float(i) * 3.1) * 0.6 + hdNoise(vHullPos * uGrain * 17.0 + 1.3) * 0.4;
+    float veins = 1.0 - smoothstep(0.0, 0.085, abs(crack - 0.5));
+    hdPit = max(hdPit, pit);
+    hdMelt = max(hdMelt, pit * uWoundHeat[i] * (veins * (0.3 + 0.7 * deep) + 0.45 * deep * deep * deep));
+    hdGlow = max(hdGlow, (1.0 - smoothstep(hole, hole + w.w * 0.2, d)) * (1.0 - pit) * uWoundHeat[i] * (0.45 + 0.55 * hdNoise(vHullPos * uGrain * 13.0 + 8.2)));
+    hdChar = max(hdChar, max(pit, (1.0 - smoothstep(w.w * 0.7, w.w * 2.6, d)) * 0.85));
   }
   if (uCrumble > 0.0) {
-    float flake = hdNoise(vHullPos * uGrain * 0.55 + 11.3) * 0.65 + n * 0.35;
-    if (flake < uCrumble) discard;
-    hdGlow = max(hdGlow, (1.0 - smoothstep(uCrumble, uCrumble + 0.06, flake)) * 0.6);
-    hdChar = max(hdChar, 1.0 - smoothstep(uCrumble, uCrumble + 0.3, flake));
+    // The wreck burns away from its middle (where it broke) to its ends, along one ragged front: what the front
+    // has passed is gone and what it has not is whole, so nothing is left standing alone behind it.
+    float reach = length(vHullPos) * uGrain / 8.7;
+    float front = uCrumble * 1.36 + (n - 0.5) * 0.16 * smoothstep(0.0, 0.06, uCrumble);
+    if (reach < front) discard;
+    hdGlow = max(hdGlow, (1.0 - smoothstep(front, front + 0.05, reach)) * 0.9);
+    hdChar = max(hdChar, 1.0 - smoothstep(front, front + 0.22, reach));
   }
 }
 `;
 
 const PAINT = /* glsl */`
 diffuseColor.rgb *= mix(1.0, 0.07, hdChar);
+// A crater's floor is deeper than its lip: darker still, and rough.
+diffuseColor.rgb *= mix(1.0, 0.25, hdPit);
 // The inside of the hull: no paint, little light.
 if (!gl_FrontFacing) diffuseColor.rgb *= 0.16;
+`;
+
+/**
+ * What is seen in an opening (the hull's far plating, from inside) is drawn as the cut face of something solid:
+ * burnt metal with fire in it, hottest near the tear, the same from every side and under any light. Drawn so, a
+ * shell with nothing in it reads as a hull that is full.
+ */
+const INSIDE = /* glsl */`
+if (!gl_FrontFacing) {
+  float mass = hdNoise(vHullPos * uGrain * 2.3 + 7.7) * 0.6 + hdNoise(vHullPos * uGrain * 7.1 + 1.9) * 0.4;
+  float veins = smoothstep(0.52, 0.78, mass);
+  float heat = min(1.5, uInner);
+  vec3 cold = vec3(0.022, 0.02, 0.021) * (0.7 + 0.6 * mass);
+  vec3 hot = mix(vec3(0.5, 0.06, 0.01), vec3(1.0, 0.5, 0.14), veins) * heat * (0.1 + 0.9 * veins);
+  vec3 torn = mix(vec3(1.0, 0.24, 0.04), vec3(1.0, 0.86, 0.62), hdGlow * hdGlow) * hdGlow * 2.4;
+  gl_FragColor.rgb = cold + hot + torn;
+}
 `;
 
 const LIGHT = /* glsl */`
 // Scorched plating has no lights of its own left; torn and molten edges have theirs.
 totalEmissiveRadiance *= (1.0 - hdChar) * (1.0 - uDead);
 totalEmissiveRadiance += mix(vec3(1.0, 0.24, 0.04), vec3(1.0, 0.86, 0.62), hdGlow * hdGlow) * hdGlow * 3.2;
-if (!gl_FrontFacing) {
-  // What is seen through an opening is the hull's frames and deck edges, lit by whatever burns among them.
-  // Decks and frames stand out hot against plating that is only warm, and the fire among them is uneven.
-  vec3 cell = fract(vHullPos * uGrain * vec3(1.3, 2.6, 1.3));
-  float frames = max(step(0.86, cell.y), step(0.92, cell.z));
-  float fire = hdNoise(vHullPos * uGrain * 0.8 + 3.3);
-  totalEmissiveRadiance += mix(vec3(0.55, 0.07, 0.01), vec3(1.0, 0.42, 0.1), frames) * uInner * (0.05 + 0.22 * fire * fire + 0.85 * frames * (0.35 + 0.65 * fire));
+// The floor of a crater: molten while the wound is hot, and with embers in it for as long as the hull burns inside.
+{
+  float ember = hdNoise(vHullPos * uGrain * 9.0 + 4.1);
+  totalEmissiveRadiance += mix(vec3(1.0, 0.2, 0.03), vec3(1.0, 0.8, 0.5), hdMelt * hdMelt) * hdMelt * 2.6;
+  totalEmissiveRadiance += vec3(1.0, 0.3, 0.06) * hdPit * min(1.0, uInner) * (0.05 + 0.5 * smoothstep(0.62, 0.9, ember));
 }
 `;
 
 /** The one program every patched material of a given base material compiles to. */
-const PROGRAM_KEY = 'hull-damage-2';
+const PROGRAM_KEY = 'hull-damage-4';
 
 /**
  * Give a material the hull's damage. The material must be this hull's own (a clone): its shader is changed and it
@@ -238,6 +273,7 @@ export function patchHullMaterial<T extends THREE.Material>(material: T, damage:
     if (fragment.includes('#include <color_fragment>')) fragment = fragment.replace('#include <color_fragment>', `#include <color_fragment>\n${PAINT}`);
     // A material with no emission of its own (an unlit one) is opened and scorched but does not glow.
     if (fragment.includes('#include <emissivemap_fragment>')) fragment = fragment.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${LIGHT}`);
+    if (fragment.includes('#include <opaque_fragment>')) fragment = fragment.replace('#include <opaque_fragment>', `#include <opaque_fragment>\n${INSIDE}`);
     shader.fragmentShader = fragment;
   };
   material.needsUpdate = true;

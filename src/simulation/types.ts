@@ -288,6 +288,11 @@ export interface Projectile {
   vel: Vec3;
   ttl: number;
   intendedTargetId: string;
+  /**
+   * The round was a miss when it was fired: it passes close by its intended target and cannot strike it, however
+   * the target moves in the meantime. (It can still strike another hull in its way.) Known to the simulation only.
+   */
+  missed?: boolean;
   /** A piercing round (see `WeaponDef.pierce`): the hulls it has gone through, and what share of its blow is left. */
   struck?: string[];
   power?: number;

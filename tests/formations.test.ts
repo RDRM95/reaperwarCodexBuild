@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assignSlots, type SlotShip } from '@/simulation/formations';
+import { STATION_TRIM, assignSlots, type SlotShip } from '@/simulation/formations';
 import { FORMATION_LABELS, type FormationType } from '@/simulation/types';
 
 const formations = Object.keys(FORMATION_LABELS) as FormationType[];
@@ -70,13 +70,24 @@ describe('fleet formations', () => {
     });
   }
 
-  it('preserves the original small line-abreast capital stations', () => {
-    const slots = assignSlots(group(4, 'dreadnought', 0.888), 'line_abreast');
-    expect([...slots.values()]).toEqual([
-      { x: 0, y: 0, z: 0 },
-      { x: 1.7600000000000002, y: 0, z: 0 },
-      { x: -1.7600000000000002, y: 0, z: 0 },
-      { x: 3.5200000000000005, y: 0, z: 0 },
-    ]);
+  it('keeps the original small line-abreast capital stations, each ship a little off its mark', () => {
+    // The owner, 20 Dec 2026: "a organic element to fleets in general". The ruled stations are the same; each
+    // ship holds its own trim off its own (STATION_TRIM), the same every time and whatever the seed.
+    const ruled = [{ x: 0, y: 0, z: 0 }, { x: 1.76, y: 0, z: 0 }, { x: -1.76, y: 0, z: 0 }, { x: 3.52, y: 0, z: 0 }];
+    const slots = [...assignSlots(group(4, 'dreadnought', 0.888), 'line_abreast').values()];
+    expect(slots.length).toBe(4);
+    slots.forEach((slot, i) => {
+      expect(Math.abs(slot.x - ruled[i].x)).toBeLessThanOrEqual(0.888 * STATION_TRIM.across / 2 + 1e-9);
+      expect(Math.abs(slot.y - ruled[i].y)).toBeLessThanOrEqual(0.888 * STATION_TRIM.height / 2 + 1e-9);
+      expect(Math.abs(slot.z - ruled[i].z)).toBeLessThanOrEqual(0.888 * STATION_TRIM.along / 2 + 1e-9);
+      // Off its mark, and still clear of its neighbour by most of a ship's length.
+      expect(Math.hypot(slot.x - ruled[i].x, slot.y - ruled[i].y, slot.z - ruled[i].z)).toBeGreaterThan(0.01);
+    });
+    for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) expect(Math.hypot(slots[i].x - slots[j].x, slots[i].y - slots[j].y, slots[i].z - slots[j].z)).toBeGreaterThan(1.3);
+    // No two ships are trimmed alike, and the layout does not change from one deployment or seed to the next.
+    expect(new Set(slots.map((s, i) => (s.z - ruled[i].z).toFixed(4))).size).toBe(4);
+    expect([...assignSlots(group(4, 'dreadnought', 0.888), 'line_abreast', 99).values()]).toEqual(slots);
+    // Reapers stand on their marks.
+    expect([...assignSlots(group(4, 'reaper_capital', 2), 'line_abreast').values()].every((s) => s.y === 0 && s.z === 0)).toBe(true);
   });
 });

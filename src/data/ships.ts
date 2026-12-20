@@ -1474,6 +1474,39 @@ export const SHIP_CLASSES: Record<string, ShipClassDef> = {
     description:
       'Thought to be the oldest and largest Reaper, and a leader of the attack on Earth. Its weapons fire considerably faster than other Reapers\': in the simulation it is a heavier capital ship with a third primary emitter.',
   },
+  /**
+   * The owner, 20 Dec 2026: "Sovereign as a Unique Unit". Canon (Mass Effect 1): the Reaper left behind as the
+   * vanguard, which took the name Sovereign (Nazara to the geth), commanded Saren and the heretic geth, and led the
+   * attack on the Citadel in 2183. Its barriers held against the Citadel Fleet and the Alliance's fleets until
+   * Saren died and they fell. It carried no Oculus that anyone saw. Its figures are the simulator's: a capital ship
+   * of its class with heavier barriers, quicker to recover them, better handled, and without small craft.
+   */
+  sovereign: {
+    id: 'sovereign',
+    name: 'Sovereign',
+    faction: 'reaper',
+    role: 'reaper_capital',
+    designProvenance: canon('Sovereign is canon (Mass Effect 1): the Reapers\' vanguard, two kilometres long, destroyed over the Citadel in 2183 when its barriers fell. One of a kind: there is one Sovereign. Its hull is the class\'s, which is named for it.'),
+    lengthM: canon(2000, 'Codex: Sovereign is two kilometres long.'),
+    hull: estimate(34000),
+    armour: estimate(340),
+    barriers: estimate(56000, 'A third more than its class: its barriers held against two fleets at the Citadel.'),
+    barrierRegen: estimate(340),
+    maxSpeed: estimate(0.85),
+    acceleration: estimate(0.15),
+    turnRate: estimate(3.2),
+    sensorRange: estimate(190),
+    signature: 3.2,
+    ecm: 0.4,
+    crewQuality: 1.55,
+    hardpoints: [
+      { weaponId: 'reaper_capital_beam', offset: [0, -40, 300], facing: 0, count: 1 },
+      { weaponId: 'reaper_capital_beam', offset: [0, -40, 300], facing: 0, count: 1 },
+      { weaponId: 'reaper_point_defence', offset: [0, 0, 0], facing: 0, count: 10 },
+    ],
+    pointValue: 3300,
+    description: 'The vanguard: the Reaper that waited in the galaxy while the rest slept, and came for the Citadel in 2183. There is one. Its barriers are a third heavier than its class\'s and come back faster, and it carries no Oculus.',
+  },
   ...CROSSOVER_SHIPS,
   ...SANDBOX_SHIPS,
   crucible: {
