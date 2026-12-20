@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { apparent, SKY_REACH } from '@/rendering/environment';
-import { AU_KM, SOL_SITES, sitePosition } from '@/system/sol';
-import { MAP_SCALE, fitTo, scaleBar, toScreen, toSystem, zoomAbout, type MapView } from '@/ui/systemMap';
+import { AU_KM, SOL_SITES, bodyPosition, getBody, getSite, siteOnMap, sitePosition } from '@/system/sol';
+import { DROP_IN, MAP_SCALE, fitTo, scaleBar, toScreen, toSystem, zoomAbout, type MapView } from '@/ui/systemMap';
 
 /** The system map's arithmetic, and how a body is shown from a place: both at true scale. */
 describe('the system map', () => {
@@ -55,6 +55,37 @@ describe('the system map', () => {
       expect(bar.px * kmPerPx).toBeCloseTo(bar.km, 6);
     }
     expect(AU_KM).toBeGreaterThan(1.49e8);
+  });
+});
+
+describe('one zoom from a place to the system', () => {
+  it('draws a place beside its body at its height, so that seen close the body\'s limb is beside it', () => {
+    const year = 2186.7;
+    for (const site of SOL_SITES) {
+      const body = getBody(site.body), b = bodyPosition(site.body, year), p = siteOnMap(site.id, year);
+      expect(Math.hypot(p.x - b.x, p.z - b.z)).toBeCloseTo(body.radiusKm + site.altitudeKm, 6);
+      // Distances between places are still between their bodies.
+      expect(sitePosition(site.id, year)).toEqual(b);
+    }
+    // At the map's closest scale, opened on Earth orbit: the place is the centre of the picture and Earth's limb
+    // is a few hundred pixels to one side of it, on the screen.
+    const earth = getSite('earth'), at = siteOnMap('earth', year), view: MapView = { cx: at.x, cz: at.z, kmPerPx: MAP_SCALE.min };
+    const centre = toScreen(view, bodyPosition('earth', year), 900, 600);
+    const limb = 450 - centre.x - getBody('earth').radiusKm / MAP_SCALE.min;
+    expect(limb).toBeCloseTo(earth.altitudeKm / MAP_SCALE.min, 6);
+    expect(limb).toBeGreaterThan(100);
+    expect(limb).toBeLessThan(450);
+  });
+
+  it('comes down to about the width of a battle, and takes a little more wheel to go on down into one', () => {
+    // The closest the map goes: a picture a few thousand kilometres across, where the furthest a place's own camera
+    // pulls back shows a field of some hundreds.
+    expect(MAP_SCALE.min * 900).toBeGreaterThan(2_000);
+    expect(MAP_SCALE.min * 900).toBeLessThan(20_000);
+    // Two or three notches of a wheel (a notch is about 100), not a touch and not a chore.
+    expect(DROP_IN.wheel).toBeGreaterThanOrEqual(150);
+    expect(DROP_IN.wheel).toBeLessThanOrEqual(400);
+    expect(DROP_IN.reach).toBeGreaterThan(100);
   });
 });
 
