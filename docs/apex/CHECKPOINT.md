@@ -2,13 +2,23 @@
 
 Lead engineer's running checkpoint for the handover of 9 November 2026 (priorities P1–P8). Short by design; the evidence lives in the files it names.
 
-## State on 19 Dec 2026 (later) — the Sol system battle
+## State on 20 Dec 2026 — one zoom from a ship to the system
 
 Read this section first. Everything below it is older.
 
+**The owner's word:** "yes thats a great idea" (to making the zoom one continuous move from a ship out to the whole system).
+
+**Done, pushed to the working branch, NOT published** (no pull request; the owner has not yet said to publish this): in a Sol System Battle the wheel goes out from the ships to the place's plot, on into the system map opened on that place, and out to the system; in on a place on the map goes down onto its plot and on to its ships. `src/ui/systemMap.ts` (`MAP_SCALE.min` 8 km/px, `DROP_IN`, fade, `enterSite`, `screenOf`), `src/system/sol.ts` (`siteOnMap`), `src/ui/app.ts` (`SYSTEM_HANDOVER_WHEEL`, `arriveOnPlot`, `viewSite(site, onPlot)`, `toggleSystemMap(on, at)`). See "One zoom" in `docs/apex/SOL_SYSTEM_2026-12-19.md`.
+
+**Checked:** unit suite 1,212 passed in 135 files; browser suite 72 passed (the new test is the second in `e2e/sol-system.spec.ts`). Software rendering only.
+
+**Weak:** the two joins are cross-fades and the plot's compressed scale is not the map's true one.
+
+## State on 19 Dec 2026 (later) — the Sol system battle
+
 **The owner's word:** "begin" (the system-wide Sol battle recommended on 18 Dec: Sol, Homeworld 2's manner, places and crossings).
 
-**Done, on `claude/beautiful-volta-kq8793`, not published** (`docs/apex/SOL_SYSTEM_2026-12-19.md`): `src/system/{sol,systemBattle,solScenario}.ts`; `BattleSimulation.addFleet` / `removeFleet` and `BattleConfig.openEnded`; `src/ui/systemMap.ts`; `App.startSystem` / `viewSite`, the N key; true-size bodies per place in `environment.ts`. Menu: "Sol System Battle". Tests `tests/system-battle.test.ts`, `tests/system-map.test.ts`, `e2e/sol-system.spec.ts`. Unit suite 1,210 passed, browser suite 71 passed.
+**Done and published as PR #112 (merge `2fdb120`, deployed) on the owner's word "Publish Sol battle"** (`docs/apex/SOL_SYSTEM_2026-12-19.md`): `src/system/{sol,systemBattle,solScenario}.ts`; `BattleSimulation.addFleet` / `removeFleet` and `BattleConfig.openEnded`; `src/ui/systemMap.ts`; `App.startSystem` / `viewSite`, the N key; true-size bodies per place in `environment.ts`. Menu: "Sol System Battle". Tests `tests/system-battle.test.ts`, `tests/system-map.test.ts`, `e2e/sol-system.spec.ts`. Unit suite 1,210 passed, browser suite 71 passed.
 
 **Next steps the note lists:** one continuous zoom from a hull to the system (the map is a separate screen); system battles in Custom Battle and other systems; a result screen that totals losses across places; carrying fleet orders across a crossing.
 

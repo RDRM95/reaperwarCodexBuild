@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — one zoom from a ship to the system
+
+- In a Sol System Battle the mouse wheel now goes the whole way: out from the ships to the place's plot, on out into the system map (which opens on that place), and out to the whole system; in on a place on the map goes down onto its plot and on in to its ships. N and M still work.
+- The system map zooms fifty times closer than before (8 km to the pixel), so a planet is a disc with the place at its true height beside it. The map fades in and out over the battle.
+- See "One zoom" in `docs/apex/SOL_SYSTEM_2026-12-19.md`.
+
 ## Unreleased — the Sol system battle
 
 - New: **Sol System Battle** in the main menu. The Reapers come through the Charon Relay in three waves; the Alliance is spread across Earth, Luna, Mars, Jupiter, Saturn and the relay. Each place is its own battle, all fought at once.

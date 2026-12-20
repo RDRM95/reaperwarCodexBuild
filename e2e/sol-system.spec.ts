@@ -115,3 +115,118 @@ test('the Sol battle: the system map, a fleet sent across the system, other plac
   expect(await page.evaluate(() => !!window.reaperwar.system)).toBe(false);
   expect(errors).toEqual([]);
 });
+
+/**
+ * The owner, 20 Dec 2026, on making the zoom one continuous move from a ship out to the whole system: "yes thats a
+ * great idea".
+ *
+ * In the real game, with the wheel alone: out from Earth's ships to Earth's plot, on out into the system map
+ * (which opens on Earth at its closest scale), out to the system; then in on Mars, down through the map's closest
+ * scale into Mars's battle on its plot, and on in to Mars's ships. And out again, which opens the map on Mars.
+ */
+const zoom = (page: Page) => page.evaluate(() => {
+  const a = window.reaperwar, b = a.battle, m = a.systemMap, rig = b.view.rig;
+  return { site: b.system.site as string, distance: rig.distance as number, max: rig.zoomMax as number, blend: b.sensorsBlend as number, plot: b.sensorsOn as boolean,
+    map: m.open as boolean, fade: m.fade as number, kmPerPx: m.view.kmPerPx as number };
+});
+const offCentre = (page: Page, site: string) => page.evaluate((id) => {
+  const m = window.reaperwar.systemMap, p = m.screenOf(id), r = (document.querySelector('[data-system="canvas"]') as HTMLElement).getBoundingClientRect();
+  return Math.hypot(p.x - (r.left + r.width / 2), p.y - (r.top + r.height / 2));
+}, site);
+
+test('one zoom: the wheel goes from a ship out to the whole system and in again to another place\'s ships', async ({ page }) => {
+  test.setTimeout(600_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/');
+  await page.click('[data-menu="sol-system-battle"]');
+  await expect(page.locator('[data-action="pause"]')).toBeVisible({ timeout: 60_000 });
+  await page.waitForTimeout(1500);
+  await page.mouse.move(640, 420);
+
+  // 1. Out. The models give way to the place's plot, the camera reaches the edge of the place, and the wheel carries on into the map.
+  let plotSeen = 0, edgeSeen = false;
+  for (let i = 0; i < 200; i++) {
+    await page.mouse.wheel(0, 240);
+    await page.waitForTimeout(100);
+    const z = await zoom(page);
+    if (z.map) break;
+    plotSeen = Math.max(plotSeen, z.blend);
+    if (z.distance >= z.max * 0.999) edgeSeen = true;
+  }
+  expect((await zoom(page)).map).toBe(true);
+  expect(plotSeen).toBeGreaterThan(0.9);
+  expect(edgeSeen).toBe(true);
+  // The map came up on Earth, at its closest scale or a turn or two of the wheel beyond it, and fades in over the battle.
+  const opened = await zoom(page);
+  expect(opened.site).toBe('earth');
+  expect(opened.kmPerPx).toBeLessThan(8 * 4);
+  expect(await offCentre(page, 'earth')).toBeLessThan(220);
+  await expect.poll(async () => (await zoom(page)).fade, { timeout: 60_000 }).toBe(1);
+  await expect(page.locator('[data-system="map"]')).toBeVisible();
+  await page.screenshot({ path: 'docs/apex/qa/sol-system-20261219/zoom-out-of-earth.jpg', type: 'jpeg', quality: 82 });
+
+  // 2. On out: the same wheel takes the map to the scale of the system.
+  const box = (await page.locator('[data-system="canvas"]').boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  for (let i = 0; i < 40; i++) await page.mouse.wheel(0, 400);
+  await expect.poll(async () => (await zoom(page)).kmPerPx, { timeout: 30_000 }).toBeGreaterThan(1e6);
+
+  // 3. In on Mars: the pointer on the place, the wheel turned in. The map closes on it to its closest scale, and
+  // the next turns go down into Mars's battle.
+  await page.click('[data-action="system-look-mars"]');
+  let closest = Infinity;
+  for (let i = 0; i < 200; i++) {
+    const p = await page.evaluate(() => window.reaperwar.systemMap.screenOf('mars') as { x: number; y: number });
+    await page.mouse.move(p.x, p.y);
+    await page.mouse.wheel(0, -240);
+    await page.waitForTimeout(100);
+    const z = await zoom(page);
+    if (z.site === 'mars') break;
+    closest = Math.min(closest, z.kmPerPx);
+  }
+  expect((await zoom(page)).site).toBe('mars');
+  expect(closest).toBe(8);
+  // It arrives on Mars's own plot, pulled right back, and the map clears from over it.
+  await expect.poll(async () => { const z = await zoom(page); return z.plot && z.distance >= z.max * 0.95 && !z.map && z.fade === 0; }, { timeout: 90_000 }).toBe(true);
+  await expect(page.locator('[data-system="map"]')).toBeHidden();
+  await expect(page.locator('[data-hud="sensors-key"]')).toBeVisible();
+  await page.screenshot({ path: 'docs/apex/qa/sol-system-20261219/zoom-into-mars-plot.jpg', type: 'jpeg', quality: 82 });
+
+  // 4. On in: the plot gives way to Mars's ships.
+  await page.mouse.move(640, 420);
+  for (let i = 0; i < 200; i++) {
+    await page.mouse.wheel(0, -240);
+    await page.waitForTimeout(100);
+    if ((await zoom(page)).blend === 0) break;
+  }
+  const close = await zoom(page);
+  expect(close.blend).toBe(0);
+  expect(close.site).toBe('mars');
+  expect(close.distance).toBeLessThan(close.max / 3);
+
+  // 5. And out again from here: the map opens on Mars.
+  for (let i = 0; i < 200; i++) {
+    await page.mouse.wheel(0, 240);
+    await page.waitForTimeout(100);
+    if ((await zoom(page)).map) break;
+  }
+  expect((await zoom(page)).map).toBe(true);
+  expect(await offCentre(page, 'mars')).toBeLessThan(220);
+  // Wheeling in on the place it came from goes back down to the same battle, without building it again.
+  await expect.poll(async () => (await zoom(page)).fade, { timeout: 60_000 }).toBe(1);
+  const battle = await page.evaluate(() => { (window as any).__was = window.reaperwar.battle; return true; }); // eslint-disable-line @typescript-eslint/no-explicit-any
+  expect(battle).toBe(true);
+  await page.click('[data-action="system-look-mars"]');
+  for (let i = 0; i < 200; i++) {
+    const p = await page.evaluate(() => window.reaperwar.systemMap.screenOf('mars') as { x: number; y: number });
+    await page.mouse.move(p.x, p.y);
+    await page.mouse.wheel(0, -240);
+    await page.waitForTimeout(100);
+    if (!(await zoom(page)).map) break;
+  }
+  expect((await zoom(page)).map).toBe(false);
+  expect(await page.evaluate(() => (window as any).__was === window.reaperwar.battle)).toBe(true); // eslint-disable-line @typescript-eslint/no-explicit-any
+  expect(errors).toEqual([]);
+});

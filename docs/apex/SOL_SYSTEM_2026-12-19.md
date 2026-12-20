@@ -27,6 +27,25 @@ The owner, 18 Dec: "i am wondering which solar system (for system wide battle wi
 
 Navigation at true scale is the hard part: Luna is a four-hundredth of the way from Earth to the Sun, and the relay forty times further than that. The map answers it two ways. The wheel zooms about the pointer over a range of several thousand to one, with buttons for the whole system, the inner system, and Earth with Luna. And every place is a row in the list, so nothing has to be found by eye.
 
+## One zoom (20 Dec 2026)
+
+The owner, on making the zoom one continuous move from a ship out to the whole system: "yes thats a great idea".
+
+The wheel alone now goes the whole way, both ways:
+
+| Turning the wheel | What you see |
+| --- | --- |
+| Out, among the ships | The ships give way to the place's plot (the sensors view) |
+| Out, at the edge of the plot | The system map fades in over it, opened on this place at its closest scale (8 km to the pixel), with the planet's disc beside the place |
+| Out, on the map | The planet, its moon, the inner system, the whole system |
+| In, on the map, pointer on a place | The map closes on the place to its closest scale; the next turns go down into its battle |
+| In, arriving | The place's plot, pulled right back; the map fades away over it |
+| In, on the plot | The ships |
+
+N and M still work as before. The map's closest scale went from 400 km to 8 km to the pixel, so that at the join the planet is a great disc and the place sits at its true height above it (Earth's limb is 250 px from the place). A place is drawn beside its body, at the body's radius and the place's height; distances and crossings are still measured between bodies.
+
+Checked in the real game with the mouse wheel (`e2e/sol-system.spec.ts`, second test): out from Earth's ships through the plot into the map on Earth, out to the system, in on Mars, down onto Mars's plot, in to Mars's ships, out again onto the map on Mars, and back down to the same battle without rebuilding it. Pictures: `zoom-out-of-earth.jpg`, `zoom-into-mars-plot.jpg`.
+
 ## How it is built
 
 - `src/system/sol.ts`: bodies, places, distances, crossing times.
@@ -53,13 +72,14 @@ A whole battle of about 460 s runs in about 10 s headless (six places at once).
 ## Checked
 
 - `tests/system-battle.test.ts` (9 tests): true distances and orbits; crossing times; fleets placed, awaited and arriving; a fleet ordered away arrives with the same ships, hull, hangar and names; departures called off; emplacements left behind; the Reapers' route; the end; determinism; Strict Lore fielding.
-- `tests/system-map.test.ts` (5 tests): the map's arithmetic and the true-size rule for bodies.
+- `tests/system-map.test.ts` (7 tests): the map's arithmetic and the true-size rule for bodies.
 - `e2e/sol-system.spec.ts`: in the real game, from the menu: Earth at true size; the map with every place; zooming by more than a thousand to one; choosing, sending, holding and re-sending the Fifth Fleet; its crossing and arrival at Earth with its 23 ships under the player's command; going to Mars and back; the end and the result panel.
 - Pictures: `docs/apex/qa/sol-system-20261219/`.
 
 ## Not done, or weak
 
-- **You see one place at a time.** The zoom is not yet continuous from a hull to the system: the system map is a separate screen (N), and the sensors view (M) is each place's own.
+- **The zoom's two joins are cross-fades, not one camera.** The wheel goes from a hull to the system without a key (see "One zoom"), but the place's plot hands to the map by a fade of a third of a second, and the plot's scale (the simulator's compressed tactical one) is not the map's true one, so the picture changes scale at the join.
+- **Going down by the wheel needs the pointer on the place.** Within 220 px of it at the map's closest scale; a place with no ships and no battle cannot be entered.
 - **Only Sol, only this scenario.** No system battle in Custom Battle, no other systems, no allied AI fleets, no Reaper strategy beyond "nearest enemy, then Earth".
 - **Planets are coloured likenesses.** Jupiter and Saturn have no bands (Saturn has a plain ring), Luna no maria; at true size Earth's generated surface is coarse close up.
 - **No result screen of its own**: the end is a panel on the map with the reason and the time; losses by class are not totalled across places.

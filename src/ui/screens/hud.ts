@@ -116,7 +116,7 @@ export function createHud(app: App, ctrl: BattleController): Hud {
     el('span', { class: 'side', style: { color: SIDE_COLOURS.hostile } }, '■ THEIRS'),
     ...CONTACT_KINDS.map((kind) => el('span', { class: 'kind' }, [keyMark(kind), CONTACT_MARKS[kind].label.toUpperCase()])),
     ringStep,
-    el('span', { class: 'dim hint' }, 'RIGHT-CLICK: MOVE · SHIFT: HEIGHT · M: BACK'),
+    el('span', { class: 'dim hint' }, ctrl.system ? 'RIGHT-CLICK: MOVE · SHIFT: HEIGHT · M: BACK · WHEEL ON OUT: THE SYSTEM' : 'RIGHT-CLICK: MOVE · SHIFT: HEIGHT · M: BACK'),
   ]);
   const shipList = el('div', { class: 'ship-list scroll' });
   const enemyList = el('div', { class: 'ship-list scroll' });

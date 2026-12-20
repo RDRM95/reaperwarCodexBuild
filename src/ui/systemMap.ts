@@ -1,4 +1,4 @@
-import { AU_KM, SOL_BODIES, SOL_SITES, bodyPosition, formatDistance, getSite, siteDistanceKm, sitePosition, hopSeconds, type Flat } from '@/system/sol';
+import { AU_KM, SOL_BODIES, SOL_SITES, bodyPosition, formatDistance, getSite, siteDistanceKm, siteOnMap, hopSeconds, type Flat } from '@/system/sol';
 import type { SystemBattle, SystemFleet } from '@/system/systemBattle';
 import { el } from './dom';
 
@@ -19,7 +19,16 @@ import { el } from './dom';
 export interface MapView { cx: number; cz: number; kmPerPx: number }
 
 /** The widest and narrowest the map goes: the whole system with room to spare, and a planet filling the picture. */
-export const MAP_SCALE = { max: (120 * AU_KM) / 600, min: 20_000 / 600 };
+export const MAP_SCALE = { max: (120 * AU_KM) / 600, min: 8 };
+/**
+ * The zoom is one zoom: wheeling out past a place's own plot carries on into this map, opened on that place at its
+ * closest scale (MAP_SCALE.min, about the width of a battle), and wheeling in on a place at that scale goes down
+ * into its battle. This much further wheeling in, once the map is at its closest, is taken as asking for that; and
+ * a place is "wheeled in on" if it is within this many pixels of the pointer.
+ */
+export const DROP_IN = { wheel: 260, reach: 220 };
+/** Seconds the map takes to come up over a battle, or to clear from over one. */
+export const MAP_FADE_SECONDS = 0.35;
 
 export const toScreen = (view: MapView, p: Flat, width: number, height: number): { x: number; y: number } =>
   ({ x: width / 2 + (p.x - view.cx) / view.kmPerPx, y: height / 2 + (p.z - view.cz) / view.kmPerPx });
@@ -66,13 +75,18 @@ export class SystemMap {
   private panelShape = '';
   private readonly statusOf = new Map<string, HTMLElement>();
   private drag?: { x: number; y: number; moved: boolean };
+  /** How far the wheel has gone on turning in since the map reached its closest scale. */
+  private wheeledIn = 0;
+  /** How far the map has come up over the battle, 0 to 1, and when it was last drawn. */
+  fade = 0;
+  private fadeAt = 0;
   /** The fleet the player has chosen to give an order to. */
   selected?: string;
   open = false;
 
   constructor(
     private readonly system: SystemBattle,
-    private readonly actions: { viewSite: (site: string) => void; close: () => void; currentSite: () => string | undefined; toast: (text: string) => void; menu: () => void },
+    private readonly actions: { viewSite: (site: string) => void; close: () => void; currentSite: () => string | undefined; toast: (text: string) => void; menu: () => void; enterSite: (site: string) => void },
   ) {
     this.canvas = el('canvas', { class: 'system-map-canvas', 'data-system': 'canvas' });
     this.panel = el('div', { class: 'system-map-panel', 'data-system': 'panel' });
@@ -87,13 +101,20 @@ export class SystemMap {
         el('button', { class: 'btn small primary', 'data-action': 'system-close', onclick: () => this.actions.close() }, 'Back to the battle (N)'),
       ]),
       el('div', { class: 'system-map-body' }, [this.panel, el('div', { class: 'system-map-view' }, [this.canvas,
-        el('div', { class: 'system-map-hint dim' }, 'Wheel: zoom · Drag: move · Click a place: look · Right-click a place: send the chosen fleet · Double-click: go down into its battle')])]),
+        el('div', { class: 'system-map-hint dim' }, 'Wheel: zoom, and wheel right in on a place to go down into its battle · Drag: move · Click a place: look · Right-click a place: send the chosen fleet')])]),
       this.logBox,
     ]);
     this.canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
       const r = this.canvas.getBoundingClientRect();
+      const closest = this.view.kmPerPx <= MAP_SCALE.min * 1.0001;
       this.view = zoomAbout(this.view, Math.exp(e.deltaY * 0.0016), e.clientX - r.left, e.clientY - r.top, r.width, r.height);
+      // Still wheeling in with the map as close as it goes: this is the way down into the place under the pointer.
+      if (e.deltaY < 0 && closest) {
+        this.wheeledIn += -e.deltaY;
+        const site = this.siteNear(e.clientX, e.clientY, DROP_IN.reach);
+        if (this.wheeledIn >= DROP_IN.wheel && site && this.system.simAt(site)) { this.wheeledIn = 0; this.actions.enterSite(site); }
+      } else this.wheeledIn = 0;
     }, { passive: false });
     this.canvas.addEventListener('pointerdown', (e) => { this.drag = { x: e.clientX, y: e.clientY, moved: false }; this.canvas.setPointerCapture(e.pointerId); });
     this.canvas.addEventListener('pointermove', (e) => {
@@ -119,18 +140,38 @@ export class SystemMap {
 
   // ------------------------------------------------------------------ showing
 
-  show(on: boolean): void {
+  /**
+   * Bring the map up over the battle, or clear it. `at`: the place to open on, at the map's closest scale (the wheel
+   * has carried on out of that place's plot); without it the map opens as it was last left, or on the whole system.
+   */
+  show(on: boolean, at?: string): void {
+    if (on && at) {
+      const p = siteOnMap(at, this.system.config.year);
+      this.view = { cx: p.x, cz: p.z, kmPerPx: MAP_SCALE.min };
+    }
     if (on === this.open) return;
     this.open = on;
-    this.root.style.display = on ? '' : 'none';
+    this.wheeledIn = 0;
+    if (on) {
+      this.root.style.display = '';
+      this.root.style.pointerEvents = '';
+      this.panelAt = -1;
+      this.panelShape = '';
+      this.logShown = -1;
+      if (!at && this.view.kmPerPx === MAP_SCALE.max) this.frame('all');
+    } else this.root.style.pointerEvents = 'none';
+    // Drawn while it is open and while it is clearing: it comes up and goes over MAP_FADE_SECONDS.
     cancelAnimationFrame(this.raf);
-    if (!on) return;
-    this.panelAt = -1;
-    this.panelShape = '';
-    this.logShown = -1;
-    // Opened on the place being fought at, with its neighbours: the first look answers "where am I".
-    if (this.view.kmPerPx === MAP_SCALE.max) this.frame('all');
-    const draw = (): void => { if (!this.open) return; this.draw(); this.raf = requestAnimationFrame(draw); };
+    this.fadeAt = performance.now();
+    const draw = (): void => {
+      const now = performance.now(), step = (now - this.fadeAt) / 1000 / MAP_FADE_SECONDS;
+      this.fadeAt = now;
+      this.fade = this.open ? Math.min(1, this.fade + step) : Math.max(0, this.fade - step);
+      this.root.style.opacity = String(this.fade);
+      if (!this.open && this.fade <= 0) { this.root.style.display = 'none'; return; }
+      this.draw();
+      this.raf = requestAnimationFrame(draw);
+    };
     this.raf = requestAnimationFrame(draw);
   }
 
@@ -140,7 +181,7 @@ export class SystemMap {
   frame(ids: string[] | 'all'): void {
     const year = this.system.config.year, r = this.canvas.getBoundingClientRect();
     const sites = ids === 'all' ? SOL_SITES.map((s) => s.id) : ids;
-    const points = sites.map((id) => sitePosition(id, year));
+    const points = sites.map((id) => siteOnMap(id, year));
     if (ids === 'all') points.push({ x: 0, z: 0 });
     this.view = fitTo(points, r.width || 900, r.height || 600, ids === 'all' ? 0.12 : 0.3, sites.length === 1 ? 2_000_000 : 400_000);
   }
@@ -164,11 +205,20 @@ export class SystemMap {
     this.panelAt = -1;
   }
 
-  private siteAt(clientX: number, clientY: number): string | undefined {
+  private siteAt(clientX: number, clientY: number): string | undefined { return this.siteNear(clientX, clientY, 18); }
+
+  /** Where a place is on the screen now (client pixels), for a pointer to be put on it. */
+  screenOf(site: string): { x: number; y: number } {
+    const r = this.canvas.getBoundingClientRect(), p = toScreen(this.view, siteOnMap(site, this.system.config.year), r.width, r.height);
+    return { x: r.left + p.x, y: r.top + p.y };
+  }
+
+  /** The place nearest a point of the screen, within some pixels of it. */
+  private siteNear(clientX: number, clientY: number, reach: number): string | undefined {
     const r = this.canvas.getBoundingClientRect(), year = this.system.config.year;
-    let best: string | undefined, bestD = 18;
+    let best: string | undefined, bestD = reach;
     for (const site of SOL_SITES) {
-      const p = toScreen(this.view, sitePosition(site.id, year), r.width, r.height);
+      const p = toScreen(this.view, siteOnMap(site.id, year), r.width, r.height);
       const d = Math.hypot(p.x - (clientX - r.left), p.y - (clientY - r.top));
       if (d < bestD) { best = site.id; bestD = d; }
     }
@@ -291,7 +341,7 @@ export class SystemMap {
       const size = Math.max(b.id === 'sun' ? 4 : 2.2, b.radiusKm / view.kmPerPx);
       if (p.x < -size || p.y < -size || p.x > W + size || p.y > H + size) continue;
       ctx.fillStyle = b.colour;
-      ctx.beginPath(); ctx.arc(p.x, p.y, Math.min(size, 4000), 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(p.x, p.y, Math.min(size, 60_000), 0, Math.PI * 2); ctx.fill();
       // A body that is not a place is named once its orbit is big enough on the screen to tell it from its neighbours.
       const isSite = SOL_SITES.some((s) => s.body === b.id);
       if (!isSite && (b.id === 'sun' || b.orbitKm / view.kmPerPx > 40)) { ctx.fillStyle = 'rgba(190,205,225,0.6)'; ctx.fillText(b.name, p.x + size + 5, p.y); }
@@ -300,7 +350,7 @@ export class SystemMap {
     for (const f of sys.fleets.values()) {
       const w = f.where;
       if (w.state !== 'crossing') continue;
-      const a = at(sitePosition(w.from, year)), b = at(sitePosition(w.to, year));
+      const a = at(siteOnMap(w.from, year)), b = at(siteOnMap(w.to, year));
       const k = Math.min(1, Math.max(0, (sys.time - w.departedAt) / Math.max(0.001, w.arriveAt - w.departedAt)));
       const colour = f.spec.side === sys.config.perspectiveSide ? SIDE.ours : SIDE.theirs;
       ctx.strokeStyle = colour; ctx.globalAlpha = 0.5; ctx.setLineDash([6, 5]);
@@ -314,7 +364,7 @@ export class SystemMap {
     const placed: { x: number; y: number }[] = [];
     const here = this.actions.currentSite();
     for (const site of SOL_SITES) {
-      const p = at(sitePosition(site.id, year));
+      const p = at(siteOnMap(site.id, year));
       if (p.x < -40 || p.y < -40 || p.x > W + 40 || p.y > H + 40) continue;
       const ours = sys.holds(sys.config.perspectiveSide, site.id), theirs = sys.holds(sys.config.perspectiveSide === 'A' ? 'B' : 'A', site.id);
       ctx.strokeStyle = ours && theirs ? '#ffd24a' : theirs ? SIDE.theirs : ours ? SIDE.ours : 'rgba(170,185,205,0.7)';
@@ -328,6 +378,8 @@ export class SystemMap {
       if (Math.abs(ly - (p.y - 16)) > 1) { ctx.strokeStyle = 'rgba(170,185,205,0.35)'; ctx.beginPath(); ctx.moveTo(p.x + 9, p.y); ctx.lineTo(p.x + 14, ly); ctx.stroke(); }
       ctx.fillStyle = '#dbe6f4';
       ctx.fillText(site.name.toUpperCase(), p.x + 14, ly);
+      // Close in on a place that has a battle: the wheel's next turns go down into it.
+      if (view.kmPerPx < MAP_SCALE.min * 8 && sys.simAt(site.id)) { ctx.fillStyle = 'rgba(219,230,244,0.55)'; ctx.fillText(site.id === here ? 'WHEEL IN: BACK DOWN TO THE BATTLE' : 'WHEEL IN: GO DOWN TO THE BATTLE', p.x + 14, ly + 26); }
       const count = (side: 'A' | 'B'): number => { const sim = sys.simAt(site.id); return sim ? sim.ships.filter((s) => s.side === side && s.alive && !s.escaped && s.role !== 'fighter').length : 0; };
       const mine = count(sys.config.perspectiveSide), other = count(sys.config.perspectiveSide === 'A' ? 'B' : 'A');
       let tx = p.x + 14;

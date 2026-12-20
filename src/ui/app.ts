@@ -86,6 +86,8 @@ export const SENSORS_PITCH = 0.88;
 export const SENSORS_GLIDE_SECONDS = 1.25;
 /** The plot comes in, and goes, over this long when its key is used. */
 const SENSORS_KEY_SECONDS = 0.9;
+/** How much further the wheel must turn out, once a place's camera is as far back as it goes, to carry on into the system map (about two notches). */
+const SYSTEM_HANDOVER_WHEEL = 180;
 /** The angle the tactical view is fallen back in to when there is none of the player's own to go back to (the battle's opening angle). */
 const TACTICAL_PITCH = 0.42;
 
@@ -171,6 +173,10 @@ export class BattleController {
   private worker?: Worker;
   private ended = false;
   private systemEndShown = false;
+  /** How far the wheel has gone on turning out since the camera reached the edge of this place. */
+  private wheeledOut = 0;
+  /** Set while this place waits for its first measured frame to be entered on its plot: what to do once it has been. */
+  private plotArrival?: () => void;
   /** Events consumed by the HUD since last frame. */
   private pendingEvents: BattleEvent[] = [];
   /** Set while this battle is a benchmark run (see benchmark.ts). */
@@ -561,6 +567,22 @@ export class BattleController {
   }
 
   /**
+   * Come into this place from the system map: on its plot and pulled right back at once, as the map leaves it, so
+   * that the wheel goes on in from the scale the map came down to.
+   */
+  arriveOnPlot(then?: () => void): void {
+    // A place only just opened has not measured its field yet: wait for the frame that does.
+    if (!this.sensorsStages) { this.plotArrival = then ?? (() => {}); return; }
+    this.enterSensors();
+    const rig = this.view.rig, goal = rig.glideGoal;
+    if (this.sensorsEngaged && goal) {
+      rig.glideTo({ ...goal, distance: Math.max(goal.distance, rig.zoomMax) }, 1e-3);
+      this.sensorsKey = 1;
+    }
+    then?.();
+  }
+
+  /**
    * Pull the camera back, without a cut, until every fleet is in the picture, looking down on the battle's plane.
    * From another camera the orbit camera first takes up the picture as it stands, so the pull back starts from
    * what is on the screen.
@@ -678,6 +700,7 @@ export class BattleController {
     const stages = zoomStages({ radius: span.radius * 10, sideRadius: span.sideRadius * 10, longestHull: span.longestHull * 10 }, (50 * Math.PI) / 180, cam.aspect, this.openingDistance);
     this.sensorsStages = stages;
     rig.zoomMax = stages.max;
+    if (this.plotArrival) { const then = this.plotArrival; this.plotArrival = undefined; this.arriveOnPlot(then); }
     // The key's hand on the plot: in over a second when it opens the view, out when the view is left.
     const keyWas = this.sensorsKey, keyTo = this.sensorsEngaged && rig.mode === 'tactical' ? 1 : 0;
     this.sensorsKey = keyTo > keyWas ? Math.min(1, keyWas + dt / SENSORS_KEY_SECONDS) : Math.max(0, keyWas - dt / SENSORS_KEY_SECONDS);
@@ -1381,6 +1404,12 @@ export class BattleController {
       if (rig.mode === 'free') { rig.freeDolly(Math.max(-4, Math.min(4, e.deltaY / 100))); return; }
       const before = rig.distance;
       rig.zoom(e.deltaY);
+      // In a system battle the wheel does not stop at the edge of the place: pulled right back on the plot and
+      // still turning out, it carries on into the map of the system, opened on this place.
+      if (this.system && e.deltaY > 0 && rig.mode === 'tactical' && before >= rig.zoomMax * 0.999) {
+        this.wheeledOut += e.deltaY;
+        if (this.wheeledOut >= SYSTEM_HANDOVER_WHEEL) { this.wheeledOut = 0; this.app.toggleSystemMap(true, this.system.site); }
+      } else this.wheeledOut = 0;
       // Over the plot the wheel closes on what is under the pointer, so a fleet across the field is reached by
       // pointing at it and wheeling in. Pulling back, and close in among the models, it zooms about the focus as it always did.
       if (rig.mode === 'tactical' && this.sensorsBlend > 0.05 && rig.distance < before) {
@@ -1849,6 +1878,7 @@ export class App {
       currentSite: () => this.battle?.system?.site,
       toast: (text) => this.toast(text),
       menu: () => this.show('menu'),
+      enterSite: (site) => this.viewSite(site, true),
     });
     this.viewSite(config.objectiveSite);
     this.toast('N: THE SYSTEM MAP');
@@ -1861,22 +1891,28 @@ export class App {
   }
 
   /** Go down into the battle at a place of the system battle. */
-  viewSite(site: string): void {
+  viewSite(site: string, onPlot = false): void {
     const system = this.system, sim = system?.simAt(site);
     if (!system || !sim) { this.toast('NOTHING HAS BEEN THERE YET'); return; }
-    const was = this.battle?.system ? { speedIndex: this.battle.speedIndex, paused: this.battle.paused } : undefined;
-    this.systemMap?.show(false);
-    this.startBattle(sim.config, { system: { battle: system, site } });
-    if (was && this.battle) { this.battle.speedIndex = was.speedIndex; this.battle.paused = was.paused; }
-    if (this.systemMap) document.body.appendChild(this.systemMap.root);
+    // The map stays up over the change of place and clears once the place is on the screen behind it.
+    if (this.battle?.system?.site !== site) {
+      const was = this.battle?.system ? { speedIndex: this.battle.speedIndex, paused: this.battle.paused } : undefined;
+      this.startBattle(sim.config, { system: { battle: system, site } });
+      if (was && this.battle) { this.battle.speedIndex = was.speedIndex; this.battle.paused = was.paused; }
+      if (this.systemMap) document.body.appendChild(this.systemMap.root);
+    }
+    // Wheeled in on from the map: the place is entered as the map left it, pulled right back on its own plot, so
+    // that the wheel goes on in from there. Asked for by name: its ordinary view.
+    if (onPlot && this.battle) this.battle.arriveOnPlot(() => this.systemMap?.show(false));
+    else this.systemMap?.show(false);
   }
 
   /** Open or close the system map over the battle. Time goes on while it is open. */
-  toggleSystemMap(on?: boolean): void {
+  toggleSystemMap(on?: boolean, at?: string): void {
     const map = this.systemMap;
     if (!map || !this.system) return;
     if (!map.root.isConnected) document.body.appendChild(map.root);
-    map.show(on ?? !map.open);
+    map.show(on ?? !map.open, at);
   }
 
   private endSystem(): void {

@@ -111,6 +111,16 @@ export const getSite = (id: string): Site => {
 /** Where a site is: its body's place (its height above the body is nothing at this scale). */
 export const sitePosition = (id: string, year: number): Flat => bodyPosition(getSite(id).body, year);
 
+/**
+ * Where a site is drawn on the system map: beside its body, at its height above the surface, on the side away from
+ * the map's left edge. Seen close, the body's limb is then beside the place and not under it. (Distances between
+ * places are between their bodies: a planet's radius is nothing in a crossing.)
+ */
+export function siteOnMap(id: string, year: number): Flat {
+  const site = getSite(id), body = getBody(site.body), p = bodyPosition(site.body, year);
+  return { x: p.x + body.radiusKm + site.altitudeKm, z: p.z };
+}
+
 /** The straight distance between two sites in the year given, kilometres. */
 export function siteDistanceKm(a: string, b: string, year: number): number {
   const p = sitePosition(a, year), q = sitePosition(b, year);
