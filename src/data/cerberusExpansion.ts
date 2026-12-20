@@ -245,7 +245,7 @@ export const CERBERUS_EXPANSION_SHIPS: Record<string, ShipClassDef> = {
     crewQuality: 1.3,
     hardpoints: [
       { weaponId: 'klendagon_lance', offset: [0, 0, 940], facing: 0, count: 1 },
-      { weaponId: 'gardian', offset: [0, 108, -480], facing: 0, count: 8 },
+      { weaponId: 'gardian', offset: [0, 139, -500], facing: 0, count: 8 },
     ],
     pointValue: 2800,
     description: 'One gun with a ship built round it: Cerberus\'s copy of the weapon that cut the Great Rift of Klendagon and killed a Reaper thirty-seven million years ago. Its round destroys a Reaper capital ship outright. It needs forty seconds to charge before its first shot and a minute and a half between shots, carries six rounds, can hardly turn, and has less protection than a Cerberus heavy cruiser: anything that reaches it kills it.',

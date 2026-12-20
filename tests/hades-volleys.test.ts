@@ -5,7 +5,11 @@ import { HadesVolleyCoordinator, OPENING_STAGGER_SECONDS, isHadesSpinal } from '
 
 function battery(rulesId = 'prime_apex') {
   const sim = new BattleSimulation(buildCustomBattle({
-    seed: 7, rulesId, environment: 'deep_space', startingDistanceKm: 30, maxDuration: 120,
+    // 34 km, not 30 (20 Dec 2026). Each ship now stands a little off its ruled station (formations.ts). At 30 km
+    // the wing ships held their fixed bows 8.4 degrees off the target, just inside what their spinal guns bear
+    // through; trimmed 70 m further out, one was 8.7 degrees off and, held in formation, never fired. From 34 km
+    // all three bear with room to spare.
+    seed: 7, rulesId, environment: 'deep_space', startingDistanceKm: 34, maxDuration: 120,
     sideA: { faction: 'alliance', name: 'Battery', formation: 'line_abreast', counts: { alliance_dreadnought: 3 } },
     sideB: { faction: 'reaper', name: 'Target', formation: 'line_abreast', counts: { reaper_capital: 1 } },
   }));

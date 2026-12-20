@@ -197,7 +197,8 @@ describe('the opening volley', () => {
 
   it('the allied line fires first in the standard battles, from beyond the beam’s reach, and canon still ends as it did', () => {
     for (const [scenario, rules, winner] of [['battle_of_earth', 'canon_me3', 'B'], ['final_battle_of_earth', 'canon_me3', 'B'], ['battle_of_earth', 'prime_apex', 'A']] as const) {
-      const o = measureOpening(new BattleSimulation(buildScenario(scenario, rules, 1)), 400);
+      // (700 s, not 400, since 20 Dec 2026: fighters now go home to rearm and are the last to be caught, so a lost battle takes longer to end.)
+      const o = measureOpening(new BattleSimulation(buildScenario(scenario, rules, 1)), 700);
       // Measured (seed 1): the allied line opens 2.6 to 4.4 s before the first Reaper beam, from 70 to 74 km.
       expect(o.first.A!.t, scenario).toBeLessThan(o.first.B!.t - 1.5);
       expect(o.first.A!.km, scenario).toBeGreaterThan(WEAPONS.reaper_capital_beam.range + 8);

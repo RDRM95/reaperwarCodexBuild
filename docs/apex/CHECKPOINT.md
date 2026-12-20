@@ -2,9 +2,17 @@
 
 Lead engineer's running checkpoint for the handover of 9 November 2026 (priorities P1–P8). Short by design; the evidence lives in the files it names.
 
-## State on 20 Dec 2026 (later) — Priority: Earth
+## State on 20 Dec 2026 (latest) — how battles look and move
 
 Read this section first. Everything below it is older.
+
+**The owner's words** are at the head of `docs/apex/COMBAT_LOOK_2026-12-20.md`: the hollow, brick-like damage; fighters that hover; organic fleets; Sovereign and a Cerberus Klendagon-weapon ship; Reaper beams as kinetic streams ("permission to overhaul movement and weapons to fit mass effect better"); sloppy misses, short range, round trails; UI, shortcuts and polish.
+
+**Done on the working branch, NOT published** (no pull request; the owner has not said to publish this): the damage shader (`src/rendering/hullDamage.ts`); fighter strike runs and the spent-fighter rule (`fighterAttackGoal`, `STRIKE_EGRESS`, `weaveOffset` in `src/simulation/ai.ts`; `STATION_SECONDS` in `battle.ts`); near misses (`Projectile.missed`, `BattleView.glanceNearMisses`) and wakes (`wakeMesh` in `effects.ts`); the Reaper stream (`BattleView.sweepStream`, `BeamDraw.open`, `STREAM_SLUGS`); `sovereign` and `cerberus_erebus` / `klendagon_lance` (`WeaponDef.spinUp`, `src/rendering/ships/erebus.ts`); station trim (`trimStations`, `STATION_TRIM` in `formations.ts`) and hull sway (`WARSHIP_TRIM` in `attitude.ts`); the controls list (`src/ui/keysHelp.ts`, `BattleController.toggleKeys`). QA scripts: `scripts/destruction-qa.mjs`, `scripts/gunnery-qa.mjs`.
+
+**Not done, from the same requests:** engagement range (a larger `BATTLESPACE_SCALE` fails 40 tests that must be measured again); how dreadnoughts, cruisers and frigates move; general graphics, UI and sound polish beyond the controls list; fighters dodging fire as a rule of the simulation.
+
+## State on 20 Dec 2026 (later) — Priority: Earth
 
 **The owner's word:** "what else can we add, plan and add".
 

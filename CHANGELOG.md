@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased — how battles look and move
+
+- **Damage.** A hurt ship no longer shows a hollow, see-through hull or a grid of bricks inside it: a wound is a molten crater on the plating, a torn hull shows a solid glowing face, and a wreck burns away along one front in place of going patch by patch.
+- **Fighters** with torpedoes fly a strike on a warship through and out, weaving, nose first, and go home when their torpedoes are gone. They no longer circle a capital ship. Reaper Oculus are unchanged.
+- **Gunnery.** A shot that misses passes close and flares off its target's barriers, in place of flying two ship-lengths wide. How often a shot hits is unchanged. Heavy rounds leave a blue wake.
+- **The Reaper main gun** is drawn as a stream of molten metal walked across its target, not a beam tied to it.
+- New: **Sovereign**, a unique Reaper, and the **Erebus-class rift gun** (AU, Cerberus), whose one round destroys a Reaper capital ship.
+- **Fleets.** Ships of a small fleet stand a little off their ruled stations, and every warship holds a degree or two of its own roll and sways slowly.
+- **Controls.** `?`, F1 or the Keys button lists every key and mouse control in a battle.
+- See `docs/apex/COMBAT_LOOK_2026-12-20.md`.
+
 ## Unreleased — Priority: Earth
 
 - New: **Sol System Battle → Priority: Earth**, the war's last battle. The allied fleets come through the Charon Relay; the Reapers hold Earth. Bring the Crucible to Earth and keep it alive for 100 seconds while it docks with the Citadel. "Sol System Battle" in the menu now offers the two battles for Sol.
