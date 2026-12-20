@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — Priority: Earth
+
+- New: **Sol System Battle → Priority: Earth**, the war's last battle. The allied fleets come through the Charon Relay; the Reapers hold Earth. Bring the Crucible to Earth and keep it alive for 100 seconds while it docks with the Citadel. "Sol System Battle" in the menu now offers the two battles for Sol.
+- New ship: **the Crucible** (canon; its hull is an adaptation from recollection). The Citadel hangs over Earth in that battle.
+- System battles: Reaper fleets either hold their place or hunt, and go for the Crucible above all; a fleet keeps its formation, priority and fire orders when it crosses to another place; the end is a result screen with each side's losses by class and by place.
+- Jupiter and Saturn have belts, Jupiter its storm, Saturn's rings their gap, Luna its craters; coasts are no longer straight-edged close to; the gas giants are in the picture, not under it.
+- Fixed: the Citadel's wards all leaned the same way; they now open outward (this changes the Citadel battlefield too).
+- See `docs/apex/PRIORITY_EARTH_2026-12-20.md`.
+
 ## Unreleased — one zoom from a ship to the system
 
 - In a Sol System Battle the mouse wheel now goes the whole way: out from the ships to the place's plot, on out into the system map (which opens on that place), and out to the whole system; in on a place on the map goes down onto its plot and on in to its ships. N and M still work.

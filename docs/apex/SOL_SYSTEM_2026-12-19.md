@@ -80,9 +80,7 @@ A whole battle of about 460 s runs in about 10 s headless (six places at once).
 
 - **The zoom's two joins are cross-fades, not one camera.** The wheel goes from a hull to the system without a key (see "One zoom"), but the place's plot hands to the map by a fade of a third of a second, and the plot's scale (the simulator's compressed tactical one) is not the map's true one, so the picture changes scale at the join.
 - **Going down by the wheel needs the pointer on the place.** Within 220 px of it at the map's closest scale; a place with no ships and no battle cannot be entered.
-- **Only Sol, only this scenario.** No system battle in Custom Battle, no other systems, no allied AI fleets, no Reaper strategy beyond "nearest enemy, then Earth".
-- **Planets are coloured likenesses.** Jupiter and Saturn have no bands (Saturn has a plain ring), Luna no maria; at true size Earth's generated surface is coarse close up.
-- **No result screen of its own**: the end is a panel on the map with the reason and the time; losses by class are not totalled across places.
-- **A fleet that leaves keeps its fleet orders at their defaults on arrival** (formation and priority are not carried).
+- **Only Sol.** Two scenarios since 20 Dec (`PRIORITY_EARTH_2026-12-20.md`); no system battle in Custom Battle, no other systems, no allied AI fleets.
+- **Planets are generated likenesses, not maps** (belts, storm, rings and craters since 20 Dec; nothing is where it is on the real body).
 - **Not available with the simulation on a worker thread**: a system battle always runs on the drawing thread.
 - Nothing was seen on a real graphics card.

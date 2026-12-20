@@ -19,6 +19,7 @@ import { healNormals } from '../geometry';
 import { buildChaosDesolator, buildChaosMurder, buildImperiumLunar, buildImperiumRetribution } from './crossover';
 import { buildCovenantCas, buildCovenantCcs, buildUnscInfinity, buildUnscMarathon } from './halo';
 import { ALLIANCE_EXPANSION_BUILDERS } from './allianceExpansion';
+import { buildCrucible } from './crucible';
 import { CERBERUS_EXPANSION_BUILDERS } from './cerberusExpansion';
 import { UNSC_EXPANSION_BUILDERS } from './haloUnsc';
 import { COVENANT_EXPANSION_BUILDERS } from './haloCovenant';
@@ -99,6 +100,7 @@ const BUILDERS: Record<string, () => BuiltShip> = {
   player_civ_dreadnought: buildPlayerCivDreadnought,
   skynet_hunter: buildSkynetHunter,
   skynet_harvester: buildSkynetHarvester,
+  crucible: buildCrucible,
   ...ALLIANCE_EXPANSION_BUILDERS,
   ...CERBERUS_EXPANSION_BUILDERS,
   ...UNSC_EXPANSION_BUILDERS,

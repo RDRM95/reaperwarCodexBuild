@@ -2,13 +2,21 @@
 
 Lead engineer's running checkpoint for the handover of 9 November 2026 (priorities P1–P8). Short by design; the evidence lives in the files it names.
 
-## State on 20 Dec 2026 — one zoom from a ship to the system
+## State on 20 Dec 2026 (later) — Priority: Earth
 
 Read this section first. Everything below it is older.
 
+**The owner's word:** "what else can we add, plan and add".
+
+**Done, pushed to the working branch, NOT published** (no pull request; the owner has not said to publish this): `docs/apex/PRIORITY_EARTH_2026-12-20.md`. A second Sol battle (`buildPriorityEarth`, `SOL_SCENARIOS` in `src/system/solScenario.ts`; chooser in `src/ui/screens/menu.ts`; `App.startSolSystem(id)`); the Crucible (`crucible` in `src/data/ships.ts`, `src/rendering/ships/crucible.ts`); `SystemBattle` goal (`SystemGoal`, `goalSeconds`, `goalShipAt()`), `garrison`, `PortableOrders`, `losses(side)`, `startSite`, `features`, `outcome`; result screen and goal readout in `src/ui/systemMap.ts` and `src/ui/screens/hud.ts`; planet bands, storm, craters, close-up detail, ring shader and the Citadel's wards in `src/rendering/environment.ts`.
+
+**Next steps the note lists:** the docking as a manoeuvre with something drawn when the Crucible fires; the Crucible's hull against a picture; a choice of which peoples joined; a smarter Reaper strategy; system battles in Custom Battle and other systems.
+
+## State on 20 Dec 2026 — one zoom from a ship to the system
+
 **The owner's word:** "yes thats a great idea" (to making the zoom one continuous move from a ship out to the whole system).
 
-**Done, pushed to the working branch, NOT published** (no pull request; the owner has not yet said to publish this): in a Sol System Battle the wheel goes out from the ships to the place's plot, on into the system map opened on that place, and out to the system; in on a place on the map goes down onto its plot and on to its ships. `src/ui/systemMap.ts` (`MAP_SCALE.min` 8 km/px, `DROP_IN`, fade, `enterSite`, `screenOf`), `src/system/sol.ts` (`siteOnMap`), `src/ui/app.ts` (`SYSTEM_HANDOVER_WHEEL`, `arriveOnPlot`, `viewSite(site, onPlot)`, `toggleSystemMap(on, at)`). See "One zoom" in `docs/apex/SOL_SYSTEM_2026-12-19.md`.
+**Done and published as PR #113 (merge `214c9db`, deployed) on the owner's word "Publish zoom":** in a Sol System Battle the wheel goes out from the ships to the place's plot, on into the system map opened on that place, and out to the system; in on a place on the map goes down onto its plot and on to its ships. `src/ui/systemMap.ts` (`MAP_SCALE.min` 8 km/px, `DROP_IN`, fade, `enterSite`, `screenOf`), `src/system/sol.ts` (`siteOnMap`), `src/ui/app.ts` (`SYSTEM_HANDOVER_WHEEL`, `arriveOnPlot`, `viewSite(site, onPlot)`, `toggleSystemMap(on, at)`). See "One zoom" in `docs/apex/SOL_SYSTEM_2026-12-19.md`.
 
 **Checked:** unit suite 1,212 passed in 135 files; browser suite 72 passed (the new test is the second in `e2e/sol-system.spec.ts`). Software rendering only.
 
