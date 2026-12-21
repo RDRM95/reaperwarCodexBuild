@@ -107,7 +107,8 @@ system map already showed fleets crossing between places; it is unchanged.
 
 1. A small fleet in a defensive screen or a capital column was spread as wide as one four times its size (3
    cruisers and 4 frigates across 25 units). **Fixed**: 10 units. A fleet of ten cruisers and sixteen frigates is
-   unchanged.
+   unchanged, and so is any fleet large enough to be set out as battle groups (the first version of this fix
+   narrowed those too, which three older tests caught).
 2. A scattered fleet of thirty stood two hulls within 1.3 of their combined radii. **Fixed**: cleared like a large
    fleet.
 3. Above a dozen hulls of a kind every formation comes out as much the same block: at 123 ships a line abreast
