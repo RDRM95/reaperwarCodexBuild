@@ -87,7 +87,11 @@ describe('dreadnoughts against a Sovereign under Annihilation rules', () => {
     // 42,000 barriers. Annihilation is unchanged by this fix.
     expect(destroyedAt).toBe(-1);
     expect(lost).toBe(8);
-    expect(sovereign.hull).toBe(sovereign.maxHull);
+    // 21 Dec 2026, the battlespace at 0.65 of the catalogue's distances: all eight are still destroyed, at the same
+    // moments, but they fire a few rounds more between them before they are (61 where it was 55) and that is enough
+    // to bring its barriers down and take 22 % of its hull (25,038 of 32,000). Before, it ended with 1,670 of its
+    // barriers and its hull whole. It wins as it did; it is no longer untouched.
+    expect(sovereign.hull).toBeGreaterThan(sovereign.maxHull * 0.7);
     expect(sovereign.barrierRegen).toBeCloseTo(288, 6);
   });
 
