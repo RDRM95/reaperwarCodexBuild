@@ -2,13 +2,23 @@
 
 Lead engineer's running checkpoint for the handover of 9 November 2026 (priorities P1–P8). Short by design; the evidence lives in the files it names.
 
+## State on 21 Dec 2026 — range, movement, FTL, formations, bridge (NOT published)
+
+- On `claude/beautiful-volta-kq8793`, pushed, with no pull request. The owner has not said to publish it.
+- What it is: `docs/apex/RANGE_MOVEMENT_FTL_2026-12-21.md`.
+- Still open from the owner's messages of 21 Dec: hull models by faction ("not just reskins" of ships), a modelled
+  fighter cockpit, behaviour by class beyond the fighting way, large-fleet formations, general polish.
+- The owner's Halo research has not come back.
+- To publish when asked: open a pull request against `codex/apex-combat-overhaul`, wait for its three checks,
+  merge with a merge commit, watch the Pages deploy.
+
 ## State on 20 Dec 2026 (latest) — how battles look and move
 
 Read this section first. Everything below it is older.
 
 **The owner's words** are at the head of `docs/apex/COMBAT_LOOK_2026-12-20.md`: the hollow, brick-like damage; fighters that hover; organic fleets; Sovereign and a Cerberus Klendagon-weapon ship; Reaper beams as kinetic streams ("permission to overhaul movement and weapons to fit mass effect better"); sloppy misses, short range, round trails; UI, shortcuts and polish.
 
-**Done on the working branch, NOT published** (no pull request; the owner has not said to publish this): the damage shader (`src/rendering/hullDamage.ts`); fighter strike runs and the spent-fighter rule (`fighterAttackGoal`, `STRIKE_EGRESS`, `weaveOffset` in `src/simulation/ai.ts`; `STATION_SECONDS` in `battle.ts`); near misses (`Projectile.missed`, `BattleView.glanceNearMisses`) and wakes (`wakeMesh` in `effects.ts`); the Reaper stream (`BattleView.sweepStream`, `BeamDraw.open`, `STREAM_SLUGS`); `sovereign` and `cerberus_erebus` / `klendagon_lance` (`WeaponDef.spinUp`, `src/rendering/ships/erebus.ts`); station trim (`trimStations`, `STATION_TRIM` in `formations.ts`) and hull sway (`WARSHIP_TRIM` in `attitude.ts`); the controls list (`src/ui/keysHelp.ts`, `BattleController.toggleKeys`). QA scripts: `scripts/destruction-qa.mjs`, `scripts/gunnery-qa.mjs`.
+**Done and published as PR #115 (merge `389ca22`, deployed) on the owner's word "Publish batch":** the damage shader (`src/rendering/hullDamage.ts`); fighter strike runs and the spent-fighter rule (`fighterAttackGoal`, `STRIKE_EGRESS`, `weaveOffset` in `src/simulation/ai.ts`; `STATION_SECONDS` in `battle.ts`); near misses (`Projectile.missed`, `BattleView.glanceNearMisses`) and wakes (`wakeMesh` in `effects.ts`); the Reaper stream (`BattleView.sweepStream`, `BeamDraw.open`, `STREAM_SLUGS`); `sovereign` and `cerberus_erebus` / `klendagon_lance` (`WeaponDef.spinUp`, `src/rendering/ships/erebus.ts`); station trim (`trimStations`, `STATION_TRIM` in `formations.ts`) and hull sway (`WARSHIP_TRIM` in `attitude.ts`); the controls list (`src/ui/keysHelp.ts`, `BattleController.toggleKeys`). QA scripts: `scripts/destruction-qa.mjs`, `scripts/gunnery-qa.mjs`.
 
 **Not done, from the same requests:** engagement range (a larger `BATTLESPACE_SCALE` fails 40 tests that must be measured again); how dreadnoughts, cruisers and frigates move; general graphics, UI and sound polish beyond the controls list; fighters dodging fire as a rule of the simulation.
 

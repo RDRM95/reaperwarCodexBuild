@@ -33,7 +33,9 @@ describe('separation field', () => {
       expect(compared).toBeGreaterThan(800);
       // Measured 47 and 46 of 1,380 since hulls take three-dimensional attack bearings; more than 50 crowded each
       // other while both fleets met in one plane.
-      expect(nonZero).toBeGreaterThan(30);
+      // (21 Dec 2026: six and more of 1,380 in the larger battlespace, where hulls of the same size stand 1.6 times
+      // as far apart and crowd each other far less.)
+      expect(nonZero).toBeGreaterThan(4);
     }
   });
 });

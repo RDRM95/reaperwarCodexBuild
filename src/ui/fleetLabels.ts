@@ -18,7 +18,11 @@ export interface FleetLabelSummary {
 
 /** One linear world-space pass. No camera projection or per-ship labels are
  * needed to describe a deployed fleet; absent reinforcements have no ships. */
-export function summariseFleetLabels(ships: readonly FleetLabelShip[]): FleetLabelSummary[] {
+/**
+ * `at` says where a ship is for the purpose (the overlay gives where it is drawn this frame, between the
+ * simulation's steps); without it, where the simulation last put it.
+ */
+export function summariseFleetLabels<T extends FleetLabelShip>(ships: readonly T[], at?: (ship: T) => { x: number; y: number; z: number }): FleetLabelSummary[] {
   const fleets = new Map<string, FleetLabelSummary>();
   for (const ship of ships) {
     if (!ship.alive || ship.escaped) continue;
@@ -28,7 +32,8 @@ export function summariseFleetLabels(ships: readonly FleetLabelShip[]): FleetLab
       fleets.set(ship.fleetId, fleet);
     }
     fleet.count++;
-    fleet.position.x += ship.pos.x; fleet.position.y += ship.pos.y; fleet.position.z += ship.pos.z;
+    const p = at ? at(ship) : ship.pos;
+    fleet.position.x += p.x; fleet.position.y += p.y; fleet.position.z += p.z;
   }
   for (const fleet of fleets.values()) {
     fleet.position.x /= fleet.count; fleet.position.y /= fleet.count; fleet.position.z /= fleet.count;

@@ -6,7 +6,7 @@ import { FACTIONS } from '@/data/factions';
 import { SHIP_CLASS_LIST, getShipClass } from '@/data/ships';
 import { CROSSOVER_FACTION_IDS, MASS_EFFECT_FACTION_IDS, SANDBOX_FACTION_IDS, isCrossoverFaction } from '@/data/types';
 import { isShipAllowedInRules } from '@/timelines/lore';
-import { FORMATION_LABELS, type Environment, type FormationType } from '@/simulation/types';
+import { FORMATION_LABELS, FORMATION_NOTES, type Environment, type FormationType } from '@/simulation/types';
 import { storage } from '@/core/storage';
 
 const ENVIRONMENTS: { id: Environment; label: string }[] = [
@@ -20,6 +20,9 @@ const ENVIRONMENTS: { id: Environment; label: string }[] = [
 ];
 
 /** Default fleet compositions per faction (fixed, not scaled by timeline). */
+/** Sizes a fleet can be made at a stroke, in hulls. */
+export const FLEET_SIZES: readonly (readonly [string, number])[] = [['Patrol', 10], ['Squadron', 30], ['Fleet', 80], ['Armada', 200]];
+
 export const FACTION_DEFAULTS: Record<CustomFaction, { name: string; formation: FormationType; counts: Record<string, number> }> = {
   alliance: { name: 'Alliance Task Force', formation: 'line_abreast', counts: { alliance_dreadnought: 8, alliance_carrier: 1, alliance_cruiser: 16, alliance_frigate: 30, alliance_frigate_thanix: 1 } },
   turian: { name: 'Hierarchy battle group', formation: 'line_abreast', counts: { turian_dreadnought: 8, turian_cruiser: 16, turian_frigate: 28 } },
@@ -133,6 +136,15 @@ export function renderCustom(app: App, params?: { template?: CustomBattleInput }
   const sideHulls = (side: 'A' | 'B') => sideFleets(side).reduce((a, f) => a + hulls(f.counts, f.faction), 0);
   const sidePoints = (side: 'A' | 'B') => sideFleets(side).reduce((a, f) => a + points(f.counts, f.faction), 0);
 
+  /**
+   * Every number of a fleet multiplied by `factor`, to the nearest ship. A kind of ship the fleet has stays in it
+   * (at least one) unless the fleet is being emptied, and an empty fleet is first given its navy's usual numbers.
+   */
+  const resize = (f: CustomFleetInput, factor: number): void => {
+    if (!hulls(f.counts, f.faction)) { f.counts = { ...FACTION_DEFAULTS[f.faction].counts }; if (!hulls(f.counts, f.faction)) return; }
+    for (const id of Object.keys(f.counts)) if (f.counts[id] > 0) f.counts[id] = Math.max(factor > 0 ? 1 : 0, Math.round(f.counts[id] * factor));
+  };
+
   /** One fleet card. `key` is the data-count prefix: 'sideA'/'sideB' for the main fleets (kept for the tests), 'A2'/'B3'… for extras. */
   const fleetCard = (f: CustomFleetInput, key: string, title: string, onRemove?: () => void) => {
     const classes = SHIP_CLASS_LIST.filter((c) => c.faction === f.faction && c.role !== 'fighter' && isShipAllowedInRules(c, currentRules()));
@@ -148,11 +160,25 @@ export function renderCustom(app: App, params?: { template?: CustomBattleInput }
           delete f.oculus;
           render();
         } }, allowedFactions().map((fac) => el('option', { value: fac, selected: f.faction === fac }, FACTIONS[fac].name)))]),
-        el('label', { class: 'field', style: { flex: '1' } }, ['Formation', el('select', { onchange: (e: Event) => (f.formation = (e.target as HTMLSelectElement).value as FormationType) }, (Object.keys(FORMATION_LABELS) as FormationType[]).map((k) => el('option', { value: k, selected: f.formation === k }, FORMATION_LABELS[k])))]),
+        el('label', { class: 'field', style: { flex: '1' } }, ['Formation', el('select', { 'data-formation-select': key, onchange: (e: Event) => { f.formation = (e.target as HTMLSelectElement).value as FormationType; render(); } }, (Object.keys(FORMATION_LABELS) as FormationType[]).map((k) => el('option', { value: k, selected: f.formation === k }, FORMATION_LABELS[k])))]),
       ]),
       el('div', { class: 'row' }, [
         el('label', { class: 'field', style: { flex: '2' } }, ['Fleet name', el('input', { type: 'text', value: f.name, onchange: (e: Event) => (f.name = (e.target as HTMLInputElement).value) })]),
         el('label', { class: 'field', style: { flex: '1' } }, ['Arrives at (s)', el('input', { type: 'number', min: 0, value: f.arrivalTime ?? 0, 'data-arrival': key, onchange: (e: Event) => (f.arrivalTime = Math.max(0, Number((e.target as HTMLInputElement).value) || 0)) })]),
+      ]),
+      el('div', { class: 'dim', style: { fontSize: '11px', margin: '-2px 0 6px' }, 'data-formation-note': key }, FORMATION_NOTES[f.formation]),
+      // The whole fleet's numbers at a stroke: a size to make it, half or double what it is, or the other side's strength.
+      el('div', { class: 'row count-tools', 'data-count-tools': key }, [
+        el('span', { class: 'dim' }, 'Size'),
+        ...FLEET_SIZES.map(([label, target]) => el('button', { class: 'btn small', 'data-size': `${key}:${target}`, title: `About ${target} hulls, in this fleet's proportions`, onclick: () => { if (!hulls(f.counts, f.faction)) f.counts = { ...FACTION_DEFAULTS[f.faction].counts }; resize(f, target / Math.max(1, hulls(f.counts, f.faction))); render(); } }, label)),
+        el('button', { class: 'btn small', 'data-scale': `${key}:half`, title: 'Half of every number', onclick: () => { resize(f, 0.5); render(); } }, '½'),
+        el('button', { class: 'btn small', 'data-scale': `${key}:double`, title: 'Twice every number', onclick: () => { resize(f, 2); render(); } }, '×2'),
+        el('button', { class: 'btn small', 'data-scale': `${key}:match`, title: 'As strong as the other side, in this fleet\'s proportions', onclick: () => {
+          const mine = points(f.counts, f.faction), theirs = sidePoints(key.startsWith('sideA') || key.startsWith('A') ? 'B' : 'A');
+          if (mine > 0 && theirs > 0) { resize(f, theirs / mine); render(); }
+        } }, 'Match enemy'),
+        el('button', { class: 'btn small', 'data-scale': `${key}:default`, title: 'This navy\'s usual fleet', onclick: () => { f.counts = { ...FACTION_DEFAULTS[f.faction].counts }; render(); } }, 'Default'),
+        el('button', { class: 'btn small', 'data-scale': `${key}:clear`, title: 'No ships', onclick: () => { for (const id of Object.keys(f.counts)) f.counts[id] = 0; render(); } }, 'Clear'),
       ]),
       // A Reaper fleet chooses its Oculus: its own number, or whatever Settings says.
       f.faction === 'reaper' ? el('label', { class: 'field' }, ['Oculus from each capital ship and Collector cruiser', el('select', { 'data-oculus': key, onchange: (e: Event) => {
@@ -163,10 +189,15 @@ export function renderCustom(app: App, params?: { template?: CustomBattleInput }
       el('table', {}, [
         el('tbody', {}, classes.map((c) => el('tr', {}, [
           el('td', {}, [c.name, el('div', { class: 'dim', style: { fontSize: '10px' } }, `${power(c.pointValue)} each${c.designProvenance.provenance === 'AU_MODIFIED' || isCrossoverFaction(c.faction) ? ' · AU estimate' : ' · simulation estimate'}`)]),
-          el('td', { class: 'num', style: { width: '110px' } }, el('input', { type: 'number', min: 0, value: f.counts[c.id] ?? 0, 'data-count': `${key}:${c.id}`, style: { width: '80px' }, onchange: (e: Event) => {
-            f.counts[c.id] = Math.max(0, Math.floor(Number((e.target as HTMLInputElement).value) || 0));
-            render();
-          } })),
+          el('td', { class: 'num count-cell' }, [
+            // One fewer, one more; with Shift held, five. (The owner, 21 Dec 2026: "fleet unit numbers ease of use".)
+            el('button', { class: 'btn small count-step', 'data-step': `${key}:${c.id}:-`, title: 'One fewer (Shift: five)', onclick: (e: MouseEvent) => { f.counts[c.id] = Math.max(0, (f.counts[c.id] ?? 0) - (e.shiftKey ? 5 : 1)); render(); } }, '−'),
+            el('input', { type: 'number', min: 0, value: f.counts[c.id] ?? 0, 'data-count': `${key}:${c.id}`, style: { width: '64px' }, onchange: (e: Event) => {
+              f.counts[c.id] = Math.max(0, Math.floor(Number((e.target as HTMLInputElement).value) || 0));
+              render();
+            } }),
+            el('button', { class: 'btn small count-step', 'data-step': `${key}:${c.id}:+`, title: 'One more (Shift: five)', onclick: (e: MouseEvent) => { f.counts[c.id] = (f.counts[c.id] ?? 0) + (e.shiftKey ? 5 : 1); render(); } }, '+'),
+          ]),
         ]))),
       ]),
       onRemove ? el('button', { class: 'btn small danger', 'data-action': `remove-${key}`, onclick: onRemove }, 'Remove fleet') : null,

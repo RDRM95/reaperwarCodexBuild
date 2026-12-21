@@ -86,10 +86,10 @@ describe('the fleet comes on as a fleet', () => {
     while (!fleet.opened && sim.time < 60) { sim.step(); if (!fleet.opened) worst = Math.max(worst, lead()); }
     expect(fleet.opened).toBe(true);
     expect(fleet.openedAt).toBeCloseTo(sim.time, 6);
-    // Before: the leading frigate was 40 km (16 units) ahead of the leading dreadnought ten seconds in.
-    expect(worst).toBeLessThan(6);
+    // Before: the leading frigate was 40 km ahead of the leading dreadnought ten seconds in. (15 km, in the battle's units.)
+    expect(worst).toBeLessThan(15 * BATTLESPACE_SCALE);
     while (sim.time < fleet.openedAt! + 25) sim.step();
-    expect(lead()).toBeGreaterThan(8);
+    expect(lead()).toBeGreaterThan(20 * BATTLESPACE_SCALE);
   });
 });
 
@@ -211,6 +211,7 @@ describe('the opening volley', () => {
   it('is deterministic: the same battle twice gives the same events', () => {
     const run = (): string => { const sim = new BattleSimulation(buildScenario('battle_of_earth', 'prime_apex', 9)); while (sim.time < 40) sim.step(); return JSON.stringify([sim.events.length, sim.openingVolleys.released, sim.ships.map((s) => [s.pos.x, s.pos.z, s.hull])]); };
     expect(run()).toBe(run());
-    expect(BATTLESPACE_SCALE).toBe(0.4);
+    // 0.65 since 21 Dec 2026 (the owner: "range feels shorts?", then "do the range batch next"); it was 0.4.
+    expect(BATTLESPACE_SCALE).toBe(0.65);
   });
 });

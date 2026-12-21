@@ -71,6 +71,8 @@ export interface SystemConfig {
   goal?: SystemGoal;
   /** What is at a place besides its bodies, by place ("citadel"). */
   features?: Record<string, string>;
+  /** Fleets may jump inside the battle at a place (simulation/ftl.ts). Off unless set. */
+  ftl?: boolean;
   /** The headings of the result, for the side whose battle it is. */
   outcome?: { won: string; lost: string };
 }
@@ -283,7 +285,7 @@ export class SystemBattle {
         id: `${this.config.id}:${site}`, name: `${this.config.name} — ${s.name}`, scenarioId: this.config.id,
         seed: (this.config.seed * 7919 + index * 104_729 + site.length) | 0, rules: this.config.rules, fleets: [],
         environment: s.environment, maxDuration: Number.MAX_SAFE_INTEGER, perspectiveSide: this.config.perspectiveSide,
-        objective: this.config.description, openEnded: true, worldState: { system_site: site, ...(this.config.features?.[site] ? { system_feature: this.config.features[site] } : {}) },
+        objective: this.config.description, openEnded: true, ...(this.config.ftl ? { ftl: true } : {}), worldState: { system_site: site, ...(this.config.features?.[site] ? { system_feature: this.config.features[site] } : {}) },
       }, this.names);
       this.sims.set(site, sim);
     }

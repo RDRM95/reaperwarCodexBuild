@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { collectLimbs } from '@/rendering/breakup';
 import { deathDuration, deathPlan } from '@/rendering/deathSequence';
 import {
-  DAMAGE_LEVELS, WOUNDS_AT_LEVEL, damageLevel, damageLook, destructionPlan, keeps, otherSide, sectionShape, woundWidth,
+  BURN_THROUGH_MOST, DAMAGE_LEVELS, WOUNDS_AT_LEVEL, damageLevel, damageLook, destructionPlan, keeps, otherSide, sectionShape, woundWidth,
   type DeathCause, type DestructionStyle, type HullBox, type V3,
 } from '@/rendering/destruction';
 import { MAX_WOUNDS, addWound, coolWounds, copyHullDamage, createHullDamage, damageHull, isPlating, woundCount } from '@/rendering/hullDamage';
@@ -522,5 +522,23 @@ describe('hull plating', () => {
     const plain = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
     damageHull(new THREE.Group().add(plain), damage);
     expect((plain.material as THREE.Material).customProgramCacheKey()).not.toContain(PLATING_KEY);
+  });
+});
+
+describe('a hull is burnt through only at its core, and only a little of it', () => {
+  it('no death but a nuclear one opens more than a seventh of the hull to the far side', () => {
+    // The owner, 21 Dec 2026: "reapers and ships still have hollow holes you can see through, only core penetrating
+    // shot and heavy damage should show entry and exit wounds". Burn-through was up to half a hull's length.
+    const roles = ['frigate', 'cruiser', 'dreadnought', 'carrier', 'reaper_destroyer', 'reaper_capital'];
+    const causes: DeathCause[] = ['kinetic', 'beam', 'blast'];
+    let burnt = 0;
+    for (const role of roles) for (const cause of causes) for (const id of ['a', 'b', 'c', 'd']) {
+      const plan = destructionPlan(role, id, { cause });
+      if (!plan.burn) continue;
+      burnt++;
+      expect(plan.burn.radius, `${role} ${cause}`).toBeLessThanOrEqual(BURN_THROUGH_MOST);
+    }
+    expect(burnt).toBeGreaterThan(6);
+    expect(destructionPlan('cruiser', 'v', { cause: 'nuclear' }).burn!.radius).toBeGreaterThan(BURN_THROUGH_MOST);
   });
 });

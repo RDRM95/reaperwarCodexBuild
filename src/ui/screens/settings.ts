@@ -63,6 +63,11 @@ export function renderSettings(app: App): HTMLElement {
           p.reaperOculus = (e.target as HTMLSelectElement).value as OculusSetting;
           void app.savePrefs();
         } }, (Object.keys(OCULUS_LABELS) as OculusSetting[]).map(k => el('option', { value: k, selected: (p.reaperOculus ?? OCULUS_DEFAULT) === k }, OCULUS_LABELS[k])))]),
+        el('label', { class: 'field' }, ['FTL in battle', el('select', { 'data-action': 'battle-ftl', onchange: (e: Event) => {
+          p.battleFtl = (e.target as HTMLSelectElement).value !== 'off';
+          void app.savePrefs();
+        } }, [el('option', { value: 'on', selected: p.battleFtl !== false }, 'On: fleets can jump to close the distance'), el('option', { value: 'off', selected: p.battleFtl === false }, 'Off: every fleet closes at sublight')])]),
+        el('p', { class: 'dim', style: { fontSize: '12px' } }, 'With it on, a fleet a long way from the enemy can cross the distance in one jump (J) and arrive in formation just outside the enemy\'s guns; the enemy does the same after twelve seconds. Applies to the next battle; a replay keeps what its battle had.'),
         el('p', { class: 'dim', style: { fontSize: '12px' } }, 'The fighters the Reapers launch in a battle you start: from each capital ship and Collector cruiser, up to 160 in a fleet. Applies to the next battle; a replay keeps what its battle had.'),
         el('label', { class: 'field' }, ['Level of detail', el('select', { onchange: (e: Event) => {
           p.graphics.lod = (e.target as HTMLSelectElement).value === 'on';

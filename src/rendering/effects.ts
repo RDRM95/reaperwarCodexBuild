@@ -64,6 +64,8 @@ const MAX_FRAGMENTS = 700;
  */
 /** A round of this calibre (its damage) or more leaves a wake; its length in lengths of the round; and the blue of a mass effect field. */
 export const WAKE_CALIBRE = 120, WAKE_LENGTHS = 7, EEZO_BLUE = 0x4f9dff;
+/** Seconds over which a round at the end of its flight thins to nothing. */
+export const ROUND_FADE_SECONDS = 0.35;
 
 export function railStreak(full: number, speed: number, ttl: number | undefined, weapon: { range?: number; projectileSpeed?: number }): number {
   if (ttl === undefined || !weapon.range || !weapon.projectileSpeed) return full;
@@ -102,7 +104,11 @@ export type BeamLook = 'thanix' | 'reaper_beam' | 'collector' | 'energy_projecto
 /** A beam to draw. `age` and `left` (seconds since it began, seconds of it remaining) shape an energy projector's; `serial` tells one pulse laser from the next. */
 export interface BeamDraw { start: THREE.Vector3; end: THREE.Vector3; kind: BeamLook; intensity: number; age?: number; left?: number; serial?: number;
   /** The beam strikes nothing where it ends (it goes on past): no splash is drawn there. */
-  open?: boolean }
+  open?: boolean;
+  /** It thins to nothing over its last quarter: a stream going off into space. */
+  taper?: boolean;
+  /** No light at where it starts: the stream has left the gun and this is the last of it on its way. */
+  loose?: boolean }
 
 /** Slugs of brighter metal drawn running down a Reaper's stream at once, and how many times a second each runs its length. */
 export const STREAM_SLUGS = 5, STREAM_RUNS = 2.4;
@@ -133,6 +139,8 @@ function scatter(n: number): number {
 
 /** A colour as the sprite and bar batches take it: linear red, green and blue. */
 type Linear = readonly [number, number, number];
+/** The light of a mass effect drive at a jump: the blue-white of the games' relay and FTL flashes. */
+const FTL_LIGHT: Linear = [0.42, 0.72, 1];
 function linear(hex: number): Linear {
   const c = new THREE.Color().setHex(hex);
   return [c.r, c.g, c.b];
@@ -184,9 +192,18 @@ export class EffectsSystem {
   private readonly tracerDummy = new THREE.Object3D();
 
   // Beams.
-  private readonly beamPool: { core: THREE.Mesh; glow: THREE.Mesh; impact: THREE.Sprite }[] = [];
+  private readonly beamPool: { core: THREE.Mesh; glow: THREE.Mesh; impact: THREE.Sprite; sheath: THREE.Mesh; tip: THREE.Mesh }[] = [];
   private readonly beamGeometry = new THREE.CylinderGeometry(1, 1, 1, 10, 1, true);
   private readonly beamMid = new THREE.Vector3();
+  /** A Reaper stream's sheath, and the point an open stream thins away to (a cone, its point the way the stream goes). */
+  private readonly streamSheathMat = new THREE.ShaderMaterial({
+    // Light, not a tube: brightest where the eye looks through the most of it and gone at its edge.
+    uniforms: { uColour: { value: new THREE.Color(0xc0141c) }, uOpacity: { value: 0.3 } },
+    vertexShader: 'varying vec3 vN; varying vec3 vV; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
+    fragmentShader: 'uniform vec3 uColour; uniform float uOpacity; varying vec3 vN; varying vec3 vV; void main() { float f = abs(dot(normalize(vN), normalize(vV))); gl_FragColor = vec4(uColour * uOpacity * f * f * f, 1.0); }',
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.FrontSide,
+  });
+  private readonly streamTipGeometry = new THREE.ConeGeometry(1, 1, 10, 1, true).rotateX(Math.PI / 2);
   private readonly beamCoreMatReaper = new THREE.MeshBasicMaterial({ color: 0xfff0e0, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
   private readonly beamGlowMatReaper = new THREE.MeshBasicMaterial({ color: 0xff1738, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false });
   // The Collectors' particle beam: a hot yellow, as it is seen cutting the first Normandy apart.
@@ -255,7 +272,7 @@ export class EffectsSystem {
   constructor() {
     this.beamGeometry.rotateX(Math.PI / 2);
     const tracerGeo = boltGeometry();
-    // White, tinted for each round: amber for a slug, blue to violet for a round with a blast (see tracerColour).
+    // White, tinted for each round: a pale blue-white for a slug, blue to violet for a round with a blast (see tracerColour).
     const tracerMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
     this.tracerMesh = new THREE.InstancedMesh(tracerGeo, tracerMat, this.tracerMax);
     this.tracerMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -654,7 +671,9 @@ export class EffectsSystem {
         this.tracerDummy.position.addScaledVector(dir, -len / 2);
         this.tracerDummy.updateMatrix();
       }
-      const w = size.width*superHeavy;
+      // A round at the end of its flight thins away over its last third of a second: it does not stop dead.
+      const fade = it.ttl !== undefined ? Math.min(1, Math.max(0, it.ttl) / ROUND_FADE_SECONDS) : 1;
+      const w = size.width*superHeavy*fade;
       this.tracerDummy.scale.set(w, w, len);
       this.tracerDummy.updateMatrix();
       this.tracerMesh.setColorAt(n, this.tracerColour.setHex(tracerColour(it.weapon)));
@@ -732,7 +751,8 @@ export class EffectsSystem {
       const mid = this.beamMid.copy(beam.start).add(beam.end).multiplyScalar(0.5);
       // A Reaper's stream is not steady light: it shivers, and brighter slugs of metal run down it from the gun.
       const stream = beam.kind === 'reaper_beam' && beam.intensity > 0.2;
-      const coreR = (reaper ? 0.09 : 0.05) * beam.intensity * (stream ? 0.86 + 0.14 * Math.sin(this.sigClock * 47 + (beam.serial ?? 0) * 2.1) : 1);
+      // (A stream is half as thick again as the beam it was drawn as: a thing with weight.)
+      const coreR = (stream ? 0.135 : reaper ? 0.09 : 0.05) * beam.intensity * (stream ? 0.86 + 0.14 * Math.sin(this.sigClock * 47 + (beam.serial ?? 0) * 2.1) : 1);
       if (stream) {
         // Each slug is a bar of hotter metal lying along the stream, a twentieth of its length, with a bright head.
         const sx = beam.end.x - beam.start.x, sy = beam.end.y - beam.start.y, sz = beam.end.z - beam.start.z;
@@ -753,6 +773,22 @@ export class EffectsSystem {
       slot.glow.position.copy(mid);
       slot.glow.lookAt(beam.end);
       slot.glow.scale.set(coreR * 3.2, coreR * 3.2, len);
+      // A stream has a dull red sheath about it, a glare at the gun it leaves, and, where it goes off into space,
+      // a point it thins away to.
+      slot.sheath.visible = stream;
+      slot.tip.visible = stream && !!beam.taper;
+      if (stream) {
+        slot.sheath.position.copy(mid);
+        slot.sheath.lookAt(beam.end);
+        slot.sheath.scale.set(coreR * 7.5, coreR * 7.5, len);
+        if (!beam.loose) { this.glow(beam.start.x, beam.start.y, beam.start.z, coreR * 34, STREAM_HOT, 0.9); this.glow(beam.start.x, beam.start.y, beam.start.z, coreR * 13, STREAM_CORE, 1); }
+        if (beam.taper) {
+          const tip = len * 0.3;
+          slot.tip.position.copy(beam.end).addScaledVector(this.beamMid.copy(beam.end).sub(beam.start).normalize(), tip / 2);
+          slot.tip.lookAt(this.beamMid.multiplyScalar(tip).add(slot.tip.position));
+          slot.tip.scale.set(coreR * 3.2, coreR * 3.2, tip);
+        }
+      }
       slot.impact.visible = !beam.open;
       slot.impact.position.copy(beam.end);
       slot.impact.scale.setScalar(coreR * 9);
@@ -764,11 +800,13 @@ export class EffectsSystem {
       slot.core.visible = false;
       slot.glow.visible = false;
       slot.impact.visible = false;
+      slot.sheath.visible = false;
+      slot.tip.visible = false;
     }
   }
 
   /** The beam pool's slot at `index`, made the first time it is asked for. */
-  private beamSlot(index: number): { core: THREE.Mesh; glow: THREE.Mesh; impact: THREE.Sprite } {
+  private beamSlot(index: number): { core: THREE.Mesh; glow: THREE.Mesh; impact: THREE.Sprite; sheath: THREE.Mesh; tip: THREE.Mesh } {
     let slot = this.beamPool[index];
     if (!slot) {
       const core = new THREE.Mesh(this.beamGeometry, this.beamCoreMatReaper);
@@ -779,15 +817,20 @@ export class EffectsSystem {
       }));
       core.frustumCulled = false;
       glow.frustumCulled = false;
-      this.group.add(core, glow, impact);
-      slot = { core, glow, impact };
+      const sheath = new THREE.Mesh(this.beamGeometry, this.streamSheathMat), tip = new THREE.Mesh(this.streamTipGeometry, this.beamGlowMatReaper);
+      sheath.frustumCulled = false; tip.frustumCulled = false; sheath.visible = false; tip.visible = false;
+      this.group.add(core, glow, impact, sheath, tip);
+      slot = { core, glow, impact, sheath, tip };
       this.beamPool.push(slot);
     }
     return slot;
   }
 
   /** Lay a slot's two cylinders from `start` to `end`: a core `radius` across and a glow `spread` times that. */
-  private layBeam(slot: { core: THREE.Mesh; glow: THREE.Mesh }, start: THREE.Vector3, end: THREE.Vector3, radius: number, spread: number, core: THREE.Material, glow: THREE.Material): void {
+  private layBeam(slot: { core: THREE.Mesh; glow: THREE.Mesh; sheath?: THREE.Mesh; tip?: THREE.Mesh }, start: THREE.Vector3, end: THREE.Vector3, radius: number, spread: number, core: THREE.Material, glow: THREE.Material): void {
+    // (A slot a Reaper's stream used last frame may be another weapon's this frame.)
+    if (slot.sheath) slot.sheath.visible = false;
+    if (slot.tip) slot.tip.visible = false;
     const len = start.distanceTo(end), mid = this.beamMid.copy(start).add(end).multiplyScalar(0.5);
     slot.core.material = core; slot.glow.material = glow;
     slot.core.visible = true; slot.core.position.copy(mid); slot.core.lookAt(end); slot.core.scale.set(radius, radius, len);
@@ -802,6 +845,31 @@ export class EffectsSystem {
     this.sigOpen = true;
     this.sigBatch.begin();
     this.barCount = 0;
+  }
+
+  /**
+   * A drive core spinning up for a jump: a blue-white light about the hull that grows and brightens with `k` (0 to 1).
+   * One sprite a hull, in the frame's batch: no object is made.
+   */
+  driveGlow(x: number, y: number, z: number, size: number, k: number): void {
+    this.openSignatures();
+    this.glow(x, y, z, size * (0.35 + 0.7 * k), FTL_LIGHT, 0.12 + 0.38 * k, 1 + 1.4 * k * k);
+  }
+
+  /**
+   * A hull's jump: the streak it leaves from where it was to where it is, a flash at each end, all fading as `k`
+   * falls from 1 to 0 (the streak thins toward the place it left, which goes dark first). One bar and two sprites.
+   */
+  driveStreak(from: THREE.Vector3, to: THREE.Vector3, size: number, k: number): void {
+    this.openSignatures();
+    const dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z, len = Math.hypot(dx, dy, dz);
+    if (len > 1e-6) {
+      // The tail runs in after the ship: what is left of the streak is its forward part.
+      const kept = Math.min(1, k * 1.4), back = len * kept;
+      this.bar(to.x - dx / len * back / 2, to.y - dy / len * back / 2, to.z - dz / len * back / 2, dx / len, dy / len, dz / len, size * (0.05 + 0.2 * k), back, FTL_LIGHT, 0.6 + 2.4 * k * k);
+    }
+    this.glow(to.x, to.y, to.z, size * (0.8 + 2.6 * k), FTL_LIGHT, Math.min(1, 0.2 + k), 1 + 3 * k * k);
+    if (k > 0.5) this.glow(from.x, from.y, from.z, size * 1.6 * (k - 0.5) * 2, FTL_LIGHT, (k - 0.5) * 2, 2);
   }
 
   /** A soft point of light, `size` across at its faint edge. `gain` over 1 is brighter than the colour itself. */

@@ -169,7 +169,8 @@ float hdMelt = 0.0;
   hdGlow = edge * uCutHeat;
   hdChar = max(hdChar, edge * 0.9);
   if (uBurn.w > 0.0) {
-    float d = length(vHullPos - uBurn.xyz) - uBurn.w * (0.78 + 0.44 * n);
+    // (Ragged a little, not a lot: a very ragged edge leaves islands of hull standing in the hole.)
+    float d = length(vHullPos - uBurn.xyz) - uBurn.w * (0.9 + 0.2 * n);
     if (d < 0.0) discard;
     float near = 1.0 - smoothstep(0.0, uBurn.w * 0.3 + uCutEdge, d);
     hdGlow = max(hdGlow, near * uBurnHeat);
@@ -245,7 +246,7 @@ totalEmissiveRadiance += mix(vec3(1.0, 0.24, 0.04), vec3(1.0, 0.86, 0.62), hdGlo
 `;
 
 /** The one program every patched material of a given base material compiles to. */
-const PROGRAM_KEY = 'hull-damage-4';
+const PROGRAM_KEY = 'hull-damage-5';
 
 /**
  * Give a material the hull's damage. The material must be this hull's own (a clone): its shader is changed and it

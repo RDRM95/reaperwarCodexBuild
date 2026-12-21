@@ -9,6 +9,7 @@ export type ToWorker =
   | { type: 'advance'; ticks: number; watchShipId?: string }
   | { type: 'issueOrders'; fleetId: string; patch: Partial<FleetOrders> }
   | { type: 'releasePrimaryVolley'; fleetId: string }
+  | { type: 'orderFleetJump'; fleetId: string }
   | { type: 'orderShipsAttack'; shipIds: string[]; targetId: string }
   | { type: 'orderShips'; shipIds: string[]; order: ShipOrder | null };
 
@@ -52,6 +53,7 @@ export class SimWorkerCore {
         break;
       case 'issueOrders': sim.issueOrders(message.fleetId, message.patch); break;
       case 'releasePrimaryVolley': sim.releasePrimaryVolley(message.fleetId); break;
+      case 'orderFleetJump': sim.orderFleetJump(message.fleetId); break;
       case 'orderShipsAttack': sim.orderShipsAttack(message.shipIds, message.targetId); break;
       case 'orderShips': sim.orderShips(message.shipIds, message.order); break;
     }

@@ -16,7 +16,7 @@ import { RemoteBattle } from '@/simulation/remoteBattle';
 import type { FromWorker } from '@/simulation/simWorkerCore';
 import { BATTLESPACE_SCALE } from '@/simulation/constants';
 import { buildKeysHelp } from './keysHelp';
-import type { BattleConfig, BattleEvent, BattleResult, FleetOrders, ShipOrder, ShipState } from '@/simulation/types';
+import { FORMATION_LABELS, FORMATION_NOTES, type BattleConfig, type BattleEvent, type BattleResult, type FleetOrders, type FormationType, type ShipOrder, type ShipState } from '@/simulation/types';
 import { PRESETS, getPreset } from '@/timelines/presets';
 import { cloneRules, type RuleSet } from '@/timelines/rules';
 import type { ComparisonReport } from '@/scenarios/comparison';
@@ -923,6 +923,54 @@ export class BattleController {
       + (withShip ? ' · W/S A/D R/F · X STOP · C RELEASE' : ' · CAMERA KEYS ACTIVE (0: CHASE, 9: BRIDGE)');
   }
 
+  /** F, Shift+F: the player's fleets take the next formation of the list, or the one before. */
+  stepFormation(by: 1 | -1): void {
+    const first = this.playerFleetIds.map((id) => this.sim.fleets.get(id)).find((f) => f);
+    if (!first) return;
+    const all = Object.keys(FORMATION_LABELS) as FormationType[];
+    const next = all[(all.indexOf(first.orders.formation) + by + all.length) % all.length];
+    this.order({ formation: next });
+    this.hud.toast(`FORMATION: ${FORMATION_LABELS[next].toUpperCase()} — ${FORMATION_NOTES[next]}`);
+  }
+
+  /** Whether the player has answered the question of how to close with the enemy (the HUD asks it once a battle). */
+  approachChosen = false;
+
+  /** What the player's drives can do now: the longest jump on offer, a jump spinning up, or the time until one is charged. */
+  jumpStatus(): { offer?: number; spinning?: number; charging?: number } {
+    let offer: number | undefined, spinning: number | undefined, charging: number | undefined;
+    for (const id of this.playerFleetIds) {
+      const fleet = this.sim.fleets.get(id);
+      if (!fleet) continue;
+      if (fleet.jumpAt !== undefined) spinning = Math.max(spinning ?? 0, fleet.jumpAt - this.sim.time);
+      else if (fleet.jumpDistance !== undefined) offer = Math.max(offer ?? 0, fleet.jumpDistance);
+      else if ((fleet.jumpReadyAt ?? 0) > this.sim.time) charging = Math.max(charging ?? 0, fleet.jumpReadyAt! - this.sim.time);
+    }
+    return { offer, spinning, charging };
+  }
+
+  /** J: every fleet of the player's that has a jump worth making spins up its drive. */
+  jumpFleets(): void {
+    if (this.sim.finished) return;
+    this.approachChosen = true;
+    let ordered = 0;
+    for (const id of this.playerFleetIds) if (this.sim.orderFleetJump(id)) ordered++;
+    if (ordered) this.app.playUi('ui_confirm');
+    else {
+      const status = this.jumpStatus();
+      this.hud.toast(status.spinning !== undefined ? 'DRIVES ALREADY SPINNING UP' : status.charging !== undefined ? `DRIVES CHARGING: ${Math.ceil(status.charging)} S` : this.sim.config.ftl ? 'NO JUMP WORTH MAKING: THE ENEMY IS CLOSE' : 'FTL IN BATTLE IS TURNED OFF');
+    }
+    this.hud.refresh();
+  }
+
+  /** The player's answer to the approach question other than a jump: carry on at sublight, or hold and form up. */
+  chooseApproach(choice: 'sublight' | 'hold'): void {
+    this.approachChosen = true;
+    if (choice === 'hold') this.order({ order: 'hold_formation' });
+    else { this.app.playUi('ui_confirm'); this.hud.toast('CLOSING AT SUBLIGHT'); }
+    this.hud.refresh();
+  }
+
   /** L: arm the long rails. The next left-click on the battle is the point their line is laid through. */
   armRailLine(): void {
     const rails = this.railShips();
@@ -1098,6 +1146,23 @@ export class BattleController {
         audio.play(cue.atKill, d, cue.intensity, side(e.pos));
         break;
       }
+      case 'ftl_spin_up': {
+        const fleet = this.sim.fleets.get(e.fleetId);
+        if (fleet) audio.play('ftl_charge', dist(fleet.anchor), 0.9, side(fleet.anchor), 4);
+        if (fleet?.spec.playerControlled) this.hud.toast(`${fleet.spec.name.toUpperCase()}: DRIVES SPINNING UP`);
+        break;
+      }
+      case 'ftl_leave': {
+        const fleet = this.sim.fleets.get(e.fleetId);
+        if (fleet) audio.play('ftl_jump', dist(fleet.anchor), 0.9, side(fleet.anchor));
+        break;
+      }
+      case 'ftl_jump': {
+        const fleet = this.sim.fleets.get(e.fleetId);
+        if (fleet) audio.play('ftl_jump', dist(fleet.anchor), 1, side(fleet.anchor));
+        if (fleet) this.hud.toast(fleet.spec.playerControlled ? `${fleet.spec.name.toUpperCase()}: JUMP COMPLETE` : `${fleet.spec.name.toUpperCase()} HAS JUMPED IN`);
+        break;
+      }
       case 'reinforcement_arrival':
         audio.play('alert');
         this.hud.toast('REINFORCEMENTS DETECTED');
@@ -1145,6 +1210,8 @@ export class BattleController {
       while (this.accumulator >= SIM_DT) {
         if (this.system) this.system.battle.step(); else this.sim.step();
         this.accumulator -= SIM_DT;
+        // A fleet here that is leaving for another place is seen to spin its drives up.
+        if (this.system) for (const fleet of this.system.battle.fleetsAt(this.system.site)) { const w = fleet.where; if (w.state === 'present' && w.leaveAt !== undefined) this.view.spinUp(w.simFleetId, w.leaveAt - this.system.battle.time); }
         // The system battle is over: the map says how it went.
         if (this.system?.battle.result && !this.systemEndShown) { this.systemEndShown = true; this.app.toggleSystemMap(true); }
         if (performance.now() >= budgetEnd) {
@@ -1525,6 +1592,12 @@ export class BattleController {
       case 'l':
         if (!e.repeat) this.armRailLine();
         break;
+      case 'j':
+        if (!e.repeat) this.jumpFleets();
+        break;
+      case 'f':
+        if (!e.repeat) this.stepFormation(e.shiftKey ? -1 : 1);
+        break;
       case 'm':
         if (!e.repeat) this.toggleSensors();
         break;
@@ -1865,6 +1938,8 @@ export class App {
     if (!opts.system) this.endSystem();
     // A replay is the battle that was fought: it keeps the Oculus that battle had.
     if (!opts.replay && !opts.system) config = withOculus(config, this.prefs.reaperOculus ?? OCULUS_DEFAULT);
+    // Fleets may jump inside a battle started from the game, unless the player has turned it off (a replay keeps what its battle had).
+    if (!opts.replay && !opts.system && this.prefs.battleFtl !== false) config = { ...config, ftl: true };
     clear(this.ui);
     this.screen = 'battle';
     this.canvas.style.visibility = 'visible';
@@ -1888,6 +1963,7 @@ export class App {
     // The Reapers fly Oculus as the player has set, as in any battle started from the game.
     const each = OCULUS_PER_SHIP[this.prefs.reaperOculus ?? OCULUS_DEFAULT];
     if (each !== undefined) config = { ...config, fleets: config.fleets.map((f) => (f.faction === 'reaper' && f.oculus === undefined ? { ...f, oculus: each } : f)) };
+    if (this.prefs.battleFtl !== false) config = { ...config, ftl: true };
     const system = new SystemBattle(config);
     this.system = system;
     this.systemMap = new SystemMap(system, {

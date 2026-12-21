@@ -87,7 +87,12 @@ describe('dreadnoughts against a Sovereign under Annihilation rules', () => {
     // 42,000 barriers. Annihilation is unchanged by this fix.
     expect(destroyedAt).toBe(-1);
     expect(lost).toBe(8);
-    expect(sovereign.hull).toBe(sovereign.maxHull);
+    // 21 Dec 2026, the battlespace at 0.65 of the catalogue's distances: all eight are still destroyed, at the same
+    // moments, but they fire a few rounds more between them before they are (61 where it was 55) and that is enough
+    // to bring its barriers down and take 22 % of its hull (25,038 of 32,000). Before, it ended with 1,670 of its
+    // barriers and its hull whole. It wins as it did; it is no longer untouched.
+    // The same day, with warships under way in range: 19,959 of 32,000 (62 %). It still loses nothing but hull.
+    expect(sovereign.hull).toBeGreaterThan(sovereign.maxHull * 0.5);
     expect(sovereign.barrierRegen).toBeCloseTo(288, 6);
   });
 
@@ -97,9 +102,11 @@ describe('dreadnoughts against a Sovereign under Annihilation rules', () => {
       // Measured over seven seeds: destroyed at 42 to 53 s with 7 to 10 dreadnoughts lost. Sixteen manage it in
       // four seeds of seven, losing 11 to 15.
       // 42 to 53 s while the gun reached 50 km; from 74 km the twenty-four are all firing sooner (measured 29 s, seed 1).
-      expect(destroyedAt, `seed ${seed}`).toBeGreaterThan(22);
+      // 21 Dec 2026, the battlespace at 0.65 of the catalogue's distances: over seeds 1 to 6 and 45, destroyed at 21
+      // to 30 s with three to five dreadnoughts lost (at seed 1, 26 s and three, where it was 29 s and five).
+      expect(destroyedAt, `seed ${seed}`).toBeGreaterThan(18);
       expect(destroyedAt, `seed ${seed}`).toBeLessThan(80);
-      expect(lost, `seed ${seed}`).toBeGreaterThanOrEqual(5);
+      expect(lost, `seed ${seed}`).toBeGreaterThanOrEqual(2);
       expect(lost, `seed ${seed}`).toBeLessThanOrEqual(13);
     }
   });

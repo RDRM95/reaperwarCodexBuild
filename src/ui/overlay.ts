@@ -134,7 +134,10 @@ export class TacticalOverlay {
     this.fleetMarks.length = 0;
     if (!this.visible) return;
     const sim = view.sim;
-    const fleets = summariseFleetLabels(sim.ships);
+    // Labels are put where the ships are drawn this frame, not where the simulation's last step left them: the
+    // simulation steps twenty times a second and the picture is drawn sixty, so a label placed by the steps shook
+    // against a hull (and a camera following it) that moved between them.
+    const fleets = summariseFleetLabels(sim.ships, (ship) => view.drawn(ship));
     const liveShips = fleets.reduce((total, fleet) => total + fleet.count, 0);
     this.resolvedDetail = resolveOverlayDetail(this.detail, this.resolvedDetail, liveShips);
     this.drawStats.mode = this.resolvedDetail; this.drawStats.liveShips = liveShips;
@@ -153,7 +156,7 @@ export class TacticalOverlay {
     const projectShip = (ship: ShipState) => {
       if (projectionCache.has(ship.id)) return projectionCache.get(ship.id);
       this.drawStats.shipProjections++; this.drawStats.projections++;
-      const point = view.project(ship.pos, w, h); projectionCache.set(ship.id, point);
+      const point = view.project(view.drawn(ship), w, h); projectionCache.set(ship.id, point);
       return point;
     };
     const command = mode === 'command';
@@ -675,7 +678,7 @@ export class TacticalOverlay {
     for (const order of this.orders) {
       const ship = view.sim.getShip(order.shipId);
       if (!ship || !ship.alive || ship.escaped) continue;
-      const from = view.project(ship.pos, w, h);
+      const from = view.project(view.drawn(ship), w, h);
       if (!from) continue;
       const colour = ORDER_COLOURS[order.kind];
       ctx.strokeStyle = colour; ctx.fillStyle = colour;

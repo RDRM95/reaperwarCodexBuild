@@ -2,8 +2,8 @@ import { withTunedDestroyers } from './helpers/tunedDestroyers';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { Rng } from '@/core/rng';
-import { CAMERA_MOVES, CameraRig, MOVE_TRAVEL, travel, type CameraSubject, type CinematicFrame, type ShotMove } from '@/rendering/cameras';
-import { KILL_WATCH_HULL, planShot, type ShotMemory, type ShotPlan } from '@/rendering/director';
+import { CAMERA_MOVES, CameraRig, MOVE_TRAVEL, travel, type CameraSubject, type CinematicFrame, type ShotMove, FRAME_SAFE, keepInPicture } from '@/rendering/cameras';
+import { KILL_WATCH_HULL, STEEP_PAIR, planShot, steadyMove, type ShotMemory, type ShotPlan } from '@/rendering/director';
 import { buildScenario } from '@/scenarios';
 import { BattleSimulation } from '@/simulation/battle';
 
@@ -299,7 +299,8 @@ describe('the director', () => {
     });
     expect(fighting.length).toBeGreaterThan(3);
     const before = sequence(sim, 13, 300).filter(p => p.kind === 'kill').length;
-    const killer = fighting[0], victim = byId.get(killer.targetId!)!;
+    // (One whose target is not near death already: at some moments of a battle the first of them is.)
+    const killer = fighting.find(s => { const t = byId.get(s.targetId!)!; return t.hull > t.maxHull * KILL_WATCH_HULL; }) ?? fighting[0], victim = byId.get(killer.targetId!)!;
     victim.hull = victim.maxHull * 0.1;
     const plans = sequence(sim, 13, 300);
     const kills = plans.filter(p => p.kind === 'kill');
@@ -318,5 +319,66 @@ describe('the director', () => {
     // Measured 0.20 (18 of 90) since the fleets open from long range; it was a little over.
     expect(wide / plans.length).toBeGreaterThan(0.15);
     expect(wide / plans.length).toBeLessThan(0.5);
+  });
+});
+
+describe('a pair one above the other', () => {
+  it('is given an arc: a rise, a push or a pull would lose one of them', () => {
+    // 21 Dec 2026, in the larger battlespace: a Reaper destroyer 164 units above the cruiser it fought, 177 away,
+    // left the top of the picture for the last third of a rise (one battle in a hundred, and once on the checks).
+    const from = { x: 0, y: 16.4, z: 0 }, below = { x: 3, y: 0, z: 6 }, level = { x: 30, y: 2, z: 10 };
+    for (const kind of ['rise', 'push', 'pull'] as const) {
+      expect(steadyMove(kind, from, below), kind).toBe('arc');
+      expect(steadyMove(kind, below, from), kind).toBe('arc');
+      expect(steadyMove(kind, from, level), kind).toBe(kind);
+      // A shot of one hull has no pair to lose.
+      expect(steadyMove(kind, from), kind).toBe(kind);
+    }
+    expect(steadyMove('arc', from, below)).toBe('arc');
+    expect(steadyMove('flyby', from, below)).toBe('flyby');
+    // The line between them at just under and just over thirty degrees.
+    const at = (rise: number) => ({ x: Math.sqrt(1 - rise * rise) * 10, y: rise * 10, z: 0 });
+    expect(steadyMove('rise', { x: 0, y: 0, z: 0 }, at(STEEP_PAIR - 0.02))).toBe('rise');
+    expect(steadyMove('rise', { x: 0, y: 0, z: 0 }, at(STEEP_PAIR + 0.02))).toBe('arc');
+    expect(steadyMove('rise', from, from)).toBe('rise');
+  });
+});
+
+describe('whatever the framing, what a shot is of is in the picture', () => {
+  const project = (position: THREE.Vector3, look: THREE.Vector3, subject: THREE.Vector3, fov = 50, aspect = 16 / 9) => {
+    const cam = new THREE.PerspectiveCamera(fov, aspect, 0.1, 1e6);
+    cam.position.copy(position); cam.lookAt(look); cam.updateMatrixWorld(true); cam.updateProjectionMatrix();
+    return subject.clone().project(cam);
+  };
+  it('leaves a well-framed shot alone', () => {
+    const position = new THREE.Vector3(0, 30, 200), look = new THREE.Vector3(0, 0, 0), was = position.clone();
+    expect(keepInPicture(position, look, [new THREE.Vector3(-40, 0, 0), new THREE.Vector3(40, 5, 0)], 50, 16 / 9)).toBe(1);
+    expect(position.equals(was)).toBe(true);
+  });
+  it('stands back until a pair one above the other, an over-the-shoulder hull at the lens, and a hull behind the camera are all inside it', () => {
+    const cases: { position: THREE.Vector3; look: THREE.Vector3; subjects: THREE.Vector3[] }[] = [
+      // The pair the checks caught: 164 units of height in 177, taken from beside the upper one.
+      { position: new THREE.Vector3(20, 170, 30), look: new THREE.Vector3(30, 0, 60), subjects: [new THREE.Vector3(0, 164, 0), new THREE.Vector3(30, 0, 60)] },
+      // Close over a hull's shoulder, the hull off the side of the picture.
+      { position: new THREE.Vector3(0, 2, 0), look: new THREE.Vector3(0, 0, -200), subjects: [new THREE.Vector3(9, 0, -6), new THREE.Vector3(0, 0, -200)] },
+      // One subject behind the lens.
+      { position: new THREE.Vector3(0, 10, 0), look: new THREE.Vector3(0, 0, -100), subjects: [new THREE.Vector3(5, 0, 30), new THREE.Vector3(0, 0, -100)] },
+      // Wide apart, seen from too near.
+      { position: new THREE.Vector3(0, 20, 60), look: new THREE.Vector3(0, 0, 0), subjects: [new THREE.Vector3(-150, 0, 0), new THREE.Vector3(150, 40, 0)] },
+    ];
+    for (const [i, c] of cases.entries()) {
+      const before = c.subjects.map((s) => project(c.position, c.look, s));
+      expect(before.some((q) => q.z >= 1 || Math.max(Math.abs(q.x), Math.abs(q.y)) > 1), `case ${i} was out`).toBe(true);
+      const direction = c.position.clone().sub(c.look).normalize();
+      const stood = keepInPicture(c.position, c.look, c.subjects, 50, 16 / 9);
+      expect(stood, `case ${i}`).toBeGreaterThan(1);
+      // It went straight back from what it looks at, and no further than it needed by more than a step.
+      expect(c.position.clone().sub(c.look).normalize().distanceTo(direction)).toBeLessThan(1e-6);
+      for (const s of c.subjects) {
+        const q = project(c.position, c.look, s);
+        expect(q.z, `case ${i}`).toBeLessThan(1);
+        expect(Math.max(Math.abs(q.x), Math.abs(q.y)), `case ${i}`).toBeLessThanOrEqual(FRAME_SAFE + 1e-6);
+      }
+    }
   });
 });

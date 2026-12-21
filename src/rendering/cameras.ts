@@ -141,6 +141,51 @@ export function travel(position: THREE.Vector3, look: THREE.Vector3, move: ShotM
   position.copy(about).add(offset);
 }
 const UP = new THREE.Vector3(0, 1, 0);
+
+/** How far from the middle of the picture a subject of a directed shot may be, as a share of the way to its edge, before the camera gives ground. */
+export const FRAME_SAFE = 0.88;
+const KEEP_F = new THREE.Vector3(), KEEP_R = new THREE.Vector3(), KEEP_U = new THREE.Vector3(), KEEP_V = new THREE.Vector3();
+
+/**
+ * Keep the subjects of a shot in the picture: if any of them would be drawn beyond `safe` of the way to an edge,
+ * or behind the camera, the camera is stood further back from what it looks at until none is. Returns how many
+ * times further back it was stood (1: it was not moved).
+ *
+ * Every framing in the cinematic camera is a rule for where to stand, and each has a pair it does not suit: two
+ * hulls one above the other, an over-the-shoulder shot swung round a hull close to the lens. In the larger
+ * battlespace of 21 Dec 2026 the director lost a hull from the picture in a battle or two of a hundred. This is
+ * the last word after any of those rules: whatever the framing and the move, what the shot is of is in it.
+ *
+ * `fov` is the whole vertical field of view in degrees; `position` is moved in place.
+ */
+export function keepInPicture(position: THREE.Vector3, look: THREE.Vector3, subjects: readonly THREE.Vector3[], fov: number, aspect: number, safe = FRAME_SAFE): number {
+  const tanV = Math.tan(THREE.MathUtils.degToRad(fov) / 2), tanH = tanV * aspect;
+  let stood = 1;
+  for (let tries = 0; tries < 10; tries++) {
+    KEEP_F.copy(look).sub(position);
+    const reach = KEEP_F.length();
+    if (reach < 1e-6) return stood;
+    KEEP_F.multiplyScalar(1 / reach);
+    KEEP_R.crossVectors(KEEP_F, UP);
+    if (KEEP_R.lengthSq() < 1e-9) KEEP_R.set(1, 0, 0);
+    KEEP_R.normalize();
+    KEEP_U.crossVectors(KEEP_R, KEEP_F);
+    let worst = 0, behind = false;
+    for (const subject of subjects) {
+      KEEP_V.copy(subject).sub(position);
+      const depth = KEEP_V.dot(KEEP_F);
+      if (depth <= reach * 1e-3) { behind = true; continue; }
+      worst = Math.max(worst, Math.abs(KEEP_V.dot(KEEP_R)) / (depth * tanH), Math.abs(KEEP_V.dot(KEEP_U)) / (depth * tanV));
+    }
+    if (!behind && worst <= safe) return stood;
+    // A subject at about the distance of what is looked at comes in as the camera goes out, in proportion; one
+    // nearer the lens than that comes in faster. A step is never more than a third further.
+    const step = behind ? 1.3 : Math.min(1.3, Math.max(1.03, worst / safe));
+    position.sub(look).multiplyScalar(step).add(look);
+    stood *= step;
+  }
+  return stood;
+}
 /** How fast the picture's up follows the hull's in a seat, and the head its glance (each a rate a second). */
 const SEAT_ROLL_RATE = 3.5;
 const GLANCE_RATE = 9;
@@ -175,6 +220,8 @@ export interface OrbitFraming { focus: THREE.Vector3; distance: number; pitch: n
 export const glideEase = (t: number): number => { const c = THREE.MathUtils.clamp(t, 0, 1); return c * c * c * (c * (c * 6 - 15) + 10); };
 
 export class CameraRig {
+  /** The size of the hull the cockpit camera is seated in, in the picture's units: what its near plane is measured by. */
+  private seatSize = 1;
   readonly camera: THREE.PerspectiveCamera;
   mode: CameraMode = 'tactical';
   /** Optical magnification never changes simulation, targeting or camera mount. */
@@ -460,6 +507,7 @@ export class CameraRig {
         // under the keel of one drawn rolled over.
         const frame = hullFrame(s.heading, s.up);
         const seat = s.seat ?? { forward: 0.2, up: 0.085 };
+        this.seatSize = s.size;
         this.desiredPos.copy(s.position).addScaledVector(s.heading, s.size * seat.forward).addScaledVector(frame.up, s.size * seat.up);
         // The picture's up follows the hull's. It is eased, so a hull whose drawn roll swings as it comes about
         // turns the picture over a second, not in a frame; in a new seat it is right at once.
@@ -600,6 +648,8 @@ export class CameraRig {
         }
         const pivot = this.pivot.copy(this.desiredLook);
         travel(this.desiredPos, this.desiredLook, c.move, c.age, foreground ? this.foreground : this.desiredLook);
+        // Whatever the framing and the move made of it, what the shot is of is in the picture.
+        keepInPicture(this.desiredPos, this.desiredLook, to && !c.group ? [from.position, to.position] : [from.position], cam.fov, cam.aspect);
         return this.apply(dt, false, { id: `shot-${c.shot ?? 0}`, position: pivot, velocity: from.velocity, heading: from.heading, size: from.size }, cut);
       }
       case 'free': {
@@ -693,7 +743,11 @@ export class CameraRig {
     const d = cam.position.distanceTo(this.currentLook);
     // The Reaper view rides on its own hull, a few tenths of a unit from it on a destroyer: it needs a near plane to
     // match, or the hull it rides on is cut away.
-    cam.near = this.mode === 'gunnery' || this.mode === 'cockpit' ? 0.02 : this.mode === 'reaper' ? THREE.MathUtils.clamp(d * 0.002, 0.03, 0.2) : THREE.MathUtils.clamp(d * 0.002, 0.2, 50);
+    // A seat in a fighter is two metres over its fuselage, and 0.02 of a unit is two metres: everything the pilot
+    // would see of his own craft was cut away, and he looked into it (the owner, 21 Dec 2026: "clipping on cockpit
+    // view of fighters"). The near plane is now a fiftieth of the hull's length, at most what it was.
+    const seatNear = this.mode === 'cockpit' ? THREE.MathUtils.clamp(this.seatSize * 0.02, 0.0015, 0.02) : 0.02;
+    cam.near = this.mode === 'gunnery' || this.mode === 'cockpit' ? seatNear : this.mode === 'reaper' ? THREE.MathUtils.clamp(d * 0.002, 0.03, 0.2) : THREE.MathUtils.clamp(d * 0.002, 0.2, 50);
     // The far plane keeps its 600,000 units and moves out with the camera past that: pulled back to hold fleets a
     // long way apart, the camera must still see the plane it is looking at and what is on the far side of it.
     cam.far = Math.max(600_000, d * 24);

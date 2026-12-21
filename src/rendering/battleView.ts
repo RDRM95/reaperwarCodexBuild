@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Rng } from '@/core/rng';
-import { cinematicWing, planShot, type ShotKind } from './director';
+import { cinematicWing, planShot, steadyMove, type ShotKind } from './director';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { BattleLike } from '@/simulation/battleLike';
 import { SIM_DT } from '@/simulation/battle';
@@ -112,6 +112,19 @@ const SURFACE_CASTS_A_FRAME = 4;
 /** A blow counts as what killed a hull if it fell this many seconds or fewer before the hull died. */
 const FATAL_BLOW_SECONDS = 1.2;
 
+/**
+ * A Reaper's stream as matter on its way (the owner, 21 Dec 2026: "its the cadence and weight of it, still a bit too
+ * light and laser like ... also when beams miss they stop dead, need missed shots to trail off"). Seconds its head
+ * takes to run out from the gun when it fires, and its tail to run out after the gun stops; how many times the
+ * gun's useful reach a stream that strikes nothing goes on for; and the surge it comes with (so much brighter and
+ * thicker at first, settling over so many seconds).
+ */
+export const STREAM_TRAVEL = 0.3, STREAM_FAR = 2.4, STREAM_SURGE = 0.45, STREAM_SURGE_SECONDS = 0.5;
+/** Seconds the streak of a jump is seen for, and the most hulls of one jump that are given one (the largest fleets are hundreds). */
+export const FTL_STREAK_SECONDS = 0.9, FTL_STREAKS = 160;
+/** Explosions walked down a hull that a Reaper's main gun has cut down, before the last and largest. */
+export const STREAM_KILL_BLASTS = 6;
+
 export class BattleView {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -126,6 +139,17 @@ export class BattleView {
   private readonly frustumMatrix = new THREE.Matrix4();
   private readonly sphere = new THREE.Sphere();
   readonly visuals = new Map<string, ShipVisual>();
+  private readonly drawnAt = { x: 0, y: 0, z: 0 };
+  /**
+   * Where a ship is drawn this frame, in the simulation's units: between its last two steps, by how far the frame
+   * is between them. What is laid over the picture (a label, a marker) goes here and not at `ship.pos`. The object
+   * returned is reused by the next call.
+   */
+  drawn(ship: { pos: { x: number; y: number; z: number }; prevPos?: { x: number; y: number; z: number } }): { x: number; y: number; z: number } {
+    const p = ship.prevPos ?? ship.pos, a = this.alpha, out = this.drawnAt;
+    out.x = p.x + (ship.pos.x - p.x) * a; out.y = p.y + (ship.pos.y - p.y) * a; out.z = p.z + (ship.pos.z - p.z) * a;
+    return out;
+  }
   /** Rounds whose near miss has been drawn, so that each is drawn once. */
   private readonly glanced = new Set<number>();
   /** Near misses drawn so far (for tests and QA). */
@@ -160,7 +184,47 @@ export class BattleView {
   private readonly glancePoint = new THREE.Vector3();
 
   /** Each Reaper main gun's shot in progress: the line its stream is walked along, fixed in space when it fired. */
-  private readonly sweeps = new Map<string, { remaining: number; from: THREE.Vector3; to: THREE.Vector3 }>();
+  private readonly sweeps = new Map<string, { remaining: number; from: THREE.Vector3; to: THREE.Vector3;
+    /** As it was last drawn, and when (battle seconds): what is left of it runs out from there when the gun stops. */
+    seen: number; start: THREE.Vector3; end: THREE.Vector3; open: boolean; intensity: number }>();
+  private readonly driveSpin = new Map<string, { from: number; at: number }>();
+  private readonly driveStreaks: { from: THREE.Vector3; to: THREE.Vector3; size: number; born: number; shipId: string }[] = [];
+  /** A fleet's drives are spinning up and it goes in `seconds`: shown as in a jump inside the battle (called while it is so). */
+  spinUp(fleetId: string, seconds: number): void {
+    const spin = this.driveSpin.get(fleetId), at = this.sim.time + Math.max(0, seconds);
+    if (spin) spin.at = at; else this.driveSpin.set(fleetId, { from: this.sim.time, at });
+  }
+  /** Fleet jumps drawn so far (for tests and QA). */
+  jumpsDrawn = 0;
+  private readonly cutBlasts: { at: number; pos: THREE.Vector3; size: number; drift: THREE.Vector3; last?: boolean }[] = [];
+  /** Ships a Reaper's main gun has cut down with this effect (for tests and QA). */
+  streamKills = 0;
+
+  /**
+   * A Reaper's main gun destroys most ships it reaches in one shot (the owner, 21 Dec 2026: "reapers can one shot
+   * ships, improve and expand effect while maintaining performance"). The stream is walked along the hull; where
+   * the hull dies under it, explosions follow the cut from one end to the other in half a second, and the last, at
+   * the middle, is the large one with a ring of blast. Seven sprites' worth and one ring for each such kill, laid
+   * on top of the ship's own destruction, which is unchanged.
+   */
+  private streamKill(e: { shipId: string; killerId?: string; role: string; pos: { x: number; y: number; z: number } }): void {
+    if (e.role === 'fighter' || !e.killerId) return;
+    const killer = this.sim.getShip(e.killerId), ship = this.sim.getShip(e.shipId);
+    if (!killer || !ship || (killer.role !== 'reaper_capital' && killer.role !== 'reaper_destroyer')) return;
+    if (!killer.weapons.some((w) => w.def.kind === 'reaper_beam' && w.beamRemaining > 0 && w.beamTargetId === ship.id)) return;
+    const length = ship.lengthKm * KM, drift = new THREE.Vector3(ship.vel.x, ship.vel.y, ship.vel.z).multiplyScalar(KM);
+    const centre = new THREE.Vector3(ship.pos.x, ship.pos.y, ship.pos.z).multiplyScalar(KM), along = new THREE.Vector3(ship.heading.x, ship.heading.y, ship.heading.z);
+    const way = this.streamShots % 2 ? 1 : -1, size = Math.max(0.6, length * 0.16);
+    for (let i = 0; i < STREAM_KILL_BLASTS; i++) {
+      const f = i / (STREAM_KILL_BLASTS - 1) - 0.5;
+      this.cutBlasts.push({ at: this.sim.time + 0.08 + (i / STREAM_KILL_BLASTS) * 0.5, pos: centre.clone().addScaledVector(along, way * f * length * 0.8), size: size * (0.7 + 0.5 * Math.abs(Math.sin(i * 2.4))), drift });
+    }
+    this.cutBlasts.push({ at: this.sim.time + 0.66, pos: centre, size, drift, last: true });
+    this.streamKills++;
+  }
+
+  /** Tails drawn so far: frames in which a stream whose gun had stopped was still running out (for tests and QA). */
+  streamTailFrames = 0;
   /** Shots walked so far, and frames in which a stream was off its target's hull (for tests and QA). */
   streamShots = 0;
   streamOpenFrames = 0;
@@ -190,7 +254,7 @@ export class BattleView {
       if (along.lengthSq() < 0.04) along.set(0, 1, 0).addScaledVector(way, -way.y);
       along.normalize();
       const half = (target ? target.radiusKm : 0.4) * KM * 1.2 * (this.streamShots % 2 ? 1 : -1);
-      if (!sweep) { sweep = { remaining: 0, from: new THREE.Vector3(), to: new THREE.Vector3() }; this.sweeps.set(key, sweep); }
+      if (!sweep) { sweep = { remaining: 0, from: new THREE.Vector3(), to: new THREE.Vector3(), seen: -1, start: new THREE.Vector3(), end: new THREE.Vector3(), open: false, intensity: 0 }; this.sweeps.set(key, sweep); }
       sweep.from.copy(end).addScaledVector(along, -half);
       sweep.to.copy(end).addScaledVector(along, half);
       this.streamShots++;
@@ -198,7 +262,8 @@ export class BattleView {
     }
     sweep.remaining = w.beamRemaining;
     const through = (aim: THREE.Vector3): boolean => {
-      end.copy(aim).sub(start).normalize().multiplyScalar(reach).add(start);
+      // On past and out into space, well beyond the reach it is any use at, thinning away: it does not stop dead.
+      end.copy(aim).sub(start).normalize().multiplyScalar(reach * STREAM_FAR).add(start);
       this.streamOpenFrames++;
       return true;
     };
@@ -702,16 +767,73 @@ export class BattleView {
           // A projector resting on bare plating boils it.
           if (kind === 'energy_projector' && w.beamHit && t && t.barriers <= 0 && this.visuals.get(t.id)?.built.group.visible)
             this.effects.projectorBurn(end, start, projectorWeight(w.def.damage), this.tmpD.set(t.vel.x, t.vel.y, t.vel.z).multiplyScalar(KM));
-          const intensity = w.def.id === 'oculus_beam' ? 0.055 : kind === 'energy_projector' ? projectorWeight(w.def.damage) : kind === 'pulse_laser' ? 1 :
-            kind === 'reaper_beam' ? (ship.role === 'reaper_capital' ? 1.3 : 0.7) : kind === 'collector' ? 1.0 : 0.9;
+          let intensity = w.def.id === 'oculus_beam' ? 0.055 : kind === 'energy_projector' ? projectorWeight(w.def.damage) : kind === 'pulse_laser' ? 1 :
+            kind === 'reaper_beam' ? (ship.role === 'reaper_capital' ? 1.5 : 0.9) : kind === 'collector' ? 1.0 : 0.9;
+          let reaches = open, tapers = false;
+          const stream = kind === 'reaper_beam' && w.def.id !== 'oculus_beam' ? this.sweeps.get(`${ship.id}#${w.index}`) : undefined;
+          if (stream) {
+            // The stream is matter on its way: its head takes a moment to run out from the gun, and it comes with
+            // a surge that settles. Until the head is there nothing is struck.
+            const age = (w.def.beamDuration ?? 1.5) - w.beamRemaining;
+            tapers = open;
+            if (age < STREAM_TRAVEL) { end.sub(start).multiplyScalar(Math.max(0.02, age / STREAM_TRAVEL)).add(start); reaches = true; tapers = false; }
+            intensity *= 1 + STREAM_SURGE * Math.max(0, 1 - age / STREAM_SURGE_SECONDS);
+            stream.seen = sim.time; stream.start.copy(start); stream.end.copy(end); stream.open = open; stream.intensity = intensity;
+          }
           // Seen from its own gun camera a beam starts a few tenths of a unit from the lens: at full width it is a
           // wall of light across the picture. The gunner's own beam is drawn narrower (OWN_BEAM_IN_SIGHT).
           const own = this.rig.mode === 'gunnery' && ship.id === (this.gunneryLockedShipId ?? this.followId);
-          beams.push({ start, end, kind, intensity: own ? intensity * OWN_BEAM_IN_SIGHT : intensity, age: (w.def.beamDuration ?? 1.5) - w.beamRemaining, left: w.beamRemaining, serial: w.index, open });
+          beams.push({ start, end, kind, intensity: own ? intensity * OWN_BEAM_IN_SIGHT : intensity, age: (w.def.beamDuration ?? 1.5) - w.beamRemaining, left: w.beamRemaining, serial: w.index, open: reaches, taper: tapers });
         }
       }
     }
+    // A stream whose gun has stopped: what was already on its way runs out, from the gun's end onward, and is gone.
+    for (const sweep of this.sweeps.values()) {
+      const since = sim.time - sweep.seen;
+      if (sweep.seen < 0 || since <= 1e-6 || since > STREAM_TRAVEL) continue;
+      const f = since / STREAM_TRAVEL;
+      const start = new THREE.Vector3().lerpVectors(sweep.start, sweep.end, f);
+      beams.push({ start, end: sweep.end, kind: 'reaper_beam', intensity: sweep.intensity * (1 - 0.35 * f), open: true, taper: sweep.open, loose: true, serial: 0 });
+      this.streamTailFrames++;
+    }
     this.effects.setBeams(beams);
+    // Drives spinning up, and the streaks of jumps just made (ftl.ts). Drawn in the frame's sprite batch.
+    if (this.driveSpin.size) {
+      for (const [fleetId, spin] of this.driveSpin) {
+        if (sim.time > spin.at + 0.5) { this.driveSpin.delete(fleetId); continue; }
+        const k = Math.min(1, Math.max(0, (sim.time - spin.from) / Math.max(0.1, spin.at - spin.from)));
+        let n = 0;
+        for (const ship of sim.ships) {
+          if (ship.fleetId !== fleetId || !ship.alive || ship.escaped || ship.role === 'fighter' || n >= FTL_STREAKS) continue;
+          n++;
+          const p = this.drawn(ship);
+          this.effects.driveGlow(p.x * KM, p.y * KM, p.z * KM, Math.max(1.2, ship.lengthKm * KM) * 0.9, k);
+        }
+      }
+    }
+    if (this.driveStreaks.length) {
+      let kept = 0;
+      for (const streak of this.driveStreaks) {
+        const k = 1 - (sim.time - streak.born) / FTL_STREAK_SECONDS;
+        if (k <= 0) continue;
+        // The hull has flown on since: the streak ends on it.
+        const ship = streak.shipId ? sim.getShip(streak.shipId) : undefined;
+        if (ship?.alive && !ship.escaped) { const p = this.drawn(ship); streak.to.set(p.x * KM, p.y * KM, p.z * KM); }
+        this.effects.driveStreak(streak.from, streak.to, streak.size, k);
+        this.driveStreaks[kept++] = streak;
+      }
+      this.driveStreaks.length = kept;
+    }
+    // Explosions due along a hull a Reaper's gun has just cut down (streamKill).
+    if (this.cutBlasts.length) {
+      let kept = 0;
+      for (const blast of this.cutBlasts) {
+        if (blast.at > sim.time) { this.cutBlasts[kept++] = blast; continue; }
+        if (blast.last) { this.effects.kineticBlast(blast.pos, blast.size * 2.2, 0xff7a3a, blast.drift); this.effects.secondary(blast.pos, blast.size * 1.6, blast.drift); }
+        else this.effects.secondary(blast.pos, blast.size, blast.drift);
+      }
+      this.cutBlasts.length = kept;
+    }
     this.effects.setPointDefence(sim.flashes, KM, this.ownPointDefence(sim).length ? this.skipOwnFlash : undefined);
     this.effects.update(dt);
     // The exposure comes back by itself after a flash has pulled it down: quickly at first, as an iris opens.
@@ -1313,8 +1435,50 @@ export class BattleView {
           this.effects.impact(at, 0, 30, 1, () => undefined, 'warhead');
           break;
         }
+        case 'ftl_spin_up':
+          this.driveSpin.set(e.fleetId, { from: e.t, at: e.at });
+          break;
+        case 'ftl_jump': {
+          this.driveSpin.delete(e.fleetId);
+          let drawn = 0;
+          for (const id of e.shipIds) {
+            const ship = this.sim.getShip(id);
+            if (!ship || ship.role === 'fighter' || drawn >= FTL_STREAKS) continue;
+            drawn++;
+            const to = new THREE.Vector3(ship.pos.x, ship.pos.y, ship.pos.z).multiplyScalar(KM);
+            this.driveStreaks.push({ from: to.clone().sub(new THREE.Vector3(e.delta.x, e.delta.y, e.delta.z).multiplyScalar(KM)), to, size: Math.max(1.2, ship.lengthKm * KM), born: e.t, shipId: id });
+          }
+          this.jumpsDrawn++;
+          break;
+        }
+        case 'ftl_leave': {
+          // A fleet leaving for another place: each hull goes the way it was heading, and what is seen is the flash
+          // where it was and the streak of its going.
+          let drawn = 0;
+          for (const id of e.shipIds) {
+            const ship = this.sim.getShip(id);
+            if (!ship || ship.role === 'fighter' || drawn >= FTL_STREAKS) continue;
+            drawn++;
+            const at = new THREE.Vector3(ship.pos.x, ship.pos.y, ship.pos.z).multiplyScalar(KM);
+            const away = new THREE.Vector3(ship.heading.x, ship.heading.y, ship.heading.z).multiplyScalar(Math.max(60, ship.lengthKm * KM * 10));
+            this.driveStreaks.push({ from: at.clone().add(away), to: at, size: Math.max(1.2, ship.lengthKm * KM), born: e.t, shipId: '' });
+          }
+          this.jumpsDrawn++;
+          break;
+        }
+        case 'ship_deployed': {
+          // A hull that comes into a battle already begun arrives out of a jump: the flash of it, and no streak.
+          const ship = e.t > 0.5 ? this.sim.getShip(e.shipId) : undefined;
+          if (ship && ship.role !== 'fighter' && !ship.carrierId && this.driveStreaks.length < FTL_STREAKS * 2) {
+            const to = new THREE.Vector3(ship.pos.x, ship.pos.y, ship.pos.z).multiplyScalar(KM);
+            const back = new THREE.Vector3(ship.heading.x, ship.heading.y, ship.heading.z).multiplyScalar(-Math.max(40, ship.lengthKm * KM * 6));
+            this.driveStreaks.push({ from: to.clone().add(back), to, size: Math.max(1.2, ship.lengthKm * KM), born: e.t, shipId: e.shipId });
+          }
+          break;
+        }
         case 'ship_destroyed': {
           const v = this.visuals.get(e.shipId);
+          this.streamKill(e);
           // A distant GPU-instanced hull still produces a full explosion when
           // destroyed; only its close-up debris pieces require a hero mesh.
           if (!v) {
@@ -1562,7 +1726,8 @@ export class BattleView {
     const plan = planShot(this.sim.ships, this.directorRng, { fromId: this.cine.fromId, move: this.cine.move?.kind, kind: this.cine.kind, count: this.cineShot++ }, this.timeScale);
     if (!plan) return;
     const members = plan.wide ? cinematicWing(this.sim.ships, plan.fromId) : [];
-    const move: ShotMove = { kind: plan.move, side: plan.side, hold: plan.hold };
+    const pairFrom = this.sim.getShip(plan.fromId), pairTo = plan.toId ? this.sim.getShip(plan.toId) : undefined;
+    const move: ShotMove = { kind: pairFrom ? steadyMove(plan.move, pairFrom.pos, pairTo?.pos) : plan.move, side: plan.side, hold: plan.hold };
     if (plan.move === 'flyby') {
       // The camera stands beside where the hull will be halfway through the shot, a little above its level.
       const subject = this.subjectFor(this.sim.getShip(plan.fromId));

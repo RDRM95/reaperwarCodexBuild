@@ -10,7 +10,12 @@ export type FormationType =
   | 'strike_wedge'
   | 'capital_column'
   | 'fighter_screen'
-  | 'dispersed';
+  | 'dispersed'
+  // Added 21 Dec 2026: four that keep their shape at any size of fleet (formations.ts, assignRuled).
+  | 'wall'
+  | 'echelon'
+  | 'globe'
+  | 'crescent';
 
 export const FORMATION_LABELS: Record<FormationType, string> = {
   defensive_screen: 'Defensive screen',
@@ -19,6 +24,24 @@ export const FORMATION_LABELS: Record<FormationType, string> = {
   capital_column: 'Capital ship formation',
   fighter_screen: 'Fighter interception screen',
   dispersed: 'Dispersed formation',
+  wall: 'Wall of battle',
+  echelon: 'Echelon',
+  globe: 'Globe (all-round defence)',
+  crescent: 'Crescent (envelopment)',
+};
+
+/** What each formation is for, in a line: shown with it wherever one is chosen. */
+export const FORMATION_NOTES: Record<FormationType, string> = {
+  defensive_screen: 'Escorts in an arc ahead of the heavy ships.',
+  line_abreast: 'Side by side in ranks: the widest front.',
+  strike_wedge: 'A wedge behind its heaviest ships, to break a line.',
+  capital_column: 'Heavy ships one behind another, escorts on the flanks.',
+  fighter_screen: 'As a line, with the fighters thrown well forward.',
+  dispersed: 'Scattered: least to lose to one blast, least mutual support.',
+  wall: 'A flat wall, ranks above and below: every gun bears at once.',
+  echelon: 'A slanted line, one flank forward and one refused.',
+  globe: 'Escorts in a shell about the heavy ships: no open flank.',
+  crescent: 'Horns forward to either side of the enemy, heavy ships at the centre.',
 };
 
 export type OrderType =
@@ -119,6 +142,11 @@ export interface BattleConfig {
    * the larger battle decides when it is over.
    */
   openEnded?: boolean;
+  /**
+   * In-battle FTL (ftl.ts): every fleet is told each second how far a jump would carry it, and the fleets the game
+   * commands use it to close. Off unless set, so a battle run without it is as it always was.
+   */
+  ftl?: boolean;
 }
 
 /** A ship as a fleet carries it from one place to another: what it is and the state it left in. */
@@ -356,6 +384,14 @@ export interface FleetState {
   approachSprint?: number;
   /** How fast the fleet's anchor moved along its heading in the last decision (units a second): a hull in formation aims that far ahead of its place. */
   advanceSpeed?: number;
+  /** When it came into the battle. */
+  arrivedAt?: number;
+  /** The time its drive, spinning up, will jump it (see ftl.ts). */
+  jumpAt?: number;
+  /** The time its drive will be charged again after a jump. */
+  jumpReadyAt?: number;
+  /** How far a jump would carry it now, if one is worth making; kept only in a battle with in-battle FTL on. */
+  jumpDistance?: number;
 }
 
 // -------------------------------------------------------------------- Events
@@ -384,6 +420,12 @@ export type BattleEvent =
   | { t: number; type: 'ship_withdrawing'; shipId: string }
   | { t: number; type: 'reinforcement_arrival'; fleetId: string; side: Side }
   | { t: number; type: 'order_issued'; fleetId: string; order: string }
+  /** A fleet's drive is spinning up: it jumps at `at`. */
+  | { t: number; type: 'ftl_spin_up'; fleetId: string; side: Side; at: number }
+  /** A fleet left the battle for another place: each of `shipIds` jumped away from where it was, the way it was heading. */
+  | { t: number; type: 'ftl_leave'; fleetId: string; side: Side; shipIds: string[] }
+  /** A fleet jumped: each of `shipIds` moved by `delta` in that instant. */
+  | { t: number; type: 'ftl_jump'; fleetId: string; side: Side; delta: Vec3; shipIds: string[] }
   | { t: number; type: 'comms'; faction: FactionId; side: Side; text: string }
   | { t: number; type: 'objective_completed'; side: Side; text: string }
   | { t: number; type: 'battle_end'; winner: Side | 'draw'; reason: string };

@@ -3,6 +3,7 @@ import { buildCustomBattle, buildScenario } from '@/scenarios';
 import { BattleSimulation, STATION_SECONDS } from '@/simulation/battle';
 import { WING_SIZE, WING_SPACING, wingLeader, wingStation } from '@/simulation/ai';
 import { measureActivity } from '@/simulation/combatActivity';
+import { BATTLESPACE_SCALE } from '@/simulation/constants';
 
 /**
  * Fighters attack in wings and keep attacking. Owner's directive: "Fighters attacking in squadrons and making
@@ -108,11 +109,11 @@ describe('fighter wings', () => {
             const leader = wingLeader(sim, fighter), target = fighter.targetId ? sim.getShip(fighter.targetId) : undefined;
             if (!leader || leader === fighter || !target) continue;
             // Only while attacking: within 20 km of its target.
-            if (Math.hypot(target.pos.x - fighter.pos.x, target.pos.y - fighter.pos.y, target.pos.z - fighter.pos.z) > 8) continue;
+            if (Math.hypot(target.pos.x - fighter.pos.x, target.pos.y - fighter.pos.y, target.pos.z - fighter.pos.z) > 20 * BATTLESPACE_SCALE) continue;
             const apart = Math.hypot(leader.pos.x - fighter.pos.x, leader.pos.y - fighter.pos.y, leader.pos.z - fighter.pos.z);
             looks++;
-            if (apart <= 1) near++;
-            if (apart <= 0.4) close++;
+            if (apart <= 2.5 * BATTLESPACE_SCALE) near++;
+            if (apart <= 1 * BATTLESPACE_SCALE) close++;
           }
         }
       }
@@ -123,7 +124,7 @@ describe('fighter wings', () => {
       // 20 Dec 2026: a run on a warship is flown through and out beyond, weaving, and each craft finishes its own
       // run before it follows its leader out, so a wing opens more as it passes the hull: 76 % and 70 % within
       // 2.5 km (2,563 and 2,651 looks), 45 % and 30 % within 1 km. The wing breaks one way and closes up again.
-      expect(looks, rulesId).toBeGreaterThan(2000);
+      expect(looks, rulesId).toBeGreaterThan(1500);
       expect(near / looks, rulesId).toBeGreaterThan(0.62);
       expect(close / looks, rulesId).toBeGreaterThan(0.24);
     }
@@ -164,7 +165,8 @@ describe('fighter wings', () => {
     expect(sum / looks).toBeGreaterThan(3.5);
     expect(noseOff / moving).toBeLessThan(0.35);
     // And it is no less of an attack: more torpedoes reach the target than when they stayed over it.
-    expect(sim.events.filter(e => e.type === 'weapon_fired' && e.weaponId === 'fighter_torpedo').length).toBeGreaterThan(200);
+    // (244 while the battlespace was 0.4 of the catalogue's distances; 200 at 0.65, where the carrier stands further off and a sortie is longer.)
+    expect(sim.events.filter(e => e.type === 'weapon_fired' && e.weaponId === 'fighter_torpedo').length).toBeGreaterThan(170);
   });
 
   it('a strike craft out of torpedoes turns for its carrier at once when there is no small craft for its guns', () => {
@@ -249,7 +251,8 @@ describe('fighter wings', () => {
     // no target (on the way to its carrier and back) 19.6 %; 2.34 runs a minute, each of them a torpedo run. It
     // fires for less of the battle and delivers more torpedoes.
     expect(row.seconds.firing / row.hullSeconds).toBeGreaterThan(0.2);
-    expect(row.seconds.idle / row.hullSeconds).toBeLessThan(0.28);
+    // (31 % with no target in the larger battlespace of 21 Dec 2026: the way to the carrier and back is longer.)
+    expect(row.seconds.idle / row.hullSeconds).toBeLessThan(0.38);
     expect(row.runs / (row.hullSeconds / 60)).toBeGreaterThan(1.9);
   });
 });

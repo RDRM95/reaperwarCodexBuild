@@ -45,6 +45,8 @@ export const KEY_GROUPS: KeyGroup[] = [
     { keys: ['V'], does: 'Back to your fleet' },
     { keys: ['C'], does: 'Take the helm of the ship you are with (W A S D)' },
     { keys: ['L'], does: 'Long rail: fire down a line (then click)' },
+    { keys: ['J'], does: 'FTL: jump your fleets to just outside the enemy\'s guns' },
+    { keys: ['F'], does: 'Next formation (Shift+F: the one before)' },
   ] },
   { title: 'This list', entries: [
     { keys: ['?', 'F1'], does: 'Show and hide these keys' },

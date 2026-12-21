@@ -7,5 +7,5 @@ import type { BattleSimulation } from './battle';
  */
 export type BattleLike = Pick<BattleSimulation,
   'config' | 'rules' | 'time' | 'tick' | 'ships' | 'shipById' | 'fleets' | 'projectiles' | 'missiles' | 'flashes' | 'events' |
-  'finished' | 'result' | 'onEvent' | 'getShip' | 'step' | 'issueOrders' | 'releasePrimaryVolley' | 'orderShipsAttack' | 'orderShips' |
+  'finished' | 'result' | 'onEvent' | 'getShip' | 'step' | 'issueOrders' | 'orderFleetJump' | 'releasePrimaryVolley' | 'orderShipsAttack' | 'orderShips' |
   'primaryBatteryStatus' | 'fleetBatteryStatus'>;

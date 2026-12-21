@@ -72,6 +72,13 @@ export class RemoteBattle extends SimMirror {
     this.post({ type: 'issueOrders', fleetId, patch });
   }
 
+  orderFleetJump(fleetId: string): boolean {
+    const fleet = this.fleets.get(fleetId);
+    if (this.finished || !fleet || fleet.jumpAt !== undefined || fleet.jumpDistance === undefined) return false;
+    this.post({ type: 'orderFleetJump', fleetId });
+    return true;
+  }
+
   releasePrimaryVolley(fleetId: string): boolean {
     const status = this.fleetBatteryStatus(fleetId);
     if (this.finished || status.total === 0 || status.volleyRemaining > 0) return false;

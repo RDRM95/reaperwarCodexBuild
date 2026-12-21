@@ -683,3 +683,26 @@ body.theatre-idle, body.theatre-idle * { cursor: none !important; }
 .keys-row kbd { font-family: var(--mono); font-size: 11px; padding: 1px 6px; border: 1px solid #3a5878; border-bottom-width: 2px; background: #0d1826; color: #cfe4ff; white-space: nowrap; }
 @media (max-width: 900px) { .keys-groups { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 600px) { .keys-groups { grid-template-columns: 1fr; } }
+
+/* How to close with a distant enemy (simulation/ftl.ts): asked once, at the top of the picture. */
+.approach-prompt { position: absolute; top: calc(var(--hud-notice-top, 90px) + 56px); left: 50%; transform: translateX(-50%); z-index: 6; max-width: min(520px, 92vw); padding: 10px 14px; text-align: center;
+  background: rgba(8, 14, 24, 0.86); border: 1px solid rgba(110, 170, 255, 0.5); border-radius: 6px; box-shadow: 0 0 24px rgba(70, 140, 255, 0.18); pointer-events: none; }
+/* Only its buttons take the mouse: a drag or a click on the battle goes through the rest of it. */
+.approach-buttons .btn { pointer-events: auto; }
+.approach-prompt b { display: block; font-size: 12px; letter-spacing: 0.14em; color: #9cc8ff; }
+.approach-text { margin: 6px 0 10px; font-size: 13px; line-height: 1.35; color: #d7e3f4; }
+.approach-buttons { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+
+/* Formations as buttons, each with the picture of its own layout (ui/formationGlyph.ts). */
+.formation-strip { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin-bottom: 4px; }
+.formation-btn { padding: 2px 0 0; background: rgba(20, 34, 56, 0.7); border: 1px solid rgba(90, 140, 210, 0.35); border-radius: 3px; cursor: pointer; line-height: 0; }
+.formation-btn:hover { border-color: rgba(140, 190, 255, 0.8); }
+.formation-btn.active { border-color: #7fc0ff; background: rgba(46, 86, 140, 0.75); box-shadow: 0 0 8px rgba(90, 160, 255, 0.35); }
+.formation-btn svg { width: 100%; height: auto; }
+.formation-btn .fg-dreadnought { fill: #e8f1ff; } .formation-btn .fg-cruiser { fill: #8fbfff; } .formation-btn .fg-frigate { fill: #5b86c4; }
+.formation-note { font-size: 11px; min-height: 14px; margin-bottom: 8px; }
+
+/* Custom Battle: numbers of ships by a click (step buttons either side of each number; sizes for the whole fleet). */
+.count-cell { width: 150px; white-space: nowrap; }
+.count-step { min-width: 24px; padding: 2px 6px; }
+.count-tools { flex-wrap: wrap; gap: 4px; align-items: center; margin-bottom: 6px; font-size: 11px; }

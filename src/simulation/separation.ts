@@ -1,8 +1,22 @@
 import { v3, type Vec3 } from '@/core/vec3';
+import { BATTLESPACE_SCALE } from './constants';
 import type { ShipState } from './types';
 
 /** Hulls on converging courses aim to pass this many clearances apart. */
 export const SAFE_PASSING_MARGIN = 1.25;
+/**
+ * The most that stopping distances add to how far off another hull is looked for: 15 km by the catalogue, at the
+ * battlespace's scale. It was written as six units while that scale was 0.4 and did not grow with it: in the
+ * larger battlespace hulls of the same size close 1.6 times as fast, were seen later for it, and two touched
+ * (54 hulls against 38 Reapers, seed 36: five pair-ticks in contact).
+ */
+export const STOPPING_REACH = 15 * BATTLESPACE_SCALE;
+/**
+ * How much wider the zone in which two hulls press each other apart is than when it was set (with the battlespace
+ * at 0.4): hulls are the size they were and close faster by this much, so they are given this much more room to
+ * turn each other aside in. It applies to two hulls that are closing, not to two at rest beside each other.
+ */
+export const INFLUENCE_SPREAD = BATTLESPACE_SCALE / 0.4;
 
 /** One immutable broad-phase snapshot per tick. Local clearance is a thrust
  * request, never a positional correction or an extra source of velocity.
@@ -137,7 +151,7 @@ export class SeparationField {
     const svx = velX[self], svy = velY[self], svz = velZ[self];
     const selfRadius = radii[self], selfThrust = this.thrust[self], selfResponse = response[self];
     const stop = (svx * svx + svy * svy + svz * svz) / (2 * selfThrust);
-    const reach = (selfRadius + this.maxRadius) * 1.6 + Math.min(6, (stop + this.maxStoppingDistance) * 1.5);
+    const reach = (selfRadius + this.maxRadius) * 1.6 + Math.min(STOPPING_REACH, (stop + this.maxStoppingDistance) * 1.5);
     const radius = Math.ceil(reach / this.cellSize);
     const cx = Math.floor(sx / this.cellSize), cy = Math.floor(sy / this.cellSize), cz = Math.floor(sz / this.cellSize);
     let fx = 0, fy = 0, fz = 0;
@@ -181,13 +195,14 @@ export class SeparationField {
             if (distSq > reachSq) continue;
             const dist = Math.sqrt(distSq);
             const clearance = (selfRadius + radii[other]) * 1.08;
-            const influence = clearance + Math.max(0.08, clearance * 0.55);
             const rx = svx - velX[other], ry = svy - velY[other], rz = svz - velZ[other];
             const relativeSpeedSq = rx * rx + ry * ry + rz * rz;
             const horizon = Math.min(6, Math.max(1.5, (selfResponse + response[other]) * 0.5));
             const closestAt = relativeSpeedSq > 1e-8 ? Math.max(0, Math.min(horizon, -(dx * rx + dy * ry + dz * rz) / relativeSpeedSq)) : 0;
             const qx = dx + rx * closestAt, qy = dy + ry * closestAt, qz = dz + rz * closestAt;
             const closestDistance = Math.sqrt(qx * qx + qy * qy + qz * qz);
+            // Wider for two hulls that are closing; as it was for two at rest beside each other, which must settle.
+            const influence = clearance + Math.max(0.08, clearance * 0.55) * (closestAt > 0 ? INFLUENCE_SPREAD : 1);
             const pressure = dist < influence ? (influence - dist) / Math.max(clearance * 0.08, dist - clearance) : 0;
             const warning = closestAt > 0 && closestDistance < clearance
               ? (1 - closestDistance / clearance) * (horizon - closestAt) / Math.max(0.5, horizon * 0.3) : 0;

@@ -42,6 +42,9 @@ export type SoundId =
   | 'barrier_down'
   | 'fighter_launch'
   | 'helm_bell'
+  // Added 21 Dec 2026: a fleet's jump inside a battle (simulation/ftl.ts).
+  | 'ftl_charge'
+  | 'ftl_jump'
   | 'console_blip'
   | 'klaxon'
   // Added 18 Dec 2026: the sounds of weapon signatures (see WeaponSignature and signatureCues below). Another
@@ -674,6 +677,19 @@ export class AudioEngine {
         // A wing leaving its bays: a rush of drives, rising.
         this.noise(0.5, 'bandpass', 700 * j, 1, 0.1 * att, bus);
         this.tone('sawtooth', 160 * j, 420 * j, 0.45, 0.04 * att, bus);
+        break;
+      case 'ftl_charge':
+        // Drive cores spinning up: a hum that climbs for four seconds, a thin whine riding on it, and the air of it.
+        this.tone('sine', 70 * j, 240 * j, 3.9, 0.11 * att, bus);
+        this.tone('sawtooth', 280 * j, 1500 * j, 3.9, 0.012 * att, bus);
+        this.noise(3.9, 'bandpass', 1800 * j, 3, 0.03 * att, bus, 0, 3.5);
+        break;
+      case 'ftl_jump':
+        // The jump: a crack, a tone that falls away as the ships go, and a deep thump where they were.
+        this.noise(0.05, 'highpass', 3800, 1, 0.42 * att, bus);
+        this.tone('sine', 1900 * j, 110, 0.55, 0.07 * att, bus);
+        this.tone('sine', 64 * j, 26, 1.0, 0.42 * att, bus, 0.02);
+        this.noise(0.7, 'bandpass', 900 * j, 2, 0.09 * att, bus, 0.03, 0.6);
         break;
       case 'helm_bell':
         // The helm changing hands: two soft notes, as a ship's bell is two strokes.

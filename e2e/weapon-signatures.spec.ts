@@ -104,10 +104,14 @@ for (const bloom of [true, false]) {
         if (!out.beam) {
           for (const ship of sim.ships) for (const w of ship.weapons) {
             if (out.beam || !(w.beamRemaining > 0.4) || w.def.signature !== 'energy_projector' || !w.beamStart || !w.beamEnd || w.def.beamDuration - w.beamRemaining < 0.5) continue;
-            const mid = { x: (w.beamStart.x + w.beamEnd.x) / 2, y: (w.beamStart.y + w.beamEnd.y) / 2, z: (w.beamStart.z + w.beamEnd.z) / 2 };
-            win.lookAt(mid, 14, Math.atan2(w.beamEnd.x - w.beamStart.x, w.beamEnd.z - w.beamStart.z) + 1.4);
+            // Where the beam is drawn now, not where it was laid when it opened: ships keep way on while they fire
+            // (21 Dec 2026), and half a second into a beam its two ends have moved a dozen pixels across this picture.
             const lit = fx.beamPool.filter((slot: any) => slot.core.visible);
-            out.beam = { ...win.colourAt(mid, 4), slots: lit.length, core: lit[0]?.core.scale.x, edge: lit[1]?.core.scale.x, material: lit[0]?.core.material === fx.beamCoreMatProjector };
+            const drawn = lit[0]?.core.position;
+            const mid = drawn ? { x: drawn.x / 10, y: drawn.y / 10, z: drawn.z / 10 } : { x: (w.beamStart.x + w.beamEnd.x) / 2, y: (w.beamStart.y + w.beamEnd.y) / 2, z: (w.beamStart.z + w.beamEnd.z) / 2 };
+            win.lookAt(mid, 14, Math.atan2(w.beamEnd.x - w.beamStart.x, w.beamEnd.z - w.beamStart.z) + 1.4);
+            // (A window of 22 pixels either way: at 4, dead on the beam's middle, every pixel is its white core.)
+            out.beam = { ...win.colourAt(mid, 22), slots: lit.length, core: lit[0]?.core.scale.x, edge: lit[1]?.core.scale.x, material: lit[0]?.core.material === fx.beamCoreMatProjector };
           }
         }
       }

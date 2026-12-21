@@ -1,3 +1,4 @@
+import { BATTLESPACE_SCALE } from '@/simulation/constants';
 /**
  * How much of the picture a weapon effect or a distant craft may take. Main batteries should read first: a
  * dreadnought's slug and a Reaper's beam. Before this, every small-calibre round was drawn 45 m wide (a main slug is
@@ -108,8 +109,15 @@ export function explosionSmoke(size: number): number {
   return size > 4 ? 10 : size < 1 ? 1 : 4;
 }
 
-/** The colour of an ordinary slug in flight: amber, as tracer burns. */
-export const TRACER_AMBER = 0xffd080;
+/**
+ * The colour of an ordinary slug in flight: a pale blue-white. It was amber, as tracer burns, until 21 Dec 2026
+ * (the owner: "effect for mass rounds trails, look up the games and images and see the mass effect depictions").
+ * The one picture of allied fire in the owner's atlas (the Normandy over a city, its legacy Reapers folder, item
+ * 038) shows it as a blue-white streak; a web search for a description of the games' fleet fire found none, so
+ * this rests on that picture and on recollection of the games' fleet battles, where allied fire is blue-white
+ * and Reaper fire is red.
+ */
+export const TRACER_SLUG = 0xd4e8ff;
 
 /** The colour of a piercing round, and how many times longer than another round of its weight its streak is drawn. */
 export const TRACER_RAIL = 0x9dffd6;
@@ -118,13 +126,14 @@ export const RAIL_STREAK = 5;
 /**
  * The colour a round is drawn in. A round with a blast is thrown several times faster than any other slug, fast
  * enough that what trails it is not burning tracer but ionised gas: it is drawn from blue to violet with its speed
- * (kilometres a second on the catalogue's scale), the KRONOS Lance at the violet end. Every other round is amber.
+ * (kilometres a second on the catalogue's scale), the KRONOS Lance at the violet end. Every other round is the pale blue-white of TRACER_SLUG.
  */
 export function tracerColour(weapon?: { blast?: unknown; pierce?: unknown; projectileSpeed?: number }): number {
   // A piercing round (the ARTEMIS long rail) is its own colour, a green-white no other round has.
   if (weapon?.pierce) return TRACER_RAIL;
-  if (!weapon?.blast) return TRACER_AMBER;
-  const fast = Math.min(1, Math.max(0, ((weapon.projectileSpeed ?? 0) / 0.4 - 100) / 50));
+  if (!weapon?.blast) return TRACER_SLUG;
+  // (A round's speed in a battle is the catalogue's at the battlespace's scale: this is by the catalogue's.)
+  const fast = Math.min(1, Math.max(0, ((weapon.projectileSpeed ?? 0) / BATTLESPACE_SCALE - 100) / 50));
   const mix = (a: number, b: number) => Math.round(a + (b - a) * fast);
   // From 0x8fb8ff (a hundred kilometres a second) to 0xc79bff (a hundred and fifty).
   return (mix(0x8f, 0xc7) << 16) | (mix(0xb8, 0x9b) << 8) | 0xff;
@@ -176,7 +185,7 @@ export const SIGNATURE_LOOKS: Record<WeaponSignature, SignatureLook> = {
 
 /** The colours Mass Effect's own weapons are drawn in, for measuring a signature's distance from them. */
 export const MASS_EFFECT_WEAPON_COLOURS = {
-  slug: TRACER_AMBER, rail: TRACER_RAIL, lance: 0x8fb8ff, heavyLance: 0xc79bff, torpedo: 0x9fd0ff,
+  slug: TRACER_SLUG, rail: TRACER_RAIL, lance: 0x8fb8ff, heavyLance: 0xc79bff, torpedo: 0x9fd0ff,
   thanix: 0x4fa0ff, reaperBeam: 0xff1738, collectorBeam: 0xffb21e, gardian: 0x80f2ff, barrier: 0x79bbff,
 } as const;
 
