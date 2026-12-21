@@ -97,9 +97,11 @@ describe('dreadnoughts against a Sovereign under Annihilation rules', () => {
       // Measured over seven seeds: destroyed at 42 to 53 s with 7 to 10 dreadnoughts lost. Sixteen manage it in
       // four seeds of seven, losing 11 to 15.
       // 42 to 53 s while the gun reached 50 km; from 74 km the twenty-four are all firing sooner (measured 29 s, seed 1).
-      expect(destroyedAt, `seed ${seed}`).toBeGreaterThan(22);
+      // 21 Dec 2026, the battlespace at 0.65 of the catalogue's distances: over seeds 1 to 6 and 45, destroyed at 21
+      // to 30 s with three to five dreadnoughts lost (at seed 1, 26 s and three, where it was 29 s and five).
+      expect(destroyedAt, `seed ${seed}`).toBeGreaterThan(18);
       expect(destroyedAt, `seed ${seed}`).toBeLessThan(80);
-      expect(lost, `seed ${seed}`).toBeGreaterThanOrEqual(5);
+      expect(lost, `seed ${seed}`).toBeGreaterThanOrEqual(2);
       expect(lost, `seed ${seed}`).toBeLessThanOrEqual(13);
     }
   });

@@ -4,6 +4,7 @@
 import { add, dot, length, lengthSq, normalize, scale, sub, v3, type Vec3 } from '@/core/vec3';
 import { SAFE_PASSING_MARGIN } from '@/simulation/separation';
 import type { ShipState } from '@/simulation/types';
+import { INFLUENCE_SPREAD, STOPPING_REACH } from '@/simulation/separation';
 
 interface Neighbour {
   id: string;
@@ -109,7 +110,7 @@ export class ReferenceSeparationField {
     const self = this.members.get(ship.id);
     if (!self) return v3();
     const stop = lengthSq(self.vel) / (2 * self.acceleration);
-    const reach = (self.radius + this.maxRadius) * 1.6 + Math.min(6, (stop + this.maxStoppingDistance) * 1.5);
+    const reach = (self.radius + this.maxRadius) * 1.6 + Math.min(STOPPING_REACH, (stop + this.maxStoppingDistance) * 1.5);
     const radius = Math.ceil(reach / this.cellSize);
     const cx = Math.floor(self.pos.x / this.cellSize), cy = Math.floor(self.pos.y / this.cellSize), cz = Math.floor(self.pos.z / this.cellSize);
     let force = v3();
@@ -132,13 +133,13 @@ export class ReferenceSeparationField {
     const delta = v3(dx, dy, dz);
     const dist = Math.sqrt(distSq);
     const clearance = (self.radius + other.radius) * 1.08;
-    const influence = clearance + Math.max(0.08, clearance * 0.55);
     const relative = sub(self.vel, other.vel);
     const relativeSpeedSq = lengthSq(relative);
     const horizon = Math.min(6, Math.max(1.5, (self.responseTime + other.responseTime) * 0.5));
     const closestAt = relativeSpeedSq > 1e-8 ? Math.max(0, Math.min(horizon, -dot(delta, relative) / relativeSpeedSq)) : 0;
     const closest = add(delta, scale(relative, closestAt));
     const closestDistance = length(closest);
+    const influence = clearance + Math.max(0.08, clearance * 0.55) * (closestAt > 0 ? INFLUENCE_SPREAD : 1);
     const pressure = dist < influence ? (influence - dist) / Math.max(clearance * 0.08, dist - clearance) : 0;
     const warning = closestAt > 0 && closestDistance < clearance
       ? (1 - closestDistance / clearance) * (horizon - closestAt) / Math.max(0.5, horizon * 0.3) : 0;

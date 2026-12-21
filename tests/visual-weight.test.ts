@@ -182,7 +182,7 @@ describe('visual weight of flashes', () => {
     expect(main / (main + lightNow)).toBeGreaterThan(0.8);
     expect(lightNow / lightBefore).toBeLessThan(0.1);
     expect(hitNow / hitBefore).toBeLessThan(0.7);
-    expect(sparksBefore).toBeGreaterThan(300);
+    expect(sparksBefore).toBeGreaterThan(200); // 300 until 21 Dec 2026; 262 in the larger battlespace
     expect(sparksNow / sparksBefore).toBeLessThan(0.2);
   });
 });

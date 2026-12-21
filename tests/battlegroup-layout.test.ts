@@ -2,7 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { distance } from '@/core/vec3';
 import { buildCustomBattle } from '@/scenarios';
 import { BattleSimulation } from '@/simulation/battle';
-import { assignSlots, type SlotShip } from '@/simulation/formations';
+import { SLOT_SCALE, assignSlots, type SlotShip } from '@/simulation/formations';
+
+/**
+ * How much further apart stations stand than when these limits were measured (21 Dec 2026: the battlespace went
+ * from 0.4 to 0.65 of the catalogue's distances, and stations with it). A limit that was a distance is that distance
+ * times this; a limit that is a hull's own clearance is not.
+ */
+const K = SLOT_SCALE / 0.55;
 import type { ShipState } from '@/simulation/types';
 
 const extent = (positions: { x: number; y: number; z: number }[], axis: 'x' | 'y' | 'z') =>
@@ -37,10 +44,10 @@ describe('cinematic battlegroup deployment', () => {
     // Broad, and banded in altitude: 50.4 wide and 11.9 tall. The flat deployment this replaced was under 7 tall and
     // more than eight times as wide as tall.
     expect(extent(points, 'x')).toBeGreaterThan(extent(points, 'y') * 3.5);
-    expect(extent(points, 'y')).toBeGreaterThan(9);
-    expect(extent(points, 'y')).toBeLessThan(15);
-    expect(extent(points, 'z')).toBeGreaterThan(5);
-    expect(extent(points, 'x')).toBeLessThan(55);
+    expect(extent(points, 'y')).toBeGreaterThan(9 * K);
+    expect(extent(points, 'y')).toBeLessThan(15 * K);
+    expect(extent(points, 'z')).toBeGreaterThan(5 * K);
+    expect(extent(points, 'x')).toBeLessThan(55 * K);
     const averageZ = (role: ShipState['role']) => {
       const members = fleet.filter(s => s.role === role);
       return members.reduce((sum, s) => sum + s.pos.z, 0) / members.length;
@@ -52,7 +59,7 @@ describe('cinematic battlegroup deployment', () => {
     }
     const gunLine = fleet.filter(s => s.role === 'dreadnought');
     for (const escort of fleet.filter(s => s.role === 'cruiser' || s.role === 'frigate')) {
-      expect(Math.min(...gunLine.map(capital => distance(escort.pos, capital.pos)))).toBeLessThan(12);
+      expect(Math.min(...gunLine.map(capital => distance(escort.pos, capital.pos)))).toBeLessThan(12 * K);
     }
   });
 
@@ -76,9 +83,9 @@ describe('cinematic battlegroup deployment', () => {
     expect(extent(column, 'z')).toBeGreaterThan(extent(column, 'x') * 5);
     // The line stands in altitude bands 13.1 tall (under 8 when deployments were flat), an eighth of its width. The
     // bands are a share of the frontage, so the column, 9 wide, stays 6.0 tall.
-    expect(extent(line, 'y')).toBeGreaterThan(10);
-    expect(extent(line, 'y')).toBeLessThan(16);
+    expect(extent(line, 'y')).toBeGreaterThan(10 * K);
+    expect(extent(line, 'y')).toBeLessThan(16 * K);
     expect(extent(line, 'x')).toBeGreaterThan(extent(line, 'y') * 5);
-    expect(extent(column, 'y')).toBeLessThan(8);
+    expect(extent(column, 'y')).toBeLessThan(8 * K);
   });
 });

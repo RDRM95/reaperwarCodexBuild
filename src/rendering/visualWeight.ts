@@ -1,3 +1,4 @@
+import { BATTLESPACE_SCALE } from '@/simulation/constants';
 /**
  * How much of the picture a weapon effect or a distant craft may take. Main batteries should read first: a
  * dreadnought's slug and a Reaper's beam. Before this, every small-calibre round was drawn 45 m wide (a main slug is
@@ -124,7 +125,8 @@ export function tracerColour(weapon?: { blast?: unknown; pierce?: unknown; proje
   // A piercing round (the ARTEMIS long rail) is its own colour, a green-white no other round has.
   if (weapon?.pierce) return TRACER_RAIL;
   if (!weapon?.blast) return TRACER_AMBER;
-  const fast = Math.min(1, Math.max(0, ((weapon.projectileSpeed ?? 0) / 0.4 - 100) / 50));
+  // (A round's speed in a battle is the catalogue's at the battlespace's scale: this is by the catalogue's.)
+  const fast = Math.min(1, Math.max(0, ((weapon.projectileSpeed ?? 0) / BATTLESPACE_SCALE - 100) / 50));
   const mix = (a: number, b: number) => Math.round(a + (b - a) * fast);
   // From 0x8fb8ff (a hundred kilometres a second) to 0xc79bff (a hundred and fifty).
   return (mix(0x8f, 0xc7) << 16) | (mix(0xb8, 0x9b) << 8) | 0xff;

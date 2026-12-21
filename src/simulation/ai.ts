@@ -343,11 +343,12 @@ export function wingLeader(ctx: AiContext, ship: ShipState): ShipState | undefin
  * Wing formation. A wing-mate flies on its leader: the second craft off the leader's right quarter, the third off
  * the left, the fourth further out on the right, each a rank behind the last. Before this a wing shared a target
  * and nothing else: each craft flew its own pass, and a wing-mate was within a kilometre of its leader a fifth of
- * the time it was attacking. Distances in simulation units (0.4 to the kilometre).
+ * the time it was attacking. Places are 400 m apart by the catalogue, at the battlespace's scale (they were written
+ * as 0.16 simulation units while that scale was 0.4, and did not grow with it until 21 Dec 2026).
  */
-export const WING_SPACING = 0.16;
-/** A wing-mate further than this from its place flies its own attack until the wing comes together again. */
-export const WING_REJOIN = 6;
+export const WING_SPACING = 0.4 * S;
+/** A wing-mate further than this from its place (15 km by the catalogue) flies its own attack until the wing comes together again. */
+export const WING_REJOIN = 15 * S;
 /** A wing-mate out of place may fly this much faster than its combat speed to regain it. */
 export const WING_CATCH_UP = 1.3;
 

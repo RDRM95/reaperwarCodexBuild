@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { BATTLESPACE_SCALE } from '@/simulation/constants';
 import { distance, dot, length, normalize, sub, v3 } from '@/core/vec3';
 import { buildCustomBattle } from '@/scenarios';
 import { BattleSimulation, SIM_DT } from '@/simulation/battle';
@@ -53,8 +54,9 @@ describe('local fleet clearance', () => {
       minimum = Math.min(minimum, distance(ships[0].pos, ships[1].pos));
     }
     expect(minimum).toBeGreaterThan((ships[0].radiusKm + ships[1].radiusKm) * 1.02);
-    expect(lateTravel).toBeLessThan(0.03);
-    for (const ship of ships) expect(length(ship.vel)).toBeLessThan(0.003);
+    // (30 m while the battlespace was 0.4 of the catalogue's distances; hulls are that much faster in the larger one.)
+    expect(lateTravel).toBeLessThan(0.03 * BATTLESPACE_SCALE / 0.4);
+    for (const ship of ships) expect(length(ship.vel)).toBeLessThan(0.003 * BATTLESPACE_SCALE / 0.4);
   });
 
   it('uses lateral clearance for a Reaper facing an obstructed advance', () => {

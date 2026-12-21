@@ -299,7 +299,8 @@ describe('the director', () => {
     });
     expect(fighting.length).toBeGreaterThan(3);
     const before = sequence(sim, 13, 300).filter(p => p.kind === 'kill').length;
-    const killer = fighting[0], victim = byId.get(killer.targetId!)!;
+    // (One whose target is not near death already: at some moments of a battle the first of them is.)
+    const killer = fighting.find(s => { const t = byId.get(s.targetId!)!; return t.hull > t.maxHull * KILL_WATCH_HULL; }) ?? fighting[0], victim = byId.get(killer.targetId!)!;
     victim.hull = victim.maxHull * 0.1;
     const plans = sequence(sim, 13, 300);
     const kills = plans.filter(p => p.kind === 'kill');

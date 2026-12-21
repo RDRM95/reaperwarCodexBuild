@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { STATION_TRIM, assignSlots, type SlotShip } from '@/simulation/formations';
+import { SLOT_SCALE, STATION_TRIM, assignSlots, type SlotShip } from '@/simulation/formations';
 import { FORMATION_LABELS, type FormationType } from '@/simulation/types';
 
 const formations = Object.keys(FORMATION_LABELS) as FormationType[];
+/**
+ * How much further apart stations stand than when these limits were measured (21 Dec 2026: the battlespace went
+ * from 0.4 to 0.65 of the catalogue's distances, and stations with it). A limit that was a distance is that distance
+ * times this; a limit that is a hull's own clearance is not.
+ */
+const K = SLOT_SCALE / 0.55;
 const group = (count: number, role: SlotShip['role'], lengthKm: number): SlotShip[] =>
   Array.from({ length: count }, (_, i) => ({ id: `${role}-${i}`, role, lengthKm }));
 
@@ -27,14 +33,14 @@ describe('fleet formations', () => {
       // It stands in altitude bands and is not a sheet: 13.1 units tall (15.1 dispersed), where a flat deployment
       // measured under 8, and still several times wider than it is tall. The bands are a share of the frontage, so
       // a column, which has almost none, stays 6.0 tall.
-      if (formation === 'capital_column') expect(extent('y')).toBeLessThan(8);
+      if (formation === 'capital_column') expect(extent('y')).toBeLessThan(8 * K);
       else {
-        expect(extent('y')).toBeGreaterThan(10);
-        expect(extent('y')).toBeLessThan(16);
+        expect(extent('y')).toBeGreaterThan(10 * K);
+        expect(extent('y')).toBeLessThan(16 * K);
       }
       expect(Math.max(extent('x'), extent('z'))).toBeGreaterThan(extent('y') * 4);
-      expect(extent('x')).toBeLessThan(formation === 'dispersed' ? 170 : 120);
-      expect(extent('z')).toBeLessThan(formation === 'capital_column' ? 150 : formation === 'dispersed' ? 100 : 60);
+      expect(extent('x')).toBeLessThan((formation === 'dispersed' ? 170 : 120) * K);
+      expect(extent('z')).toBeLessThan((formation === 'capital_column' ? 150 : formation === 'dispersed' ? 100 : 60) * K);
       let minimumDistance = Infinity;
       let largestNearest = 0;
       for (let i = 0; i < positions.length; i++) {
@@ -49,7 +55,7 @@ describe('fleet formations', () => {
         largestNearest = Math.max(largestNearest, nearest);
       }
       expect(minimumDistance).toBeGreaterThanOrEqual(2.2 - 1e-8);
-      expect(largestNearest).toBeLessThan(8);
+      expect(largestNearest).toBeLessThan(8 * K);
     });
 
     it(`${formation}: prevents overlapping hull slots in massive mixed fleets`, () => {
@@ -73,7 +79,8 @@ describe('fleet formations', () => {
   it('keeps the original small line-abreast capital stations, each ship a little off its mark', () => {
     // The owner, 20 Dec 2026: "a organic element to fleets in general". The ruled stations are the same; each
     // ship holds its own trim off its own (STATION_TRIM), the same every time and whatever the seed.
-    const ruled = [{ x: 0, y: 0, z: 0 }, { x: 1.76, y: 0, z: 0 }, { x: -1.76, y: 0, z: 0 }, { x: 3.52, y: 0, z: 0 }];
+    // (3.2 km apart by the catalogue: 1.76 while stations stood at 0.55 of that.)
+    const ruled = [{ x: 0, y: 0, z: 0 }, { x: 3.2 * SLOT_SCALE, y: 0, z: 0 }, { x: -3.2 * SLOT_SCALE, y: 0, z: 0 }, { x: 6.4 * SLOT_SCALE, y: 0, z: 0 }];
     const slots = [...assignSlots(group(4, 'dreadnought', 0.888), 'line_abreast').values()];
     expect(slots.length).toBe(4);
     slots.forEach((slot, i) => {

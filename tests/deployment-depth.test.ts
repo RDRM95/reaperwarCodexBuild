@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { buildCustomBattle, buildScenario } from '@/scenarios';
 import { BattleSimulation } from '@/simulation/battle';
-import { ALTITUDE_BAND_LIMIT, assignSlots, type SlotShip } from '@/simulation/formations';
+import { ALTITUDE_BAND_LIMIT, SLOT_SCALE, assignSlots, type SlotShip } from '@/simulation/formations';
+
+/**
+ * How much further apart stations stand than when these limits were measured (21 Dec 2026: the battlespace went
+ * from 0.4 to 0.65 of the catalogue's distances, and stations with it). A limit that was a distance is that distance
+ * times this; a limit that is a hull's own clearance is not.
+ */
+const K = SLOT_SCALE / 0.55;
 
 /**
  * Fleets deploy as a volume. Before this, a large fleet's battle groups all stood within a few kilometres of one
@@ -41,11 +48,11 @@ describe('deployment in depth', () => {
   it('the height grows with the fleet and stops at the limit, so a very large fleet stays within its own reach', () => {
     // Measured heights: 44 hulls 6.4 km, 176 hulls 14.1 km, 528 hulls 14.0 km (2.9, 3.0 and 3.2 km when flat).
     const heights = [1, 4, 12].map(multiple => extent(fleetSlots(custom(multiple), 'custom-a').map(s => s.slot), 'y'));
-    expect(heights[0]).toBeGreaterThan(5);
+    expect(heights[0]).toBeGreaterThan(5 * K);
     expect(heights[1]).toBeGreaterThan(heights[0] * 1.5);
-    expect(Math.abs(heights[2] - heights[1])).toBeLessThan(1.5);
+    expect(Math.abs(heights[2] - heights[1])).toBeLessThan(1.5 * K);
     // Group bands reach the limit either side of the fleet's level; hulls inside a group add a little to that.
-    expect(heights[2]).toBeLessThan(2 * ALTITUDE_BAND_LIMIT + 3);
+    expect(heights[2]).toBeLessThan(2 * ALTITUDE_BAND_LIMIT + 3 * K);
   });
 
   it('centres the bands on the fleet level, so its altitude lane and its anchor still mean what they did', () => {
@@ -81,6 +88,6 @@ describe('deployment in depth', () => {
     expect(custom(4, 7).ships.map(s => s.slot)).toEqual(custom(4, 7).ships.map(s => s.slot));
     // Under the battle-group threshold nothing changes: a ten-hull Reaper group keeps its three levels, 1.98 km.
     const small = fleetSlots(new BattleSimulation(buildScenario('battle_of_earth', 'prime_apex', 1)), 'reaper-sol').map(s => s.slot);
-    expect(extent(small, 'y')).toBeCloseTo(1.98, 1);
+    expect(extent(small, 'y')).toBeCloseTo(1.98 * K, 1);
   });
 });

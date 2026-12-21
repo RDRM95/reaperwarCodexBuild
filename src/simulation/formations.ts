@@ -40,15 +40,22 @@ function spreadIndex(i: number): number {
 }
 
 const CHUNK_LIMITS = [8, 12, 16, 24];
-const SLOT_SCALE = Math.max(BATTLESPACE_SCALE, 0.55);
+/**
+ * How far apart stations stand, as a share of the catalogue's spacing. While the battlespace was compressed to
+ * 0.4 this was held at 0.55, the least that keeps hulls from overlapping: 1.375 times the battlespace's own
+ * scale, and every battle was measured with fleets that wide for their guns' reach. The battlespace is larger now
+ * (constants.ts) and stations keep that proportion to it, so a fleet is as wide against its range as it was.
+ */
+export const SLOT_SPREAD = 1.375;
+export const SLOT_SCALE = Math.max(BATTLESPACE_SCALE * SLOT_SPREAD, 0.55);
 // Original catalogue bounds for the four nominal layout tiers. Keeping this
 // guard preserves established small ME layouts while bigger crossover/future
 // hulls receive the same physical clearance used by large formations.
 const NOMINAL_TIER_MAX_KM = [2.4, 0.56, 0.216, 0.018];
 /** Half-height of a large fleet's altitude bands as a share of its frontage. */
 export const ALTITUDE_BAND_SHARE = 0.07;
-/** The most a battle group stands above or below its fleet's level, in slot units after scaling. */
-export const ALTITUDE_BAND_LIMIT = 6;
+/** The most a battle group stands above or below its fleet's level, in slot units after scaling: six while stations stood at 0.55 of the catalogue's spacing, and in proportion since (SLOT_SCALE). */
+export const ALTITUDE_BAND_LIMIT = 6 * (Math.max(BATTLESPACE_SCALE * 1.375, 0.55) / 0.55);
 
 export function assignSlots(ships: SlotShip[], formation: FormationType, seed = 0): Map<string, Vec3> {
   const counts = [0, 0, 0, 0];

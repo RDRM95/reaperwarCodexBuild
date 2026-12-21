@@ -396,9 +396,11 @@ describe('the movement disc', () => {
 
   it('reads out how far, on what bearing, and how far up or down', () => {
     const km = 1 / BATTLESPACE_SCALE;
-    expect(moveReadout(disc, km)).toBe('MOVE 125 km · BRG 037 · SHIFT: HEIGHT');
-    expect(moveReadout({ ...disc, lift: 8 }, km)).toBe('MOVE 125 km · BRG 037 · UP 20 km');
-    expect(moveReadout({ ...disc, lift: -8 }, km)).toBe('MOVE 125 km · BRG 037 · DOWN 20 km');
+    // Fifty units off and eight up or down, read in the battle's own kilometres (125 and 20 at a scale of 0.4; 77 and 12 at 0.65).
+    const far = Math.round(50 * km), up = Math.round(8 * km);
+    expect(moveReadout(disc, km)).toBe(`MOVE ${far} km · BRG 037 · SHIFT: HEIGHT`);
+    expect(moveReadout({ ...disc, lift: 8 }, km)).toBe(`MOVE ${far} km · BRG 037 · UP ${up} km`);
+    expect(moveReadout({ ...disc, lift: -8 }, km)).toBe(`MOVE ${far} km · BRG 037 · DOWN ${up} km`);
   });
 });
 
@@ -629,7 +631,7 @@ describe('the plot on the overlay', () => {
     expect(flat.text.some((t) => t.startsWith('MOVE ') && t.endsWith('SHIFT: HEIGHT'))).toBe(true);
     plot.move = { ...plot.move, lift: 6 };
     const raised = drawn(sim, rig, plot);
-    expect(raised.text.some((t) => /^MOVE .* UP 15 KM$/.test(t))).toBe(true);
+    expect(raised.text.some((t) => t.startsWith('MOVE ') && t.endsWith(` UP ${formatRange(6 / BATTLESPACE_SCALE).toUpperCase()}`))).toBe(true);
     expect(raised.calls.filter((c) => c.op === 'ellipse').length).toBe(flat.calls.filter((c) => c.op === 'ellipse').length + 1);
     // Not while the picture is still mostly models.
     plot.blend = 0.3;
@@ -640,7 +642,7 @@ describe('the plot on the overlay', () => {
     const sim = battle(), rig = rigOver(sim), plot = plotFor(sim, 1);
     plot.landmarks.push({ name: 'THE CITADEL', pos: { x: plot.datum.x + 6, y: -4, z: plot.datum.z + 8 }, radius: 0 }, { name: 'EARTH', pos: { x: 0, y: -2450, z: 600 }, radius: 2100 });
     const { text } = drawn(sim, rig, plot);
-    expect(text).toContain('THE CITADEL · 25 KM · BRG 037');
+    expect(text).toContain(`THE CITADEL · ${formatRange(10 / BATTLESPACE_SCALE).toUpperCase()} · BRG 037`);
     expect(text.some((t) => t.startsWith('EARTH · BELOW THE PLANE · BRG '))).toBe(true);
   });
 

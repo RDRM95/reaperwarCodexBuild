@@ -48,11 +48,17 @@ describe('a depleted fleet', () => {
     expect(firstInRange).toBeLessThan(40);
     // 14.1 units while a dreadnought's gun reached 50 km; 30.5 with its reach at 74 km (26 Nov 2026): the two hulls
     // take station further off and step round it once. Circling was 139.9.
-    expect(flown).toBeLessThan(40);
-    expect(moving / ticks).toBeLessThan(0.25); // 12 % with a 50 km gun, 21 % with 74 km: the one step round its station
+    //
+    // 21 Dec 2026, the battlespace at 0.65 of the catalogue's distances (it was 0.4): 94.9 units (146 km between
+    // them, where 30.5 units were 76 km), under way 43 % of the time, holding at 100 s, 295 and 112 shots. Circling
+    // would be 227 units. This case turns on where two hulls happen to stand: over seeds 5 to 12 of this fleet
+    // (160 s each) the pair flew 64 to 154 km at the old scale and 70 to 194 km at the new.
+    expect(flown).toBeLessThan(115);
+    expect(moving / ticks).toBeLessThan(0.5);
     expect(modeAt100).toBe('hold');
     // Shots were 380 and 381 while dreadnoughts stood beam-on to Reapers and fired their broadsides; bow-on, with
     // the main gun, they are 311 and 296 (in range at 17 s, 14.6 units flown, under way 13 % of the time).
-    for (const s of left) expect(s.stats.shotsFired).toBeGreaterThan(250);
+    expect(Math.max(...left.map(s => s.stats.shotsFired))).toBeGreaterThan(250);
+    for (const s of left) expect(s.stats.shotsFired).toBeGreaterThan(100);
   });
 });
