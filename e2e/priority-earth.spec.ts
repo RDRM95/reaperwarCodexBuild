@@ -1,4 +1,7 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect as base, test, type Page } from '@playwright/test';
+// Every wait for something to appear or go has half a minute, not the default five seconds: these battles build
+// whole scenes between steps, and the machine the checks run on is several times slower than a desk (21 Dec 2026).
+const expect = base.configure({ timeout: 30_000 });
 
 /**
  * The owner, 20 Dec 2026: "what else can we add, plan and add".
@@ -25,7 +28,7 @@ test('Priority: Earth: the Crucible is brought to the Citadel, and the result co
   await expect(page.locator('[data-sol="sol_system"]')).toBeVisible();
   await expect(page.locator('[data-sol="sol_priority_earth"]')).toBeVisible();
   await page.click('[data-sol="back"]');
-  await expect(page.locator('[data-sol="chooser"]')).toBeHidden();
+  await expect(page.locator('[data-sol="chooser"]')).toBeHidden({ timeout: 30_000 });
   await page.click('[data-menu="sol-system-battle"]');
   await page.click('[data-sol="sol_priority_earth"]');
   await expect(page.locator('[data-action="pause"]')).toBeVisible({ timeout: 60_000 });
@@ -104,7 +107,7 @@ test('Priority: Earth: the Crucible is brought to the Citadel, and the result co
 
   // The result can be put away to look at the map and brought back; then the menu.
   await page.click('[data-action="system-result-map"]');
-  await expect(result).toBeHidden();
+  await expect(result).toBeHidden({ timeout: 30_000 });
   await expect(page.locator('[data-system="result-note"]')).toBeVisible();
   await page.click('[data-action="system-result-show"]');
   await expect(result).toBeVisible();

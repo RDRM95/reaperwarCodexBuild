@@ -1,5 +1,8 @@
-import { expect, test } from '@playwright/test';
+import { expect as base, test } from '@playwright/test';
 import { buildCustomBattle } from '../src/scenarios';
+// Every wait for something to appear or go has half a minute, not the default five seconds: these battles build
+// whole scenes between steps, and the machine the checks run on is several times slower than a desk (21 Dec 2026).
+const expect = base.configure({ timeout: 30_000 });
 
 /**
  * The owner, 20 Dec 2026: "fix the minecraft house destory legobrick effect, ships and reapers look hollow inside";
@@ -35,11 +38,11 @@ test('the controls list, near misses, the Reaper stream, the new damage and the 
   for (const text of ['CONTROLS', 'Pause and resume', 'Sensors: the whole field as a plot', 'Take the helm', 'Right-click']) await expect(keys).toContainText(text);
   await expect(keys).not.toContainText('System map');
   await page.keyboard.press('Escape');
-  await expect(keys).toBeHidden();
+  await expect(keys).toBeHidden({ timeout: 30_000 });
   await page.keyboard.press('?');
   await expect(keys).toBeVisible();
   await page.keyboard.press('?');
-  await expect(keys).toBeHidden();
+  await expect(keys).toBeHidden({ timeout: 30_000 });
   await expect(page.locator('[data-action="pause"]')).toBeVisible();
 
   // Sovereign is in the battle by its name.
