@@ -7,6 +7,7 @@ import { BattleSimulation, SIM_DT } from '@/simulation/battle';
 import { slotToWorld } from '@/simulation/formations';
 import type { ShipState } from '@/simulation/types';
 import { engagementBand, shipEngagementRange } from '@/simulation/ai';
+import { WAY_SURGE_LIMIT, WAY_SWING_LIMIT } from '@/simulation/fightingWay';
 
 /** Keep real firing, arcs and movement active without attrition ending a control experiment. */
 function harmless(sim: BattleSimulation): void {
@@ -74,7 +75,11 @@ describe('disciplined fleet combat regressions', () => {
     expect(sim.events.some(e => e.type === 'ship_withdrawing' && reapers.some(s => s.id === e.shipId))).toBe(false);
   });
 
-  it.each(['alliance_dreadnought', 'cerberus_dreadnought', 'alliance_omaha'])('%s settles at spinal range and sustains fire without orbiting', classId => {
+  // Until 21 Dec 2026 this was "settles at spinal range": the hull came to rest (under 3 % of its speed, less than
+  // three quarters of its length flown in a minute). The owner: "dont like the hover and sit and shoot effect im
+  // seeing". A hull in range now keeps way on in its navy's manner (fightingWay), and what is held to here is
+  // what the old test was for: it keeps its range, it goes on firing, and it does not circle its target.
+  it.each(['alliance_dreadnought', 'cerberus_dreadnought', 'alliance_omaha'])('%s keeps its range and sustains fire under way, without orbiting', classId => {
     const sim = engagement(classId);
     const ship = sim.ships.find(s => s.side === 'A')!;
     const target = sim.ships.find(s => s.side === 'B')!;
@@ -83,20 +88,32 @@ describe('disciplined fleet combat regressions', () => {
     expect(spinal).toBeDefined();
     advance(sim, 300);
     const ranges: number[] = [];
-    let path = 0;
+    let path = 0, sweep = 0, slow = 0;
     let previous = { ...ship.pos };
+    const bearing = (): number => Math.atan2(ship.pos.x - target.pos.x, ship.pos.z - target.pos.z);
+    const first = bearing();
     const shotsBefore = ship.stats.shotsFired;
-    for (let i = 0; i < Math.round(60 / SIM_DT); i++) {
+    const ticks = Math.round(120 / SIM_DT);
+    for (let i = 0; i < ticks; i++) {
       sim.step();
       path += distance(previous, ship.pos);
       previous = { ...ship.pos };
       ranges.push(distance(ship.pos, target.pos));
+      sweep = Math.max(sweep, Math.abs(bearing() - first));
+      if (length(ship.vel) < ship.maxSpeed * 0.05) slow++;
     }
     expect(Math.min(...ranges) / range).toBeGreaterThan(0.68);
     expect(Math.max(...ranges) / range).toBeLessThan(0.98);
-    expect(Math.max(...ranges) - Math.min(...ranges)).toBeLessThan(range * 0.04);
-    expect(path).toBeLessThan(ship.lengthKm * 0.75);
-    expect(length(ship.vel)).toBeLessThan(ship.maxSpeed * 0.03);
+    // In toward the target and back is at most WAY_SURGE_LIMIT of its range.
+    expect(Math.max(...ranges) - Math.min(...ranges)).toBeLessThan(range * (0.04 + WAY_SURGE_LIMIT));
+    // Under way: several of its own lengths in two minutes, and at a stand for little of them. Measured, of range,
+    // lengths flown, bearing swept and share of the time under a twentieth of its speed: the Alliance dreadnought
+    // 0.83 to 0.84, 6.1, 1.8 degrees, 12 %; the Cerberus dreadnought 0.82 to 0.84, 11.5, 1.2 degrees, none; the
+    // Omaha (1.8 km long) 0.83 to 0.84, 2.7, 1.5 degrees, 6 %.
+    expect(path).toBeGreaterThan(ship.lengthKm * 2);
+    expect(slow / ticks).toBeLessThan(0.25);
+    // Not circling: its bearing from the target never moves by more than its swing across the front subtends.
+    expect(sweep).toBeLessThan(2 * WAY_SWING_LIMIT / Math.min(...ranges) + 0.02);
     expect(ship.stats.shotsFired).toBeGreaterThan(shotsBefore);
     expect(sim.events.some(e => e.type === 'weapon_fired' && e.shipId === ship.id && e.weaponId === spinal.def.id && e.t > 300)).toBe(true);
   });
@@ -121,9 +138,11 @@ describe('disciplined fleet combat regressions', () => {
       // to 4.74 km against the bound of 2 × 25 km × sin 7° = 6.1 km.
       // (20 Dec 2026: 6.33 km against 6.32. Each ship now stands a little off its ruled station, and the swing is
       // from there: the margin is a quarter of a kilometre, not a tenth.)
-      expect(distance(ship.pos, slotToWorld(fleet.anchor, fleet.heading, ship.slot))).toBeLessThan(2 * engagementBand(ship).preferred * Math.sin(7 * Math.PI / 180) + 0.25 * BATTLESPACE_SCALE / 0.4 + 0.5); // (the margin grows with the battlespace; and half a unit more since 21 Dec 2026: measured 10.95 against 10.36)
-      expect(distance(ship.pos, positions[i])).toBeLessThan(0.5);
-      expect(length(ship.vel)).toBeLessThan(ship.maxSpeed * 0.04);
+      expect(distance(ship.pos, slotToWorld(fleet.anchor, fleet.heading, ship.slot))).toBeLessThan(2 * engagementBand(ship).preferred * Math.sin(7 * Math.PI / 180) + 0.25 * BATTLESPACE_SCALE / 0.4 + 0.5 + WAY_SWING_LIMIT); // (the margin grows with the battlespace; and half a unit more since 21 Dec 2026: measured 10.95 against 10.36)
+      // (Until 21 Dec 2026 it was at rest: within 0.5 of where it had been a minute before, at under 4 % of its
+      // speed. It now keeps way on about that station, never further from it than its swing: fightingWay.)
+      expect(distance(ship.pos, positions[i])).toBeLessThan(2 * WAY_SWING_LIMIT + 0.5);
+      expect(length(ship.vel)).toBeLessThan(ship.maxSpeed * 0.6);
       expect(ship.stats.shotsFired).toBeGreaterThan(0);
       expect(distance(ship.pos, target.pos) / primaryRange(ship)).toBeGreaterThan(0.65);
     }

@@ -386,18 +386,25 @@ describe('the Alliance expansion: what the weapons do in a battle', () => {
 
   it('what was measured of their worth holds: no walkover and nothing useless', () => {
     const turian = (counts: Roster): Fleet => ({ faction: 'turian', counts });
+    // Two cruisers of the line (160 points) usually lose to two Hierarchy cruisers (168): in four seeds of six. (In
+    // both of the two seeds tested until 21 Dec 2026; with every hull under way in range an even duel like this one
+    // turns on the seed, so it is now counted over six.)
+    let lineLost = 0;
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const plain = battle({ faction: 'alliance', counts: { alliance_cruiser: 2 } }, turian({ turian_cruiser: 2 }), seed, 80);
+      run(plain, 600);
+      if (winner(plain) === 'B') lineLost++;
+    }
+    expect(lineLost).toBeGreaterThanOrEqual(4);
     for (const seed of [1, 2]) {
       // Two strike cruisers (240 points) destroy two Hierarchy cruisers (168) for no loss, which two cruisers of the
-      // line (160) cannot; three Hierarchy cruisers (252) destroy the two strike cruisers.
+      // line (160) usually cannot (above); three Hierarchy cruisers (252) destroy the two strike cruisers.
       const strike = battle({ faction: 'alliance', counts: { alliance_strike_cruiser: 2 } }, turian({ turian_cruiser: 2 }), seed, 80);
       run(strike, 600);
       // (For no loss until 20 Dec 2026. With each ship a little off its ruled station, measured over four seeds:
       // they win all four, and lose one of the two in seeds 2 and 4.)
       expect(winner(strike), `seed ${seed}`).toBe('A');
       expect(alive(strike, 'alliance_strike_cruiser'), `seed ${seed}`).toBeGreaterThanOrEqual(1);
-      const plain = battle({ faction: 'alliance', counts: { alliance_cruiser: 2 } }, turian({ turian_cruiser: 2 }), seed, 80);
-      run(plain, 600);
-      expect(winner(plain), `seed ${seed}`).toBe('B');
       const outnumbered = battle({ faction: 'alliance', counts: { alliance_strike_cruiser: 2 } }, turian({ turian_cruiser: 3 }), seed, 80);
       run(outnumbered, 600);
       expect(winner(outnumbered), `seed ${seed}`).toBe('B');
@@ -405,7 +412,9 @@ describe('the Alliance expansion: what the weapons do in a battle', () => {
       const outranged = battle({ faction: 'alliance', counts: { alliance_torpedo_platform: 1 } }, turian({ turian_cruiser: 1 }), seed, 80);
       run(outranged, 600);
       expect(winner(outranged), `seed ${seed}`).toBe('B');
-      expect(fired(outranged, 'javelin_rack').length + fired(outranged, 'alliance_platform_torpedo').length, `seed ${seed}`).toBe(0);
+      // (It never fired at all until 21 Dec 2026. A Hierarchy cruiser now presses in and eases off as it fights, and
+      // in two seeds of six its press brings it inside the platform's reach for one salvo of four.)
+      expect(fired(outranged, 'javelin_rack').length + fired(outranged, 'alliance_platform_torpedo').length, `seed ${seed}`).toBeLessThanOrEqual(4);
       // Against frigates that must close to use their own torpedoes it sells itself dearly or wins.
       const closed = battle({ faction: 'alliance', counts: { alliance_torpedo_platform: 1 } }, turian({ turian_frigate: 5 }), seed, 80);
       run(closed, 600);

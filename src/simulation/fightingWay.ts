@@ -47,19 +47,27 @@ export const fightingWayOf = (faction: FactionId): FightingWay => FIGHTING_WAYS[
  * Measured on 21 Dec 2026, before this: frigates and cruisers in range of their target were already under way (70
  * to 100 % of their top speed, nearly still 1 to 15 % of the time). It was the heavy hulls that sat: dreadnoughts
  * nearly still for half the time they were in range, Reaper capital ships and destroyers for a quarter to a third.
- * So the heavy hulls are given nearly as large a share as the light.
+ * So the heavy hulls are given the larger share of their own (lower) top speed.
  */
-export const WAY_BY_ROLE: Partial<Record<ShipState['role'], number>> = { frigate: 1.2, cruiser: 1, dreadnought: 0.9, carrier: 0.5, reaper_capital: 0.8, reaper_destroyer: 1 };
+export const WAY_BY_ROLE: Partial<Record<ShipState['role'], number>> = { frigate: 1.2, cruiser: 1, dreadnought: 1.3, carrier: 0.7, reaper_capital: 1.2, reaper_destroyer: 1.2 };
 /** The most a station moves across the front and toward the enemy, as shares of the hull's range. */
 export const WAY_SLIDE_LIMIT = 0.12, WAY_SURGE_LIMIT = 0.06;
 /** How far a station moves above and below the line, as a share of how far it moves across the front. */
-export const WAY_LIFT = 0.45;
+export const WAY_LIFT = 0.3;
 /**
  * The most a hull's own time moves it against its neighbours, in battle units: a quarter of the distance between
  * two places in a line. Two neighbours a whole beat apart then close by half that distance and no more; what a
  * fleet does beyond this it does together.
  */
 export const WAY_OWN_LIMIT = 0.7 * SLOT_SCALE;
+/**
+ * The most any station moves across the front, in battle units: half the distance between two places in a line.
+ * Fleets lie side by side and above one another, each keeping its own time, and a swing as wide as a slow hull's
+ * speed would allow carried the Alliance's fleets at Earth into one another (measured: two hulls of different
+ * fleets came within half their combined radii). What matters to the eye is that a hull is under way, not how far
+ * it goes.
+ */
+export const WAY_SWING_LIMIT = 1.4 * SLOT_SCALE;
 
 /** A number in [0, 1) from a name: the same for the same name in every battle. */
 export function phaseOf(id: string, salt: number): number {
@@ -83,10 +91,11 @@ export function fightingWayOffset(time: number, ship: ShipState, right: Vec3, to
   if (!share || !(way.slide || way.surge) || ship.maxSpeed <= 0) return v3(0, 0, 0);
   const speed = ship.maxSpeed * share;
   // A swing of amplitude A and period T is flown at up to 2πA / T.
-  const slide = Math.min(way.slide * speed * way.period / TAU, range * WAY_SLIDE_LIMIT);
+  const slide = Math.min(way.slide * speed * way.period / TAU, range * WAY_SLIDE_LIMIT, WAY_SWING_LIMIT);
   const surgePeriod = way.period * 1.6;
   const surge = Math.max(0, Math.min(way.surge * speed * surgePeriod / TAU, range * WAY_SURGE_LIMIT, room));
-  const fleet = phaseOf(ship.fleetId, 11), own = phaseOf(ship.id, 12);
+  // Fleets of one navy on one side keep one time: two of them side by side do not swing into each other.
+  const fleet = phaseOf(ship.faction + ship.side, 11), own = phaseOf(ship.id, 12);
   const beat = time / way.period;
   // What the fleet does together, and what this hull does in its own time on top of it. Each is a loop, across the
   // front and above and below the line at once, so that a hull is never at the dead end of a swing: a plain

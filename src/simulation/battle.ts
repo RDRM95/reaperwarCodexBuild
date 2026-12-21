@@ -27,6 +27,7 @@ import { CLOSING_SPRINT, fireOn, fleetDecision, formationLineZ, holdsFormation, 
 import { hardcoreReaperBeamDamage } from './reaperHardcore';
 import { applyDamage, applyProjectileDamage, hitProbability } from './damage';
 import { assignSlots } from './formations';
+import { FTL_PATIENCE, FTL_RECHARGE, FTL_SPIN_UP, jumpOffer } from './ftl';
 import { summarise } from './results';
 import { BATTLESPACE_SCALE as S } from './constants';
 import { advanceMotion } from './motion';
@@ -181,6 +182,7 @@ export class BattleSimulation implements AiContext {
       heading: normalize(v3(spec.heading.x, 0, spec.heading.z)),
       decisionTimer: 0,
       arrived: true,
+      arrivedAt: this.time,
       startPoints: 0,
       commsCooldown: 0,
       coordinationPenalty: 0,
@@ -561,6 +563,77 @@ export class BattleSimulation implements AiContext {
   // ----------------------------------------------------------------- orders
 
   /** Issue orders to a fleet (player command). */
+  /** How far a jump would carry this fleet now, and which way: undefined if none is worth making (ftl.ts). */
+  jumpOfferFor(fleet: FleetState): { delta: Vec3; distance: number; ships: ShipState[] } | undefined {
+    const ships: ShipState[] = [];
+    let reach = 0, any = false;
+    for (const s of this.ships) if (s.fleetId === fleet.spec.id && s.alive && !s.escaped && s.maxSpeed > 0) { ships.push(s); if (s.role !== 'fighter') any = true; }
+    if (!any) return undefined;
+    const enemies = this.enemiesOf(fleet.spec.side).filter((e) => e.alive && !e.escaped && e.role !== 'fighter');
+    // It arrives outside the enemy's guns, whatever the reach of its own: a fleet that outranges its enemy arrives firing.
+    for (const other of this.fleets.values()) if (other.spec.side !== fleet.spec.side) reach = Math.max(reach, other.engagementRange ?? 0);
+    if (!(reach > 0)) reach = fleet.engagementRange ?? 0;
+    const offer = jumpOffer(fleet.anchor, ships.filter((s) => s.role !== 'fighter'), enemies, reach);
+    if (!offer) return undefined;
+    // It does not arrive on top of a hull of another fleet: it comes up short until it is clear.
+    let { delta, distance } = offer;
+    for (let tries = 0; tries < 6; tries++) {
+      let clear = true;
+      for (const s of ships) {
+        if (s.role === 'fighter') continue;
+        const x = s.pos.x + delta.x, y = s.pos.y + delta.y, z = s.pos.z + delta.z;
+        for (const o of this.ships) {
+          if (o.fleetId === s.fleetId || !o.alive || o.escaped || o.role === 'fighter') continue;
+          const gap = (s.radiusKm + o.radiusKm) * 1.5;
+          if ((o.pos.x - x) ** 2 + (o.pos.y - y) ** 2 + (o.pos.z - z) ** 2 < gap * gap) { clear = false; break; }
+        }
+        if (!clear) break;
+      }
+      if (clear) return { delta, distance, ships };
+      delta = scale(delta, 0.9); distance *= 0.9;
+    }
+    return undefined;
+  }
+
+  /**
+   * Orders a fleet to jump toward the enemy. Its drive spins up for FTL_SPIN_UP seconds, in which it carries on as
+   * it was; it then crosses in one instant, in formation, to just outside the longer side's reach. False if its
+   * drive is charging or spinning up already, or a jump would gain it nothing.
+   */
+  orderFleetJump(fleetId: string): boolean {
+    const fleet = this.fleets.get(fleetId);
+    if (!fleet || this.finished || fleet.jumpAt !== undefined || this.time < (fleet.jumpReadyAt ?? 0)) return false;
+    if (!this.jumpOfferFor(fleet)) return false;
+    fleet.jumpAt = this.time + FTL_SPIN_UP;
+    this.emit({ t: this.time, type: 'ftl_spin_up', fleetId, side: fleet.spec.side, at: fleet.jumpAt });
+    return true;
+  }
+
+  /** Jumps the fleets whose drives have spun up; with in-battle FTL on, keeps each fleet's offer and uses it for the game's own fleets. */
+  private driveFleets(dt: number): void {
+    const second = Math.floor(this.time) !== Math.floor(this.time - dt);
+    for (const fleet of this.fleets.values()) {
+      if (fleet.jumpAt !== undefined && this.time >= fleet.jumpAt) {
+        fleet.jumpAt = undefined;
+        const offer = this.jumpOfferFor(fleet);
+        // The enemy has come to it meanwhile: the drive stands down, still charged.
+        if (offer) {
+          for (const s of offer.ships) { s.pos = add(s.pos, offer.delta); s.prevPos = clone(s.pos); }
+          fleet.anchor = add(fleet.anchor, offer.delta);
+          fleet.jumpReadyAt = this.time + FTL_RECHARGE;
+          fleet.jumpDistance = undefined;
+          this.emit({ t: this.time, type: 'ftl_jump', fleetId: fleet.spec.id, side: fleet.spec.side, delta: offer.delta, shipIds: offer.ships.map((s) => s.id) });
+        }
+      }
+      if (!this.config.ftl || !second) continue;
+      const ready = fleet.jumpAt === undefined && this.time >= (fleet.jumpReadyAt ?? 0);
+      fleet.jumpDistance = ready ? this.jumpOfferFor(fleet)?.distance : undefined;
+      // A fleet the game commands closes by its drive, once the other side has had time to choose.
+      if (fleet.jumpDistance !== undefined && !fleet.spec.playerControlled && this.time - (fleet.arrivedAt ?? 0) >= FTL_PATIENCE &&
+          ['attack', 'attack_target', 'advance', 'intercept'].includes(fleet.orders.order)) this.orderFleetJump(fleet.spec.id);
+    }
+  }
+
   issueOrders(fleetId: string, patch: Partial<FleetOrders>): void {
     const fleet = this.fleets.get(fleetId);
     if (!fleet) return;
@@ -800,6 +873,7 @@ export class BattleSimulation implements AiContext {
       fleet.coordinationPenalty = Math.max(0, fleet.coordinationPenalty - dt / 30);
       fleetDecision(this, fleet, dt);
     }
+    this.driveFleets(dt);
 
     this.separationField = new SeparationField(this.ships);
     // Snapshot targets before the per-ship move/fire loop, with a movement

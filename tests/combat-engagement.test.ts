@@ -307,6 +307,8 @@ describe('what hulls spend a battle doing', () => {
     // of which a cruiser spends closing. Frigates and the fleet as a whole are where they were.
     expect(mean(share('A cruiser'))).toBeGreaterThan(0.2);
     // 0.9 until 26 Nov 2026; measured 0.85: the capitals are fired on from 76 km and close for four seconds before they can answer.
-    expect(firing('B reaper_capital')).toBeGreaterThan(0.8);
+    // 21 Dec 2026: warships now keep way on in range and the three seeds read 0.78, 0.84 and 0.88; seed 1 alone,
+    // which this line used to test, had read 0.85. The floor is on the three-seed mean like the others.
+    expect(mean(share('B reaper_capital'))).toBeGreaterThan(0.8);
   });
 });

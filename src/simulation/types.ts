@@ -119,6 +119,11 @@ export interface BattleConfig {
    * the larger battle decides when it is over.
    */
   openEnded?: boolean;
+  /**
+   * In-battle FTL (ftl.ts): every fleet is told each second how far a jump would carry it, and the fleets the game
+   * commands use it to close. Off unless set, so a battle run without it is as it always was.
+   */
+  ftl?: boolean;
 }
 
 /** A ship as a fleet carries it from one place to another: what it is and the state it left in. */
@@ -356,6 +361,14 @@ export interface FleetState {
   approachSprint?: number;
   /** How fast the fleet's anchor moved along its heading in the last decision (units a second): a hull in formation aims that far ahead of its place. */
   advanceSpeed?: number;
+  /** When it came into the battle. */
+  arrivedAt?: number;
+  /** The time its drive, spinning up, will jump it (see ftl.ts). */
+  jumpAt?: number;
+  /** The time its drive will be charged again after a jump. */
+  jumpReadyAt?: number;
+  /** How far a jump would carry it now, if one is worth making; kept only in a battle with in-battle FTL on. */
+  jumpDistance?: number;
 }
 
 // -------------------------------------------------------------------- Events
@@ -384,6 +397,10 @@ export type BattleEvent =
   | { t: number; type: 'ship_withdrawing'; shipId: string }
   | { t: number; type: 'reinforcement_arrival'; fleetId: string; side: Side }
   | { t: number; type: 'order_issued'; fleetId: string; order: string }
+  /** A fleet's drive is spinning up: it jumps at `at`. */
+  | { t: number; type: 'ftl_spin_up'; fleetId: string; side: Side; at: number }
+  /** A fleet jumped: each of `shipIds` moved by `delta` in that instant. */
+  | { t: number; type: 'ftl_jump'; fleetId: string; side: Side; delta: Vec3; shipIds: string[] }
   | { t: number; type: 'comms'; faction: FactionId; side: Side; text: string }
   | { t: number; type: 'objective_completed'; side: Side; text: string }
   | { t: number; type: 'battle_end'; winner: Side | 'draw'; reason: string };
