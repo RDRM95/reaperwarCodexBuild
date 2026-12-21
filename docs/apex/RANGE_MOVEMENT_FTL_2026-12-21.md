@@ -1,6 +1,6 @@
 # Range, movement, FTL, formations and the bridge — 21 Dec 2026
 
-Unpublished at the time of writing: on `claude/beautiful-volta-kq8793`, not on the default branch.
+Published on 21 Dec 2026 as RDRM95/reaperwarCodexBuild#116.
 
 Everything here was rendered in software (Chromium with SwiftShader). Nobody has seen it on a graphics card, and
 no sound was heard: sounds are measured in tests, not listened to.
@@ -147,8 +147,7 @@ or closes past the upper ship. Such a pair is now given an arc (`steadyMove` in 
 A second, marginal case turned up in a wider scan (a ship 1 % beyond the edge for under a second), so there is now
 a guard after every framing and move: the camera of a directed shot stands back until what the shot is of is
 inside 88 % of the way to the picture's edge (`keepInPicture` in `src/rendering/cameras.ts`). Scans of the
-director's test over random seeds: 2 shots lost in 268 battles before the two fixes; none in the first 79 battles
-scanned with both (the scan was still running when this was written).
+director's test over random seeds: 2 shots lost in 268 battles before the two fixes; none in 152 with both.
 
 ## Not done
 
