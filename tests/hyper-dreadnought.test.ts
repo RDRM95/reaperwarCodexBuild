@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { SHIP_CLASSES } from '@/data/ships';
 import { WEAPONS } from '@/data/weapons';
 import { getShipTemplate, hasModel } from '@/rendering/ships';
-import { TRACER_AMBER, tracerColour } from '@/rendering/visualWeight';
+import { TRACER_SLUG, tracerColour } from '@/rendering/visualWeight';
 import { buildCustomBattle, buildScenario } from '@/scenarios';
 import { BattleSimulation } from '@/simulation/battle';
 import { BATTLESPACE_SCALE as S } from '@/simulation/constants';
@@ -202,8 +202,8 @@ describe('in a fleet action', () => {
 
 describe('the colour of a round', () => {
   it('an ordinary slug is amber; a round with a blast is blue to violet with its speed, the KRONOS round the most violet', () => {
-    expect(tracerColour(undefined)).toBe(TRACER_AMBER);
-    expect(tracerColour({ ...WEAPONS.valkyrie_nova, projectileSpeed: WEAPONS.valkyrie_nova.projectileSpeed * S })).toBe(TRACER_AMBER);
+    expect(tracerColour(undefined)).toBe(TRACER_SLUG);
+    expect(tracerColour({ ...WEAPONS.valkyrie_nova, projectileSpeed: WEAPONS.valkyrie_nova.projectileSpeed * S })).toBe(TRACER_SLUG);
     const channels = (c: number) => ({ r: c >> 16, g: (c >> 8) & 0xff, b: c & 0xff });
     const lance = channels(tracerColour({ ...WEAPONS.kronos_lance, projectileSpeed: WEAPONS.kronos_lance.projectileSpeed * S }));
     const rail = channels(tracerColour({ ...WEAPONS.imperator_siege_rail, projectileSpeed: WEAPONS.imperator_siege_rail.projectileSpeed * S }));

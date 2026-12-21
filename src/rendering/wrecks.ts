@@ -39,6 +39,9 @@ interface Body {
   life: number;
   crumble: number;
   cookoff?: number;
+  /** When its end began (its own age); and whether the blast that ends it has been drawn already (its cook-off). */
+  ending?: number;
+  blown?: boolean;
   burning: number;
   nextFire: number;
   heat: number;
@@ -57,6 +60,8 @@ interface Body {
 
 /** Sections and pieces drawn at once. Past this the oldest begin to crumble early. */
 export const MAX_WRECK_BODIES = 40;
+/** Seconds a wreck takes to go in the blast that ends it. */
+export const WRECK_END_SECONDS = 0.35;
 const EMBER = 0xffb060, EMBER_REAPER = 0xff5a30;
 
 export class Wrecks {
@@ -221,15 +226,22 @@ export class Wrecks {
         body.cookoff = undefined;
         this.fx.blast(root.position.clone(), body.reach * 1.5, body.velocity, body.reaper);
         this.scatter(body, 10, 0.3);
-        body.life = body.age; body.crumble = 0.8; body.inner = Math.max(body.inner, 2); body.heat = 1; body.cooling = Math.max(body.cooling, 3);
+        body.life = body.age; body.crumble = 0.8; body.blown = true; body.inner = Math.max(body.inner, 2); body.heat = 1; body.cooling = Math.max(body.cooling, 3);
         body.burning = 0;
       }
       if (body.age > body.life) {
-        // The plating goes, patch by patch, shedding what it was.
-        const gone = Math.min(1, (body.age - body.life) / body.crumble);
-        u.uCrumble.value = gone * gone * (3 - 2 * gone);
-        const loose = 5 * sparse * dt * (1 - gone);
-        if (rng.next() < loose) this.scatter(body, 1, 0.06);
+        // It ends as a ship does, in what was left in it going off: a blast that covers it, and it is gone in the
+        // blast. (Until 21 Dec 2026 its plating was taken away bit by bit, which showed a hull for the empty shell
+        // a model is: the owner, "reapers and ships still have hollow holes you can see through".)
+        if (body.ending === undefined) {
+          body.ending = body.age;
+          if (!body.blown) { this.fx.blast(root.position.clone(), body.reach * 1.25, body.velocity, body.reaper); this.scatter(body, 6, 0.22); }
+          body.inner = Math.max(body.inner, 2.4);
+        }
+        const gone = Math.min(1, (body.age - body.ending) / WRECK_END_SECONDS);
+        u.uInner.value = Math.max(u.uInner.value, 2.4 * (1 - gone));
+        // The hull draws in as the blast takes it, so that nothing of it is left standing when the light fades.
+        root.scale.setScalar(Math.max(0.02, 1 - gone * gone));
         if (gone >= 1) {
           this.group.remove(root);
           disposeHullDamage(damage);

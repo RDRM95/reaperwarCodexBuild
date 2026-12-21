@@ -16,6 +16,13 @@ describe('fleet-level tactical annotations', () => {
     expect(summariseFleetLabels([ship('pending-or-lost', 0, false)])).toEqual([]);
   });
 
+  it('centres a label on where its ships are drawn when it is told (the follow camera reads the same place, so the label is steady)', () => {
+    // Shaking labels (the owner, 21 Dec 2026): the picture draws a ship between two steps of the battle and the
+    // labels were laid at the later step, so under a camera that follows a moving ship they jumped each step.
+    const ships = [ship('line', 2), ship('line', 6)];
+    expect(summariseFleetLabels(ships, (s) => ({ x: s.pos.x - 1, y: s.pos.y, z: s.pos.z + 3 }))).toEqual([{ fleetId: 'line', count: 2, position: { x: 3, y: 2, z: -1 } }]);
+  });
+
   it('collapses a thousand deployed hulls to four deterministic world-space labels', () => {
     const ships = Array.from({ length: 1000 }, (_, i) => ship(`fleet-${i % 4}`, i));
     const labels = summariseFleetLabels(ships);

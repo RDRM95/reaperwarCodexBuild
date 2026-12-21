@@ -5,7 +5,7 @@ import type { WeaponDef, WeaponSignature } from '@/data/types';
 import { buildCustomBattle } from '@/scenarios';
 import { BattleSimulation, SIM_DT } from '@/simulation/battle';
 import {
-  CHARGE_LEAD, MAC_HEAVY, MASS_EFFECT_WEAPON_COLOURS, PROJECTOR_CORE, SIGNATURE_LOOKS, TRACER_AMBER, chargeShare, colourDistance, macRound, missileAge, plasmaBoltSize,
+  CHARGE_LEAD, MAC_HEAVY, MASS_EFFECT_WEAPON_COLOURS, PROJECTOR_CORE, SIGNATURE_LOOKS, TRACER_SLUG, chargeShare, colourDistance, macRound, missileAge, plasmaBoltSize,
   plasmaTorpedoSize, projectorProfile, projectorWeight, pulseLit, shieldStyle, tracerSize,
 } from '@/rendering/visualWeight';
 import { energyShieldLight } from '@/rendering/barriers';
@@ -82,9 +82,11 @@ describe('each signature has its own colours, measurably not Mass Effect\'s', ()
     expect(colourDistance(look.plasma_cannon.colour, me.lance)).toBeGreaterThan(60);
     expect(colourDistance(look.plasma_cannon.colour, me.heavyLance)).toBeGreaterThan(45);
     expect(colourDistance(look.overload.colour, me.torpedo)).toBeGreaterThan(25);
-    expect(colourDistance(look.archer.colour, me.slug)).toBeGreaterThan(30);
+    // The slug went from amber to a pale blue-white on 21 Dec 2026 (the owner asked for the games' own look), which
+    // brought an Archer's white-hot motor nearer to it: 27 measured, still plainly a different colour.
+    expect(colourDistance(look.archer.colour, me.slug)).toBeGreaterThan(22);
     expect(colourDistance(look.archer.colour, me.torpedo)).toBeGreaterThan(38);
-    expect(me.slug).toBe(TRACER_AMBER);
+    expect(me.slug).toBe(TRACER_SLUG);
     // The Javelin is Mass Effect's own disruptor torpedo and is drawn as one: its launch is what is its own.
     expect(look.javelin.colour).toBe(me.torpedo);
   });
@@ -248,7 +250,7 @@ describe('rounds in flight', () => {
     expect(fx.signatureBars).toBe(0);
     expect(fx.signatureSprites).toBe(0);
     const c = new THREE.Color(); x.tracerMesh.getColorAt(0, c);
-    expect(c.getHex()).toBe(TRACER_AMBER);
+    expect(c.getHex()).toBe(TRACER_SLUG);
   });
 
   it('a MAC round is no tracer: a white-hot bar of its own size, glows for a sheath, and a wake that fades behind it', () => {

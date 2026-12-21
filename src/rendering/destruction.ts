@@ -200,6 +200,9 @@ export function destructionStyle(role: string, cause: DeathCause, rng: Rng): Des
   return roll < 0.4 ? 'hulk' : roll < 0.72 ? 'magazine' : 'breach';
 }
 
+/** The most of a hull's length that a burn through it is across, for any cause but a nuclear warhead inside it. */
+export const BURN_THROUGH_MOST = 0.14;
+
 export function destructionPlan(role: string, seed: string, blow: FatalBlow = { cause: 'kinetic' }): DestructionPlan {
   const rng = new Rng('wreck:' + seed);
   const cause = blow.cause;
@@ -401,6 +404,11 @@ export function destructionPlan(role: string, seed: string, blow: FatalBlow = { 
     }
   }
   plan.bursts.sort((a, b) => a.t - b.t);
+  // What burns through a hull is a wound that goes in one side and out the other, not the middle of the ship gone:
+  // a seventh of its length across at most (a warhead going off inside it, a nuclear one, is larger). These were a
+  // quarter to a half of the length, and a hull so opened showed for the empty shell a model is. (The owner, 21 Dec
+  // 2026: "only core penetrating shot and heavy damage should show entry and exit wounds".)
+  if (plan.burn && cause !== 'nuclear') plan.burn.radius = Math.min(BURN_THROUGH_MOST, plan.burn.radius * 0.4);
   return plan;
 }
 
