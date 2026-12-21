@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { SLOT_SCALE, STATION_TRIM, assignSlots, type SlotShip } from '@/simulation/formations';
 import { FORMATION_LABELS, type FormationType } from '@/simulation/types';
 
-const formations = Object.keys(FORMATION_LABELS) as FormationType[];
+/** The six formations a large fleet stands in as battle groups. The four ruled ones (21 Dec 2026) keep one figure at
+ *  any size and are held to it in formations-ruled.test.ts. */
+const formations = (Object.keys(FORMATION_LABELS) as FormationType[]).filter((f) => !['wall', 'echelon', 'globe', 'crescent'].includes(f));
 /**
  * How much further apart stations stand than when these limits were measured (21 Dec 2026: the battlespace went
  * from 0.4 to 0.65 of the catalogue's distances, and stations with it). A limit that was a distance is that distance

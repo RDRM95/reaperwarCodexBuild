@@ -258,9 +258,10 @@ export class BattleSimulation implements AiContext {
    * has left of barriers it keeps.
    */
   removeFleet(fleetId: string): CarriedShip[] {
-    const carried: CarriedShip[] = [];
+    const carried: CarriedShip[] = [], gone: string[] = [];
     for (const ship of this.ships) {
       if (ship.fleetId !== fleetId || !ship.alive || ship.escaped || ship.carrierId) continue;
+      gone.push(ship.id);
       let hangar = ship.hangar?.remaining;
       if (ship.hangar) for (const f of this.carrierFighters.get(ship.id) ?? []) if (f.alive && !f.escaped) { hangar = (hangar ?? 0) + 1; f.escaped = true; }
       carried.push({ classId: ship.classId, name: ship.name, hull: ship.hull / ship.maxHull, barriers: ship.maxBarriers > 0 ? ship.barriers / ship.maxBarriers : 0,
@@ -270,6 +271,8 @@ export class BattleSimulation implements AiContext {
     }
     // Any craft of this fleet without a carrier of its own here (placed directly) goes with it and is not carried.
     for (const ship of this.ships) if (ship.fleetId === fleetId && ship.alive && !ship.escaped) ship.escaped = true;
+    const fleet = this.fleets.get(fleetId);
+    if (gone.length && fleet) this.emit({ t: this.time, type: 'ftl_leave', fleetId, side: fleet.spec.side, shipIds: gone });
     return carried;
   }
 

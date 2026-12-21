@@ -189,6 +189,11 @@ export class BattleView {
     seen: number; start: THREE.Vector3; end: THREE.Vector3; open: boolean; intensity: number }>();
   private readonly driveSpin = new Map<string, { from: number; at: number }>();
   private readonly driveStreaks: { from: THREE.Vector3; to: THREE.Vector3; size: number; born: number; shipId: string }[] = [];
+  /** A fleet's drives are spinning up and it goes in `seconds`: shown as in a jump inside the battle (called while it is so). */
+  spinUp(fleetId: string, seconds: number): void {
+    const spin = this.driveSpin.get(fleetId), at = this.sim.time + Math.max(0, seconds);
+    if (spin) spin.at = at; else this.driveSpin.set(fleetId, { from: this.sim.time, at });
+  }
   /** Fleet jumps drawn so far (for tests and QA). */
   jumpsDrawn = 0;
   private readonly cutBlasts: { at: number; pos: THREE.Vector3; size: number; drift: THREE.Vector3; last?: boolean }[] = [];
@@ -812,8 +817,8 @@ export class BattleView {
         const k = 1 - (sim.time - streak.born) / FTL_STREAK_SECONDS;
         if (k <= 0) continue;
         // The hull has flown on since: the streak ends on it.
-        const ship = sim.getShip(streak.shipId);
-        if (ship?.alive) { const p = this.drawn(ship); streak.to.set(p.x * KM, p.y * KM, p.z * KM); }
+        const ship = streak.shipId ? sim.getShip(streak.shipId) : undefined;
+        if (ship?.alive && !ship.escaped) { const p = this.drawn(ship); streak.to.set(p.x * KM, p.y * KM, p.z * KM); }
         this.effects.driveStreak(streak.from, streak.to, streak.size, k);
         this.driveStreaks[kept++] = streak;
       }
@@ -1442,6 +1447,21 @@ export class BattleView {
             drawn++;
             const to = new THREE.Vector3(ship.pos.x, ship.pos.y, ship.pos.z).multiplyScalar(KM);
             this.driveStreaks.push({ from: to.clone().sub(new THREE.Vector3(e.delta.x, e.delta.y, e.delta.z).multiplyScalar(KM)), to, size: Math.max(1.2, ship.lengthKm * KM), born: e.t, shipId: id });
+          }
+          this.jumpsDrawn++;
+          break;
+        }
+        case 'ftl_leave': {
+          // A fleet leaving for another place: each hull goes the way it was heading, and what is seen is the flash
+          // where it was and the streak of its going.
+          let drawn = 0;
+          for (const id of e.shipIds) {
+            const ship = this.sim.getShip(id);
+            if (!ship || ship.role === 'fighter' || drawn >= FTL_STREAKS) continue;
+            drawn++;
+            const at = new THREE.Vector3(ship.pos.x, ship.pos.y, ship.pos.z).multiplyScalar(KM);
+            const away = new THREE.Vector3(ship.heading.x, ship.heading.y, ship.heading.z).multiplyScalar(Math.max(60, ship.lengthKm * KM * 10));
+            this.driveStreaks.push({ from: at.clone().add(away), to: at, size: Math.max(1.2, ship.lengthKm * KM), born: e.t, shipId: '' });
           }
           this.jumpsDrawn++;
           break;

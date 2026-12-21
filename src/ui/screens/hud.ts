@@ -8,7 +8,8 @@ import { FACTIONS } from '@/data/factions';
 import { SHIP_CLASSES, getShipClass } from '@/data/ships';
 import { getSite } from '@/system/sol';
 import type { BattleEvent, BattleResult, FormationType, OrderType, ShipState, TargetPriority } from '@/simulation/types';
-import { FORMATION_LABELS } from '@/simulation/types';
+import { FORMATION_LABELS, FORMATION_NOTES } from '@/simulation/types';
+import { formationGlyph, formationTitle } from '../formationGlyph';
 import { assessReapers } from '@/simulation/reaperIntel';
 import { CAMERA_MODE_LABELS, type CameraMode } from '@/rendering/cameras';
 import type { ComparisonReport } from '@/scenarios/comparison';
@@ -160,6 +161,15 @@ export function createHud(app: App, ctrl: BattleController): Hud {
   for (const f of Object.keys(FORMATION_LABELS) as FormationType[]) formationSel.append(el('option', { value: f }, FORMATION_LABELS[f]));
   for (const p of PRIORITIES) prioritySel.append(el('option', { value: p.id }, p.label));
   formationSel.addEventListener('change', () => ctrl.order({ formation: formationSel.value as FormationType }));
+  // Every formation as a button with its own picture (the owner, 21 Dec 2026: "make realtime formation easier"):
+  // one click, where the list took two and showed nothing of the shape. F and Shift+F step through them.
+  const formationStrip = el('div', { class: 'formation-strip', 'data-hud': 'formations' });
+  for (const f of Object.keys(FORMATION_LABELS) as FormationType[]) {
+    const b = el('button', { class: 'formation-btn', 'data-formation': f, title: formationTitle(f), onclick: () => ctrl.order({ formation: f }) });
+    b.append(formationGlyph(f));
+    formationStrip.append(b);
+  }
+  const formationNote = el('div', { class: 'dim formation-note', 'data-hud': 'formation-note' });
   prioritySel.addEventListener('change', () => ctrl.order({ priority: prioritySel.value as TargetPriority }));
 
   const fightersBtn = el('button', { class: 'btn', onclick: () => {
@@ -215,6 +225,7 @@ export function createHud(app: App, ctrl: BattleController): Hud {
     el('div', { class: 'panel orange' }, [
       el('div', { class: 'panel-title' }, title('orders')),
       el('div', { class: 'row', style: { marginBottom: '8px' } }, [el('label', { class: 'field', style: { flex: '1' } }, ['Formation', formationSel]), el('label', { class: 'field', style: { flex: '1' } }, ['Priority', prioritySel])]),
+      formationStrip, formationNote,
       ordersPanel,
       el('div', { class: 'spinal-fire-controls' }, [
         el('label', { class: 'field' }, [rules.special.hadesRounds ? 'HADES battery scope (AU)' : 'Spinal fire scope', fireScope]),
@@ -565,6 +576,8 @@ export function createHud(app: App, ctrl: BattleController): Hud {
     const f = playerFleet();
     if (f) {
       formationSel.value = f.orders.formation;
+      for (const b of formationStrip.children) b.classList.toggle('active', (b as HTMLElement).dataset.formation === f.orders.formation);
+      formationNote.textContent = FORMATION_NOTES[f.orders.formation];
       prioritySel.value = f.orders.priority;
       for (const b of ordersPanel.querySelectorAll<HTMLButtonElement>('[data-order]')) b.classList.toggle('active', b.dataset.order === f.orders.order);
       fightersBtn.classList.toggle('active', f.orders.fightersDeployed);

@@ -16,7 +16,7 @@ import { RemoteBattle } from '@/simulation/remoteBattle';
 import type { FromWorker } from '@/simulation/simWorkerCore';
 import { BATTLESPACE_SCALE } from '@/simulation/constants';
 import { buildKeysHelp } from './keysHelp';
-import type { BattleConfig, BattleEvent, BattleResult, FleetOrders, ShipOrder, ShipState } from '@/simulation/types';
+import { FORMATION_LABELS, FORMATION_NOTES, type BattleConfig, type BattleEvent, type BattleResult, type FleetOrders, type FormationType, type ShipOrder, type ShipState } from '@/simulation/types';
 import { PRESETS, getPreset } from '@/timelines/presets';
 import { cloneRules, type RuleSet } from '@/timelines/rules';
 import type { ComparisonReport } from '@/scenarios/comparison';
@@ -923,6 +923,16 @@ export class BattleController {
       + (withShip ? ' · W/S A/D R/F · X STOP · C RELEASE' : ' · CAMERA KEYS ACTIVE (0: CHASE, 9: BRIDGE)');
   }
 
+  /** F, Shift+F: the player's fleets take the next formation of the list, or the one before. */
+  stepFormation(by: 1 | -1): void {
+    const first = this.playerFleetIds.map((id) => this.sim.fleets.get(id)).find((f) => f);
+    if (!first) return;
+    const all = Object.keys(FORMATION_LABELS) as FormationType[];
+    const next = all[(all.indexOf(first.orders.formation) + by + all.length) % all.length];
+    this.order({ formation: next });
+    this.hud.toast(`FORMATION: ${FORMATION_LABELS[next].toUpperCase()} — ${FORMATION_NOTES[next]}`);
+  }
+
   /** Whether the player has answered the question of how to close with the enemy (the HUD asks it once a battle). */
   approachChosen = false;
 
@@ -1142,6 +1152,11 @@ export class BattleController {
         if (fleet?.spec.playerControlled) this.hud.toast(`${fleet.spec.name.toUpperCase()}: DRIVES SPINNING UP`);
         break;
       }
+      case 'ftl_leave': {
+        const fleet = this.sim.fleets.get(e.fleetId);
+        if (fleet) audio.play('ftl_jump', dist(fleet.anchor), 0.9, side(fleet.anchor));
+        break;
+      }
       case 'ftl_jump': {
         const fleet = this.sim.fleets.get(e.fleetId);
         if (fleet) audio.play('ftl_jump', dist(fleet.anchor), 1, side(fleet.anchor));
@@ -1195,6 +1210,8 @@ export class BattleController {
       while (this.accumulator >= SIM_DT) {
         if (this.system) this.system.battle.step(); else this.sim.step();
         this.accumulator -= SIM_DT;
+        // A fleet here that is leaving for another place is seen to spin its drives up.
+        if (this.system) for (const fleet of this.system.battle.fleetsAt(this.system.site)) { const w = fleet.where; if (w.state === 'present' && w.leaveAt !== undefined) this.view.spinUp(w.simFleetId, w.leaveAt - this.system.battle.time); }
         // The system battle is over: the map says how it went.
         if (this.system?.battle.result && !this.systemEndShown) { this.systemEndShown = true; this.app.toggleSystemMap(true); }
         if (performance.now() >= budgetEnd) {
@@ -1577,6 +1594,9 @@ export class BattleController {
         break;
       case 'j':
         if (!e.repeat) this.jumpFleets();
+        break;
+      case 'f':
+        if (!e.repeat) this.stepFormation(e.shiftKey ? -1 : 1);
         break;
       case 'm':
         if (!e.repeat) this.toggleSensors();

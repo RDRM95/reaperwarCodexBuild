@@ -60,8 +60,9 @@ export const ALTITUDE_BAND_LIMIT = 6 * (Math.max(BATTLESPACE_SCALE * 1.375, 0.55
 export function assignSlots(ships: SlotShip[], formation: FormationType, seed = 0): Map<string, Vec3> {
   const counts = [0, 0, 0, 0];
   for (const ship of ships) counts[tier(ship.role)]++;
-  const large = counts.some((count, i) => count > CHUNK_LIMITS[i]);
-  const raw = large ? assignBattleGroups(ships, formation, seed) : assignSlotsNominal(ships, formation);
+  const ruled = RULED.has(formation);
+  const large = ruled || counts.some((count, i) => count > CHUNK_LIMITS[i]);
+  const raw = ruled ? assignRuled(ships, formation) : large ? assignBattleGroups(ships, formation, seed) : assignSlotsNominal(ships, formation);
   // Spacing between ships compresses with the battlespace, but never below
   // what keeps hulls from overlapping.
   const slots = new Map<string, Vec3>();
@@ -69,7 +70,96 @@ export function assignSlots(ships: SlotShip[], formation: FormationType, seed = 
   const oversized = ships.some(ship => ship.lengthKm > NOMINAL_TIER_MAX_KM[tier(ship.role)]);
   // (A fleet with hulls beyond the catalogue's sizes is set out by clearance below, and is left to it.)
   if (!large && !oversized) trimStations(ships, slots);
-  if (large || oversized) separateFormationHulls(ships, slots);
+  // (A scattered fleet is set down by a sequence that knows nothing of its neighbours, and at thirty ships two of
+  // its hulls stood within 1.3 of their combined radii: the audit of 21 Dec 2026. It is cleared like a large one.)
+  if (large || oversized || formation === 'dispersed') separateFormationHulls(ships, slots);
+  return slots;
+}
+
+/** The formations that are set out by rule at any size of fleet, and are not broken into battle groups. */
+const RULED: ReadonlySet<FormationType> = new Set<FormationType>(['wall', 'echelon', 'globe', 'crescent']);
+
+/**
+ * Four formations that keep their shape whatever the size of the fleet (21 Dec 2026).
+ *
+ * The audit behind them: above a dozen hulls of a kind a fleet is set out as battle groups, each given a local
+ * formation by lot, and measured at 123 ships a "line abreast" was 84 units wide and 58 deep, a "defensive
+ * screen" 90 by 52 and a "capital column" 35 by 35: at that size the order chosen made little difference to the
+ * shape. Those are left as they are (every large battle in the game is fought in them). These four are ruled:
+ * the same figure at eight ships and at eight hundred, scaled to the number in each rank.
+ *
+ * Ahead is +z, right is +x, up is +y, in the catalogue's spacing (assignSlots scales it and then clears hulls).
+ */
+function assignRuled(ships: SlotShip[], formation: FormationType): Map<string, Vec3> {
+  const slots = new Map<string, Vec3>();
+  const byTier: SlotShip[][] = [[], [], [], []];
+  for (const s of ships) byTier[tier(s.role)].push(s);
+  const [caps, cruisers, frigates, fighters] = byTier;
+  const capSpacing = Math.max(3.4, ...caps.map((c) => (c.lengthKm * 1.9) / Math.max(BATTLESPACE_SCALE, 0.55)));
+  const spacing = [capSpacing, 2.6, 1.9, 0.7];
+  const centred = (i: number, n: number): number => i - (n - 1) / 2;
+  switch (formation) {
+    case 'wall': {
+      // Each kind of ship a flat rectangle, two and a half times as wide as it is high, the kinds one behind
+      // another and stepped half a place up and across so that each fires between the two ahead of it.
+      [caps, cruisers, frigates, fighters].forEach((group, t) => {
+        const s = spacing[t], cols = Math.max(1, Math.ceil(Math.sqrt(group.length * 2.5))), rows = Math.ceil(group.length / cols);
+        const z = [-3.2, 0, 3.2, 7][t], step = t % 2 ? 0.5 : 0;
+        group.forEach((ship, i) => {
+          const row = Math.floor(i / cols), inRow = row === rows - 1 ? group.length - row * cols : cols;
+          slots.set(ship.id, v3((centred(i % cols, inRow) + step * (inRow > 1 ? 1 : 0)) * s, (centred(row, rows) + step) * s * 0.9, z));
+        });
+      });
+      break;
+    }
+    case 'echelon': {
+      // Each kind a slanted line, its left forward and its right refused; a long line is stacked in ranks above
+      // and below so that it stays a line and not a diagonal across the whole battle.
+      [caps, cruisers, frigates, fighters].forEach((group, t) => {
+        const s = spacing[t], perRank = [8, 12, 16, 24][t], ranks = Math.ceil(group.length / perRank);
+        const z = [-4, 0, 4, 8][t];
+        group.forEach((ship, i) => {
+          const rank = Math.floor(i / perRank), inRank = rank === ranks - 1 ? group.length - rank * perRank : perRank, k = centred(i % perRank, inRank);
+          slots.set(ship.id, v3(k * s, centred(rank, ranks) * s * 1.1 + (t % 2 ? 0.6 : 0), z - k * s * 0.6));
+        });
+      });
+      break;
+    }
+    case 'globe': {
+      // The heavy ships in a knot at the centre; cruisers, then frigates, on shells about them, flattened to
+      // three fifths of their height since the battle is fought nearer level than not.
+      const shell = (group: SlotShip[], radius: number): void => group.forEach((ship, i) => {
+        const y = group.length === 1 ? 0 : 1 - (2 * (i + 0.5)) / group.length, ring = Math.sqrt(Math.max(0, 1 - y * y)), a = i * 2.399963;
+        slots.set(ship.id, v3(Math.cos(a) * ring * radius, y * radius * 0.6, Math.sin(a) * ring * radius));
+      });
+      const need = (n: number, s: number): number => s * Math.sqrt(Math.max(1, n) / (4 * Math.PI)) * 1.6;
+      const core = caps.length <= 1 ? 0 : Math.max(capSpacing * 0.6, need(caps.length, capSpacing));
+      shell(caps, core);
+      const inner = Math.max(core + 3, need(cruisers.length, spacing[1]));
+      shell(cruisers, inner);
+      const outer = Math.max(inner + 2.6, need(frigates.length, spacing[2]));
+      shell(frigates, outer);
+      shell(fighters, outer + 2.5);
+      break;
+    }
+    case 'crescent': {
+      // Each kind on an arc that opens toward the enemy: the heavy ships on a shallow one at the centre and
+      // back, the cruisers outside them, the frigates on the horns, furthest forward.
+      [caps, cruisers, frigates, fighters].forEach((group, t) => {
+        const s = spacing[t], half = [0.5, 0.95, 1.25, 1.25][t], perRank = [10, 18, 28, 40][t], ranks = Math.ceil(group.length / perRank);
+        const back = [-5, -2, 0, 3][t];
+        group.forEach((ship, i) => {
+          const rank = Math.floor(i / perRank), inRank = rank === ranks - 1 ? group.length - rank * perRank : perRank;
+          // The radius that gives this many ships this spacing round this much of an arc, never tighter than the kind inside it.
+          const radius = Math.max([4, 8, 11, 13][t], (Math.max(1, inRank - 1) * s) / (2 * half));
+          const a = inRank === 1 ? 0 : (centred(i % perRank, inRank) / ((inRank - 1) / 2)) * half;
+          slots.set(ship.id, v3(Math.sin(a) * radius, centred(rank, ranks) * s * 1.1, back + (1 - Math.cos(a)) * radius));
+        });
+      });
+      break;
+    }
+    default: break;
+  }
   return slots;
 }
 
@@ -173,6 +263,7 @@ function localFormation(formation: FormationType, seed: number, index: number): 
     case 'fighter_screen': return roll < 0.60 ? 'fighter_screen' : roll < 0.85 ? 'defensive_screen' : 'line_abreast';
     case 'capital_column': return roll < 0.82 ? 'capital_column' : 'line_abreast';
     case 'dispersed': return roll < 0.6 ? 'dispersed' : roll < 0.85 ? 'defensive_screen' : 'line_abreast';
+    default: return formation;
   }
 }
 
@@ -341,13 +432,17 @@ function assignSlotsNominal(ships: SlotShip[], formation: FormationType): Map<st
     }
     case 'defensive_screen': {
       caps.forEach((s, i) => slots.set(s.id, v3(spreadIndex(i) * capSpacing * 0.9, 0, -4)));
+      // The arcs were of one size whatever stood on them, and three cruisers and four frigates were strung across
+      // 25 units, as wide as a fleet four times their number (the audit of 21 Dec 2026). An arc is now as wide as
+      // its ships need, up to the size it always was: a fleet of ten cruisers and sixteen frigates is unchanged.
+      const cruArc = Math.min(9, Math.max(3, cruisers.length * 1.15)), friArc = Math.min(14, Math.max(cruArc + 2, frigates.length * 0.9));
       cruisers.forEach((s, i) => {
         const a = (i / Math.max(1, cruisers.length - 1) - 0.5) * Math.PI * 0.8;
-        slots.set(s.id, v3(Math.sin(a) * 9, (i % 2 ? 1 : -1) * 1.5, 3 + Math.cos(a) * 4));
+        slots.set(s.id, v3(Math.sin(a) * cruArc, (i % 2 ? 1 : -1) * 1.5, 3 + Math.cos(a) * 4));
       });
       frigates.forEach((s, i) => {
         const a = (i / Math.max(1, frigates.length - 1) - 0.5) * Math.PI * 1.1;
-        slots.set(s.id, v3(Math.sin(a) * 14, ((i % 3) - 1) * 2.0, 7 + Math.cos(a) * 6));
+        slots.set(s.id, v3(Math.sin(a) * friArc, ((i % 3) - 1) * 2.0, 7 + Math.cos(a) * 6));
       });
       fighters.forEach((s, i) => slots.set(s.id, v3(spreadIndex(i) * 0.8, 3 + (i % 3) * 0.6, 12)));
       break;
@@ -373,8 +468,11 @@ function assignSlotsNominal(ships: SlotShip[], formation: FormationType): Map<st
       cruisers.forEach((s, i) =>
         slots.set(s.id, v3((i % 2 ? 1 : -1) * (cruSpacing * 2.2), (i % 4 < 2 ? 1 : -1) * 1.5, -Math.floor(i / 2) * 2.5 + 2)),
       );
+      // (Six units out to either side whatever their number, which made a column of eight ships four times as wide
+      // as it was deep: with eight frigates or fewer they now stand in at three and a half.)
+      const flank = frigates.length <= 8 ? 3.5 : 6;
       frigates.forEach((s, i) =>
-        slots.set(s.id, v3((i % 2 ? 1 : -1) * (6 + (i % 4) * 1.2), ((i % 3) - 1) * 2.5, -Math.floor(i / 2) * 1.8 + 4)),
+        slots.set(s.id, v3((i % 2 ? 1 : -1) * (flank + (i % 4) * 1.2), ((i % 3) - 1) * 2.5, -Math.floor(i / 2) * 1.8 + 4)),
       );
       fighters.forEach((s, i) => slots.set(s.id, v3(spreadIndex(i) * 0.6, 3 + (i % 3) * 0.5, 8)));
       break;
