@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { Rng } from '@/core/rng';
 import { CAMERA_MOVES, CameraRig, MOVE_TRAVEL, travel, type CameraSubject, type CinematicFrame, type ShotMove } from '@/rendering/cameras';
-import { KILL_WATCH_HULL, planShot, type ShotMemory, type ShotPlan } from '@/rendering/director';
+import { KILL_WATCH_HULL, STEEP_PAIR, planShot, steadyMove, type ShotMemory, type ShotPlan } from '@/rendering/director';
 import { buildScenario } from '@/scenarios';
 import { BattleSimulation } from '@/simulation/battle';
 
@@ -319,5 +319,27 @@ describe('the director', () => {
     // Measured 0.20 (18 of 90) since the fleets open from long range; it was a little over.
     expect(wide / plans.length).toBeGreaterThan(0.15);
     expect(wide / plans.length).toBeLessThan(0.5);
+  });
+});
+
+describe('a pair one above the other', () => {
+  it('is given an arc: a rise, a push or a pull would lose one of them', () => {
+    // 21 Dec 2026, in the larger battlespace: a Reaper destroyer 164 units above the cruiser it fought, 177 away,
+    // left the top of the picture for the last third of a rise (one battle in a hundred, and once on the checks).
+    const from = { x: 0, y: 16.4, z: 0 }, below = { x: 3, y: 0, z: 6 }, level = { x: 30, y: 2, z: 10 };
+    for (const kind of ['rise', 'push', 'pull'] as const) {
+      expect(steadyMove(kind, from, below), kind).toBe('arc');
+      expect(steadyMove(kind, below, from), kind).toBe('arc');
+      expect(steadyMove(kind, from, level), kind).toBe(kind);
+      // A shot of one hull has no pair to lose.
+      expect(steadyMove(kind, from), kind).toBe(kind);
+    }
+    expect(steadyMove('arc', from, below)).toBe('arc');
+    expect(steadyMove('flyby', from, below)).toBe('flyby');
+    // The line between them at just under and just over thirty degrees.
+    const at = (rise: number) => ({ x: Math.sqrt(1 - rise * rise) * 10, y: rise * 10, z: 0 });
+    expect(steadyMove('rise', { x: 0, y: 0, z: 0 }, at(STEEP_PAIR - 0.02))).toBe('rise');
+    expect(steadyMove('rise', { x: 0, y: 0, z: 0 }, at(STEEP_PAIR + 0.02))).toBe('arc');
+    expect(steadyMove('rise', from, from)).toBe('rise');
   });
 });

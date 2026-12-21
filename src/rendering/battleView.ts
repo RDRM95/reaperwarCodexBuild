@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Rng } from '@/core/rng';
-import { cinematicWing, planShot, type ShotKind } from './director';
+import { cinematicWing, planShot, steadyMove, type ShotKind } from './director';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { BattleLike } from '@/simulation/battleLike';
 import { SIM_DT } from '@/simulation/battle';
@@ -1726,7 +1726,8 @@ export class BattleView {
     const plan = planShot(this.sim.ships, this.directorRng, { fromId: this.cine.fromId, move: this.cine.move?.kind, kind: this.cine.kind, count: this.cineShot++ }, this.timeScale);
     if (!plan) return;
     const members = plan.wide ? cinematicWing(this.sim.ships, plan.fromId) : [];
-    const move: ShotMove = { kind: plan.move, side: plan.side, hold: plan.hold };
+    const pairFrom = this.sim.getShip(plan.fromId), pairTo = plan.toId ? this.sim.getShip(plan.toId) : undefined;
+    const move: ShotMove = { kind: pairFrom ? steadyMove(plan.move, pairFrom.pos, pairTo?.pos) : plan.move, side: plan.side, hold: plan.hold };
     if (plan.move === 'flyby') {
       // The camera stands beside where the hull will be halfway through the shot, a little above its level.
       const subject = this.subjectFor(this.sim.getShip(plan.fromId));

@@ -61,6 +61,25 @@ export type ShotKind =
 
 export type ShotMoveKind = 'arc' | 'push' | 'pull' | 'rise' | 'flyby';
 
+/** A pair is steep when the height between them is more than this share of the distance between them (30 degrees). */
+export const STEEP_PAIR = 0.5;
+
+/**
+ * The move a shot of two hulls can make and keep both in the picture. A pair one nearly above the other is framed
+ * to the top and the bottom of the picture with nothing to spare: a rise tilts the upper one out of it, and a push
+ * or a pull is at its near end closer than the pair can be held. Such a pair is given an arc, which turns about
+ * them and loses neither.
+ *
+ * Found on 21 Dec 2026, when the battlespace grew and fleets stood further above and below one another: in one
+ * battle of a hundred a Reaper destroyer 164 units above the cruiser it was fighting, 177 away, left the top of
+ * the picture for the last third of a rise.
+ */
+export function steadyMove(kind: ShotMoveKind, from: { x: number; y: number; z: number }, to?: { x: number; y: number; z: number }): ShotMoveKind {
+  if (!to || (kind !== 'rise' && kind !== 'push' && kind !== 'pull')) return kind;
+  const gap = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z);
+  return gap > 1e-6 && Math.abs(to.y - from.y) / gap > STEEP_PAIR ? 'arc' : kind;
+}
+
 export interface ShotPlan {
   kind: ShotKind;
   fromId: string;

@@ -138,6 +138,12 @@ Clear.
   wide, low-silled, with the largest plot; salarian close with more stations; quarian cramped and low; geth with a
   slit for glass; Cerberus square-sided with the most. The instruments are in the same places in all of them.
 
+## Found on the way to publishing
+
+The cinematic director lost a ship from the picture in about one battle in a hundred (once on the checks): a pair
+one nearly above the other, which the larger battlespace makes more common, was given a rise or a push that tilts
+or closes past the upper ship. Such a pair is now given an arc (`steadyMove` in `src/rendering/director.ts`).
+
 ## Not done
 
 - **Ship hulls by faction** ("improve and mass effect style all factions ships"): no hull model was changed.
