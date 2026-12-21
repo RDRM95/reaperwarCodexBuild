@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { buildScenario } from '@/scenarios';
 import { BattleSimulation } from '@/simulation/battle';
-import { REAPER_ROLL, attitudeOffset, heldRoll, heldTrim, hullRoll } from '@/rendering/attitude';
+import * as THREE from 'three';
+import { REAPER_ROLL, WARSHIP_TRIM, attitudeOffset, heldRoll, heldTrim, hullRoll } from '@/rendering/attitude';
 
 /**
  * Owner's report, 15 Nov 2026: "reapers all tilt or angle at the same, makes them look copy pasty".
@@ -64,15 +65,36 @@ describe('the roll a Reaper holds', () => {
     expect(once.equals(twice)).toBe(true);
     expect(once.angleTo(attitudeOffset(reaper, 7.05)!)).toBeLessThan(0.001);
     const frigate = sim.ships.find(s => s.role === 'frigate')!;
-    expect(attitudeOffset(frigate, 7)).toBeNull();
-    const banked = attitudeOffset(frigate, 7, 0.1)!;
-    // A pure roll of 0.1 about the hull's own axis.
-    expect(banked.x).toBeCloseTo(0, 9); expect(banked.y).toBeCloseTo(0, 9);
-    expect(2 * Math.atan2(banked.z, banked.w)).toBeCloseTo(0.1, 9);
+    // Since 20 Dec 2026 any warship holds a degree or two of its own (WARSHIP_TRIM): a banking escort is banked
+    // by the bank, about its own long axis, on top of that.
+    const level = attitudeOffset(frigate, 7)!.clone(), banked = attitudeOffset(frigate, 7, 0.1)!.clone();
+    expect(level.angleTo(new THREE.Quaternion())).toBeLessThan(WARSHIP_TRIM.roll + WARSHIP_TRIM.sway + 2 * WARSHIP_TRIM.trim + 1e-6);
+    expect(level.angleTo(banked)).toBeCloseTo(0.1, 6);
+    // A fighter holds nothing: it is only banked.
+    const fighter = sim.ships.find(s => s.role === 'fighter');
+    if (fighter) {
+      expect(attitudeOffset(fighter, 7)).toBeNull();
+      const only = attitudeOffset(fighter, 7, 0.1)!;
+      expect(only.x).toBeCloseTo(0, 9); expect(only.y).toBeCloseTo(0, 9);
+      expect(2 * Math.atan2(only.z, only.w)).toBeCloseTo(0.1, 9);
+    }
   });
 
-  it('no other hull is rolled', () => {
-    for (const ship of sim.ships) if (ship.faction !== 'reaper') { expect(heldRoll(ship)).toBe(0); expect(hullRoll(ship, 12)).toBe(0); }
+  it('any other warship holds a degree or two of its own, far less than a Reaper, and no two alike; a fighter holds none', () => {
+    const rolls: number[] = [];
+    for (const ship of sim.ships) {
+      if (ship.faction === 'reaper') continue;
+      if (ship.role === 'fighter') { expect(heldRoll(ship)).toBe(0); expect(hullRoll(ship, 12)).toBe(0); continue; }
+      expect(Math.abs(heldRoll(ship))).toBeLessThanOrEqual(WARSHIP_TRIM.roll);
+      expect(Math.abs(hullRoll(ship, 12) - heldRoll(ship))).toBeLessThanOrEqual(WARSHIP_TRIM.sway + 1e-9);
+      // It sways: not the same a few seconds on.
+      expect(hullRoll(ship, 12)).not.toBe(hullRoll(ship, 16));
+      rolls.push(heldRoll(ship));
+    }
+    expect(rolls.length).toBeGreaterThan(3);
+    // (To a ten-thousandth of a radian a few of a hundred coincide.)
+    expect(new Set(rolls.map((r) => r.toFixed(4))).size).toBeGreaterThan(rolls.length * 0.8);
+    expect(WARSHIP_TRIM.roll).toBeLessThan(REAPER_ROLL.capital / 5);
     // Oculus fighters bank as fighters do; they hold no roll.
     for (const ship of sim.ships) if (ship.faction === 'reaper' && ship.role === 'fighter') expect(hullRoll(ship, 12)).toBe(0);
   });

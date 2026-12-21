@@ -1,4 +1,7 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect as base, test, type Page } from '@playwright/test';
+// Every wait for something to appear or go has half a minute, not the default five seconds: these battles build
+// whole scenes between steps, and the machine the checks run on is several times slower than a desk (21 Dec 2026).
+const expect = base.configure({ timeout: 30_000 });
 
 /**
  * The owner, 18 Dec 2026: "system wide battle with correct scale but easy navigation and zoom out ... homeworld 2";
@@ -88,7 +91,9 @@ test('the Sol battle: the system map, a fleet sent across the system, other plac
 
   // 4. Go down into another place's battle and back: the camera is there, and the fleet that arrived at Earth is ours to command.
   await page.click('[data-action="system-view-mars"]');
-  await expect(page.locator('[data-system="map"]')).toBeHidden();
+  // The map fades away once the place has been built behind it: a minute for that on a slow machine (the default
+  // five seconds were not enough on the test runner, 21 Dec 2026).
+  await expect(page.locator('[data-system="map"]')).toBeHidden({ timeout: 60_000 });
   await expect.poll(async () => (await sys(page)).here, { timeout: 60_000 }).toBe('mars');
   const mars = await page.evaluate(() => { const b = window.reaperwar.battle; return { ships: b.sim.ships.filter((s: any) => s.alive && !s.escaped).length as number, planet: b.view.env.planet?.geometry.parameters.radius as number, fleets: b.playerFleetIds.length as number }; }); // eslint-disable-line @typescript-eslint/no-explicit-any
   expect(mars.ships).toBeGreaterThan(5);
@@ -136,7 +141,9 @@ const offCentre = (page: Page, site: string) => page.evaluate((id) => {
 }, site);
 
 test('one zoom: the wheel goes from a ship out to the whole system and in again to another place\'s ships', async ({ page }) => {
-  test.setTimeout(600_000);
+  // Twenty minutes: every step of it is a real turn of the wheel and a picture drawn, and on the test runner at its
+  // slowest the whole took ten minutes and six seconds against a limit of ten (21 Dec 2026).
+  test.setTimeout(1_200_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -192,7 +199,7 @@ test('one zoom: the wheel goes from a ship out to the whole system and in again 
   expect(closest).toBe(8);
   // It arrives on Mars's own plot, pulled right back, and the map clears from over it.
   await expect.poll(async () => { const z = await zoom(page); return z.plot && z.distance >= z.max * 0.95 && !z.map && z.fade === 0; }, { timeout: 90_000 }).toBe(true);
-  await expect(page.locator('[data-system="map"]')).toBeHidden();
+  await expect(page.locator('[data-system="map"]')).toBeHidden({ timeout: 60_000 });
   await expect(page.locator('[data-hud="sensors-key"]')).toBeVisible();
   await page.screenshot({ path: 'docs/apex/qa/sol-system-20261219/zoom-into-mars-plot.jpg', type: 'jpeg', quality: 82 });
 

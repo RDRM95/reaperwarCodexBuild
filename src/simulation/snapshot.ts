@@ -43,7 +43,7 @@ export interface SimSnapshot {
 
 export const SHIP_STRIDE = 54;
 export const WEAPON_STRIDE = 18;
-export const PROJECTILE_STRIDE = 15;
+export const PROJECTILE_STRIDE = 16;
 export const MISSILE_STRIDE = 17;
 export const FLASH_STRIDE = 8;
 
@@ -122,7 +122,7 @@ export class SnapshotEncoder {
       projectiles[o++] = p.pos.x; projectiles[o++] = p.pos.y; projectiles[o++] = p.pos.z;
       projectiles[o++] = p.prevPos.x; projectiles[o++] = p.prevPos.y; projectiles[o++] = p.prevPos.z;
       projectiles[o++] = p.vel.x; projectiles[o++] = p.vel.y; projectiles[o++] = p.vel.z;
-      projectiles[o++] = p.ttl; projectiles[o++] = this.ref(p.intendedTargetId);
+      projectiles[o++] = p.ttl; projectiles[o++] = this.ref(p.intendedTargetId); projectiles[o++] = p.missed ? 1 : 0;
     }
     const missiles = new Float64Array(sim.missiles.length * MISSILE_STRIDE);
     o = 0;
@@ -215,6 +215,8 @@ export class SimMirror {
       item.prevPos.x = p[o++]; item.prevPos.y = p[o++]; item.prevPos.z = p[o++];
       item.vel.x = p[o++]; item.vel.y = p[o++]; item.vel.z = p[o++];
       item.ttl = p[o++]; item.intendedTargetId = this.id(p[o++])!;
+      // (The items are reused from one snapshot to the next: a round that is not a miss must not keep another's flag.)
+      if (p[o++] === 1) item.missed = true; else delete item.missed;
     }
     this.missiles = resize(this.missiles, snapshot.missiles.length / MISSILE_STRIDE, newMissile);
     const m = snapshot.missiles;

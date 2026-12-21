@@ -62,6 +62,9 @@ const MAX_FRAGMENTS = 700;
  * How long a piercing round's lance is drawn: `full` at most, and no longer than the way the round has flown
  * (`speed` in render units a second; its age is read from what is left of the life it was fired with).
  */
+/** A round of this calibre (its damage) or more leaves a wake; its length in lengths of the round; and the blue of a mass effect field. */
+export const WAKE_CALIBRE = 120, WAKE_LENGTHS = 7, EEZO_BLUE = 0x4f9dff;
+
 export function railStreak(full: number, speed: number, ttl: number | undefined, weapon: { range?: number; projectileSpeed?: number }): number {
   if (ttl === undefined || !weapon.range || !weapon.projectileSpeed) return full;
   const flown = Math.max(0, (weapon.range * 1.6) / weapon.projectileSpeed + 0.5 - ttl) * speed;
@@ -97,7 +100,13 @@ export function missileScale(distance: number): number {
 export type BeamLook = 'thanix' | 'reaper_beam' | 'collector' | 'energy_projector' | 'pulse_laser';
 
 /** A beam to draw. `age` and `left` (seconds since it began, seconds of it remaining) shape an energy projector's; `serial` tells one pulse laser from the next. */
-export interface BeamDraw { start: THREE.Vector3; end: THREE.Vector3; kind: BeamLook; intensity: number; age?: number; left?: number; serial?: number }
+export interface BeamDraw { start: THREE.Vector3; end: THREE.Vector3; kind: BeamLook; intensity: number; age?: number; left?: number; serial?: number;
+  /** The beam strikes nothing where it ends (it goes on past): no splash is drawn there. */
+  open?: boolean }
+
+/** Slugs of brighter metal drawn running down a Reaper's stream at once, and how many times a second each runs its length. */
+export const STREAM_SLUGS = 5, STREAM_RUNS = 2.4;
+const STREAM_HOT = linear(0xffb070), STREAM_CORE = linear(0xfff0d8);
 
 /** What a round or a missile in flight is drawn from: the simulation's own projectile or missile serves. */
 export interface FlightDraw {
@@ -168,6 +177,8 @@ export class EffectsSystem {
 
   // Tracers (instanced).
   private readonly tracerMax = 1024;
+  /** The wake a heavy round leaves: one more instanced draw, however many rounds are in flight. */
+  private readonly wakeMesh: THREE.InstancedMesh;
   private readonly tracerMesh: THREE.InstancedMesh;
   private readonly tracerColour = new THREE.Color();
   private readonly tracerDummy = new THREE.Object3D();
@@ -251,6 +262,13 @@ export class EffectsSystem {
     this.tracerMesh.frustumCulled = false;
     this.tracerMesh.count = 0;
     this.group.add(this.tracerMesh);
+    // A mass accelerator's round is cased in a mass effect field: it leaves a thin wake of that field's blue
+    // behind it, long and faint. The same bolt shape, drawn once more for each heavy round.
+    this.wakeMesh = new THREE.InstancedMesh(tracerGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false }), this.tracerMax);
+    this.wakeMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.wakeMesh.frustumCulled = false;
+    this.wakeMesh.count = 0;
+    this.group.add(this.wakeMesh);
 
     this.pdGeometry.setAttribute('position', new THREE.BufferAttribute(this.pdPositions, 3).setUsage(THREE.DynamicDrawUsage));
     this.pdGeometry.setAttribute('color', new THREE.BufferAttribute(this.pdColors, 3).setUsage(THREE.DynamicDrawUsage));
@@ -598,7 +616,7 @@ export class EffectsSystem {
 
   /** Update tracers from simulation projectiles (positions in km). */
   setTracers(items: readonly FlightDraw[], alpha: number, dt: number): void {
-    let n = 0;
+    let n = 0, wakes = 0;
     const dir = this.sigDir;
     this.openSignatures();
     const stride=Math.max(1,Math.ceil(items.length/this.tracerMax));
@@ -641,7 +659,19 @@ export class EffectsSystem {
       this.tracerDummy.updateMatrix();
       this.tracerMesh.setColorAt(n, this.tracerColour.setHex(tracerColour(it.weapon)));
       this.tracerMesh.setMatrixAt(n++, this.tracerDummy.matrix);
+      if (calibre >= WAKE_CALIBRE && !it.weapon?.pierce) {
+        // Behind the round, and never longer than the way it has come.
+        const wake = railStreak(len * WAKE_LENGTHS, speed, it.ttl, it.weapon ?? {});
+        this.tracerDummy.position.set(px, py, pz).addScaledVector(dir, -(len * 0.4 + wake / 2));
+        this.tracerDummy.scale.set(w * 0.5, w * 0.5, wake);
+        this.tracerDummy.updateMatrix();
+        this.wakeMesh.setColorAt(wakes, this.tracerColour.setHex(EEZO_BLUE));
+        this.wakeMesh.setMatrixAt(wakes++, this.tracerDummy.matrix);
+      }
     }
+    this.wakeMesh.count = wakes;
+    this.wakeMesh.instanceMatrix.needsUpdate = true;
+    if (this.wakeMesh.instanceColor) this.wakeMesh.instanceColor.needsUpdate = true;
     this.tracerMesh.count = n;
     this.tracerMesh.instanceMatrix.needsUpdate = true;
     if (this.tracerMesh.instanceColor) this.tracerMesh.instanceColor.needsUpdate = true;
@@ -700,7 +730,21 @@ export class EffectsSystem {
       slot.glow.material = collector ? this.beamGlowMatCollector : reaper ? this.beamGlowMatReaper : this.beamGlowMatThanix;
       const len = beam.start.distanceTo(beam.end);
       const mid = this.beamMid.copy(beam.start).add(beam.end).multiplyScalar(0.5);
-      const coreR = (reaper ? 0.09 : 0.05) * beam.intensity;
+      // A Reaper's stream is not steady light: it shivers, and brighter slugs of metal run down it from the gun.
+      const stream = beam.kind === 'reaper_beam' && beam.intensity > 0.2;
+      const coreR = (reaper ? 0.09 : 0.05) * beam.intensity * (stream ? 0.86 + 0.14 * Math.sin(this.sigClock * 47 + (beam.serial ?? 0) * 2.1) : 1);
+      if (stream) {
+        // Each slug is a bar of hotter metal lying along the stream, a twentieth of its length, with a bright head.
+        const sx = beam.end.x - beam.start.x, sy = beam.end.y - beam.start.y, sz = beam.end.z - beam.start.z;
+        const span = Math.hypot(sx, sy, sz) || 1, ux = sx / span, uy = sy / span, uz = sz / span;
+        const slug = Math.min(span * 0.05, coreR * 60);
+        for (let i = 0; i < STREAM_SLUGS; i++) {
+          const f = (this.sigClock * STREAM_RUNS + i / STREAM_SLUGS + (beam.serial ?? 0) * 0.37) % 1;
+          const x = beam.start.x + sx * f, y = beam.start.y + sy * f, z = beam.start.z + sz * f;
+          this.bar(x, y, z, ux, uy, uz, coreR * 3.4, slug, STREAM_HOT, 1.5);
+          this.glow(x + ux * slug * 0.5, y + uy * slug * 0.5, z + uz * slug * 0.5, coreR * 9, STREAM_CORE, 0.85);
+        }
+      }
       slot.core.visible = true;
       slot.core.position.copy(mid);
       slot.core.lookAt(beam.end);
@@ -709,7 +753,7 @@ export class EffectsSystem {
       slot.glow.position.copy(mid);
       slot.glow.lookAt(beam.end);
       slot.glow.scale.set(coreR * 3.2, coreR * 3.2, len);
-      slot.impact.visible = true;
+      slot.impact.visible = !beam.open;
       slot.impact.position.copy(beam.end);
       slot.impact.scale.setScalar(coreR * 9);
       const mat = slot.impact.material as THREE.SpriteMaterial;
@@ -1346,6 +1390,7 @@ export class EffectsSystem {
     this.setBeams([]);
     this.setPointDefence([]);
     this.tracerMesh.count = 0;
+    this.wakeMesh.count = 0;
     this.missileMesh.count = 0;
     this.pulses.fill(0); this.puffs.fill(0); this.puffStep.clear(); this.puffLast.clear();
     this.sigBatch.begin(); this.sigBatch.commit();

@@ -25,8 +25,8 @@ import { applyRulesToWeapon } from '@/timelines/rules';
  * that each has a model of its length whose guns are where its hardpoints say; and that each weapon does what its
  * description claims, in a battle and not only on paper.
  */
-const SHIPS = ['cerberus_nemesis', 'cerberus_atlas', 'cerberus_carrier', 'cerberus_defence_platform', 'cerberus_sentry_battery'] as const;
-const GUNS = ['cerberus_thanix', 'cerberus_overload_torpedo', 'cerberus_turret_battery', 'cerberus_rapid_battery', 'cerberus_platform_gun', 'cerberus_station_torpedo'] as const;
+const SHIPS = ['cerberus_erebus', 'cerberus_nemesis', 'cerberus_atlas', 'cerberus_carrier', 'cerberus_defence_platform', 'cerberus_sentry_battery'] as const;
+const GUNS = ['klendagon_lance', 'cerberus_thanix', 'cerberus_overload_torpedo', 'cerberus_turret_battery', 'cerberus_rapid_battery', 'cerberus_platform_gun', 'cerberus_station_torpedo'] as const;
 const EMPLACEMENTS = ['cerberus_defence_platform', 'cerberus_sentry_battery'] as const;
 
 type Counts = Record<string, number>;
@@ -53,7 +53,7 @@ function target(classId: string): ShipState {
 const effective = (weaponId: string) => applyRulesToWeapon(WEAPONS[weaponId], 'cerberus', SHIP_CLASSES.cerberus_cruiser, getPreset('canon_me3'), WEAPONS);
 
 describe('the catalogue', () => {
-  it('holds the five classes and six weapons, merged into the main tables', () => {
+  it('holds the six classes and seven weapons, merged into the main tables', () => {
     expect(Object.keys(CERBERUS_EXPANSION_SHIPS).sort()).toEqual([...SHIPS].sort());
     expect(Object.keys(CERBERUS_EXPANSION_WEAPONS).sort()).toEqual([...GUNS].sort());
     for (const id of SHIPS) { expect(SHIP_CLASSES[id]).toBe(CERBERUS_EXPANSION_SHIPS[id]); expect(SHIP_CLASSES[id].id).toBe(id); expect(SHIP_CLASSES[id].faction).toBe('cerberus'); }
@@ -491,8 +491,8 @@ describe('all of it together', () => {
     expect(checked).toBeGreaterThan(10);
     expect(sim.result).toBeDefined();
     expect(finite(sim)).toBe(true);
-    // Every new weapon was fired in it.
-    for (const id of GUNS) expect(fired(sim, id).length, id).toBeGreaterThan(0);
+    // Every new weapon was fired in it, but the rift gun, whose ship is not in this battle (tests/sovereign-erebus.test.ts).
+    for (const id of GUNS) if (id !== 'klendagon_lance') expect(fired(sim, id).length, id).toBeGreaterThan(0);
     expect(sim.ships.filter(s => s.classId === 'cerberus_fighter')).toHaveLength(16);
     // The same seed gives the same battle.
     const again = fight(config, 600);

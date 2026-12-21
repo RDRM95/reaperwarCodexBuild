@@ -126,6 +126,90 @@ export class BattleView {
   private readonly frustumMatrix = new THREE.Matrix4();
   private readonly sphere = new THREE.Sphere();
   readonly visuals = new Map<string, ShipVisual>();
+  /** Rounds whose near miss has been drawn, so that each is drawn once. */
+  private readonly glanced = new Set<number>();
+  /** Near misses drawn so far (for tests and QA). */
+  glances = 0;
+
+  /**
+   * A round that misses passes just outside its target (battle.ts). Where the target has barriers up, the pass is
+   * drawn as the barrier turning the round: a flare on the barrier at the point it came nearest. Nothing is hit and
+   * nothing is damaged; a miss is a miss. A round is looked at once, as it goes by.
+   */
+  private glanceNearMisses(sim: BattleLike): void {
+    if (this.glanced.size > 4096) this.glanced.clear();
+    for (const p of sim.projectiles) {
+      if (!p.intendedTargetId || this.glanced.has(p.id)) continue;
+      const t = sim.getShip(p.intendedTargetId);
+      if (!t || !t.alive || t.escaped) continue;
+      const rx = t.pos.x - p.pos.x, ry = t.pos.y - p.pos.y, rz = t.pos.z - p.pos.z;
+      // Not there yet.
+      if (rx * p.vel.x + ry * p.vel.y + rz * p.vel.z > 0) continue;
+      this.glanced.add(p.id);
+      const d = Math.hypot(rx, ry, rz);
+      if (t.barriers <= 0 || t.role === 'fighter' || d > t.radiusKm * 2.2 + 0.2) continue;
+      const victim = this.visuals.get(t.id);
+      if (!victim || victim.removed) continue;
+      // On the barrier, on the side the round went by.
+      const k = t.radiusKm / Math.max(d, 1e-6);
+      this.glancePoint.set((t.pos.x - rx * k) * KM, (t.pos.y - ry * k) * KM, (t.pos.z - rz * k) * KM);
+      this.effects.barriers.hit(t.id, t.classId, victim.built.group, this.glancePoint, Math.min(60, p.weapon.damage * 0.12), false, shieldStyle(t.faction));
+      this.glances++;
+    }
+  }
+  private readonly glancePoint = new THREE.Vector3();
+
+  /** Each Reaper main gun's shot in progress: the line its stream is walked along, fixed in space when it fired. */
+  private readonly sweeps = new Map<string, { remaining: number; from: THREE.Vector3; to: THREE.Vector3 }>();
+  /** Shots walked so far, and frames in which a stream was off its target's hull (for tests and QA). */
+  streamShots = 0;
+  streamOpenFrames = 0;
+
+  /**
+   * The owner, 20 Dec 2026: "reaper beams are kinetic, not lasers, and i notice they stay connected with the ship
+   * with the beams sustainment". The Codex's Reaper main gun is a magnetohydrodynamic cannon: a stream of molten
+   * metal thrown at a fraction of the speed of light. It was drawn as a beam whose far end followed its target's
+   * hull wherever that went for as long as it lasted: a tether.
+   *
+   * The stream is now walked across the target along a line fixed in space when it fires: from off one end of the
+   * hull, along it, to off the other, in the time the shot lasts. Where the line is on the hull the stream stops
+   * at it; where it is not (the start and end of the walk, a hull that has moved out from under it, a shot that
+   * misses) the stream goes on past to the end of its reach. This is how it is drawn: what the shot does to its
+   * target is the simulation's, and is unchanged.
+   *
+   * Moves `end` to where the stream ends this frame; returns whether it goes on past (strikes nothing).
+   */
+  private sweepStream(key: string, w: ShipState['weapons'][number], target: ShipState | undefined, start: THREE.Vector3, end: THREE.Vector3): boolean {
+    const total = w.def.beamDuration ?? 1.5, reach = w.def.range * KM;
+    let sweep = this.sweeps.get(key);
+    if (!sweep || w.beamRemaining > sweep.remaining + 1e-6) {
+      // A new shot. The walk lies along the target's length, as nearly as it can across the line of fire.
+      const way = this.tmpA.copy(end).sub(start).normalize();
+      const along = target ? this.tmpB.set(target.heading.x, target.heading.y, target.heading.z) : this.tmpB.set(0, 1, 0);
+      along.addScaledVector(way, -along.dot(way));
+      if (along.lengthSq() < 0.04) along.set(0, 1, 0).addScaledVector(way, -way.y);
+      along.normalize();
+      const half = (target ? target.radiusKm : 0.4) * KM * 1.2 * (this.streamShots % 2 ? 1 : -1);
+      if (!sweep) { sweep = { remaining: 0, from: new THREE.Vector3(), to: new THREE.Vector3() }; this.sweeps.set(key, sweep); }
+      sweep.from.copy(end).addScaledVector(along, -half);
+      sweep.to.copy(end).addScaledVector(along, half);
+      this.streamShots++;
+      if (this.sweeps.size > 512) for (const k of this.sweeps.keys()) { if (k !== key) this.sweeps.delete(k); if (this.sweeps.size <= 256) break; }
+    }
+    sweep.remaining = w.beamRemaining;
+    const through = (aim: THREE.Vector3): boolean => {
+      end.copy(aim).sub(start).normalize().multiplyScalar(reach).add(start);
+      this.streamOpenFrames++;
+      return true;
+    };
+    // A shot that misses is not walked: it goes straight on by.
+    if (!w.beamHit || !target || !target.alive) return through(this.tmpC.copy(end));
+    const aim = this.tmpC.lerpVectors(sweep.from, sweep.to, Math.min(1, Math.max(0, 1 - w.beamRemaining / total)));
+    const dx = aim.x - target.pos.x * KM, dy = aim.y - target.pos.y * KM, dz = aim.z - target.pos.z * KM;
+    if (dx * dx + dy * dy + dz * dz > (target.radiusKm * KM) ** 2) return through(aim);
+    end.copy(aim);
+    return false;
+  }
   env!: EnvironmentBuild;
   sim: BattleLike;
   /** Interpolation alpha within the current fixed step (0..1). */
@@ -573,6 +657,7 @@ export class BattleView {
     // Effects from sim state.
     // GPU visuals read simulation-owned data directly. No per-shot allocations.
     this.effects.setTracers(sim.projectiles, alpha, SIM_DT);
+    this.glanceNearMisses(sim);
     this.effects.setMissiles(sim.missiles, alpha, SIM_DT, this.rig.camera.position);
     const beams: BeamDraw[] = [];
     for (const ship of sim.ships) {
@@ -594,14 +679,17 @@ export class BattleView {
           // The simulation's beamEnd already tracks the selected rotating hull contact.
           // Do not silently force hits back to the centre of the target.
           const end = new THREE.Vector3(w.beamEnd.x * KM, w.beamEnd.y * KM, w.beamEnd.z * KM);
-          if (w.beamHit && t?.alive && t.barriers > 0 && sim.time >= (this.nextBeamShieldAt.get(t.id) ?? 0)) {
+          // A Reaper's main gun throws a stream of molten metal, and the stream is walked across its target: it is
+          // not held on it (sweepStream). `open` is the stream going on past, off the hull or missing it.
+          const open = kind === 'reaper_beam' && w.def.id !== 'oculus_beam' && this.sweepStream(`${ship.id}#${w.index}`, w, t, start, end);
+          if (w.beamHit && !open && t?.alive && t.barriers > 0 && sim.time >= (this.nextBeamShieldAt.get(t.id) ?? 0)) {
             const victim = this.visuals.get(t.id);
             if (victim && !victim.removed) {
               this.effects.barriers.hit(t.id, t.classId, victim.built.group, end, w.def.damage * 0.25, false, shieldStyle(t.faction));
               this.nextBeamShieldAt.set(t.id, sim.time + 0.25);
             }
           }
-          if (w.beamHit && t && t.barriers <= 0 && sim.time >= (this.nextBeamWoundAt.get(t.id) ?? 0)) {
+          if (w.beamHit && !open && t && t.barriers <= 0 && sim.time >= (this.nextBeamWoundAt.get(t.id) ?? 0)) {
             // A beam on bare plating cuts it: a wound where it rests, widening while it stays, and a line of them where it is walked.
             const victim = this.visuals.get(t.id);
             if (victim && !victim.removed && victim.built.group.visible) {
@@ -619,7 +707,7 @@ export class BattleView {
           // Seen from its own gun camera a beam starts a few tenths of a unit from the lens: at full width it is a
           // wall of light across the picture. The gunner's own beam is drawn narrower (OWN_BEAM_IN_SIGHT).
           const own = this.rig.mode === 'gunnery' && ship.id === (this.gunneryLockedShipId ?? this.followId);
-          beams.push({ start, end, kind, intensity: own ? intensity * OWN_BEAM_IN_SIGHT : intensity, age: (w.def.beamDuration ?? 1.5) - w.beamRemaining, left: w.beamRemaining, serial: w.index });
+          beams.push({ start, end, kind, intensity: own ? intensity * OWN_BEAM_IN_SIGHT : intensity, age: (w.def.beamDuration ?? 1.5) - w.beamRemaining, left: w.beamRemaining, serial: w.index, open });
         }
       }
     }

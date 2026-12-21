@@ -45,10 +45,13 @@ import {
 /** Hangar time for a fighter to reload torpedoes alongside its carrier. */
 const REARM_SECONDS = 12;
 /**
- * Seconds a fighter stays over its target with its guns after its last torpedo has gone, before it turns for its
- * carrier. It used to turn at once, and spent more of a battle flying to and from the hangar than fighting.
+ * Seconds a fighter stays in the fight with its guns after its last torpedo has gone, before it turns for its
+ * carrier, when there are enemy small craft for those guns. With none about it turns at once: it used to stay and
+ * strafe the warship it had attacked, circling it (the owner, 20 Dec 2026: "they dont hover like humming birds").
  */
 export const STATION_SECONDS = 15;
+/** Reapers that are one of a kind: the first of each in a fleet is called by its name alone. */
+export const NAMED_REAPERS: ReadonlySet<string> = new Set(['sovereign', 'harbinger']);
 /** A fleet on its way arrives this many seconds after its side's last hull on the field is lost, if that is sooner. */
 export const EARLY_ARRIVAL_SECONDS = 5;
 /** Seconds between rebuilds of the table of how much fire is aimed at each ship. */
@@ -384,7 +387,7 @@ export class BattleSimulation implements AiContext {
           mount: m,
           def,
           // Stagger initial cooldowns so batteries do not fire in lockstep.
-          cooldown: def.cooldown * this.rng.next() * 0.6,
+          cooldown: Math.max(def.spinUp ?? 0, def.cooldown * this.rng.next() * 0.6),
           offset: v3(hp.offset[0] / 1000, hp.offset[1] / 1000, hp.offset[2] / 1000),
           facing: (hp.facing * Math.PI) / 180,
           beamRemaining: 0,
@@ -399,7 +402,8 @@ export class BattleSimulation implements AiContext {
     const ship: ShipState = {
       id,
       name: this.shipNames.assign({ faction: cls.faction, role: cls.role, classId: cls.id, explicitName: name,
-        reaperFallback: `${cls.shortName ?? cls.name} ${String(n).padStart(2, '0')}` }),
+        // A Reaper that is one of a kind goes by its own name; any other of its class is numbered.
+        reaperFallback: NAMED_REAPERS.has(cls.id) && n === 1 ? cls.name : `${cls.shortName ?? cls.name} ${String(n).padStart(2, '0')}` }),
       classId,
       faction: cls.faction,
       role: cls.role,
@@ -1227,7 +1231,8 @@ export class BattleSimulation implements AiContext {
       w.ammo--;
       if (w.ammo <= 0 && !ship.weapons.some((o) => o.def.id === def.id && (o.ammo ?? 1) > 0)) {
         this.emit({ t: this.time, type: 'ammunition_depleted', shipId: ship.id, weaponId: def.id });
-        if (ship.role === 'fighter' && ship.carrierId) ship.stationTimer = STATION_SECONDS;
+        // With enemy small craft about it stays to fight them with its guns; with none it turns for its carrier at once.
+        if (ship.role === 'fighter' && ship.carrierId) ship.stationTimer = this.ships.some((e) => e.side !== ship.side && e.role === 'fighter' && e.alive && !e.escaped) ? STATION_SECONDS : 0;
       }
     }
     if (ship.firstShotAt === undefined) {
@@ -1267,14 +1272,19 @@ export class BattleSimulation implements AiContext {
         const hit = this.rng.chance(p);
         let aimPoint = hit ? spreadProjectileAim(aim, origin, target, ship.stats.shotsFired, w.index) : aim;
         if (!hit) {
-          // Deliberate miss offset larger than the target's bounding sphere.
+          // A miss passes just outside the target's bounding sphere (which is what a round is tested against, so
+          // nearer would be a hit): between 1.06 and 1.66 of its radius off. It was 1.6 to 4.6, up to two ship
+          // lengths wide, which read as wild shooting (the owner, 20 Dec 2026: "shots from ships missing? it looks
+          // sloppy given mass effect tech"). How often a round misses is unchanged.
           const dir = normalize(sub(aim, origin));
           let perp = cross(dir, v3(0, 1, 0));
           if (lengthSq(perp) < 1e-6) perp = v3(1, 0, 0);
           perp = normalize(perp);
           const up = cross(perp, dir);
           const ang = this.rng.next() * Math.PI * 2;
-          const mag = target.radiusKm * (1.6 + this.rng.next() * 3) + 0.05;
+          // (A round with a blast is not brought in: its near miss would burn the target as a hit does.)
+          const wide = this.rng.next();
+          const mag = target.radiusKm * (def.blast ? 1.6 + wide * 3 : 1.06 + wide * 0.6) + 0.05;
           aimPoint = add(aim, add(scale(perp, Math.cos(ang) * mag), scale(up, Math.sin(ang) * mag)));
         }
         const dir = normalize(sub(aimPoint, origin));
@@ -1288,6 +1298,7 @@ export class BattleSimulation implements AiContext {
           vel: scale(dir, def.projectileSpeed),
           ttl: (def.range * 1.6) / def.projectileSpeed + 0.5,
           intendedTargetId: target.id,
+          ...(hit ? {} : { missed: true }),
         });
         break;
       }
@@ -1425,6 +1436,8 @@ export class BattleSimulation implements AiContext {
           if (!s.alive || s.escaped) return; // Earlier projectile may have killed it.
           if (s.role === 'fighter' && !p.weapon.antiSmall) return;
           if (p.struck?.includes(s.id)) return; // A piercing round is through this one already.
+          // A miss passes within a hull's width of its target: a target that jinks into its path is still missed.
+          if (p.missed && s.id === p.intendedTargetId) return;
           // Through its first hull a piercing round is a spray about its line.
           const r = s.radiusKm * (s.role === 'fighter' ? 2.5 : 1) + (p.struck?.length ? p.weapon.pierce?.spread ?? 0 : 0);
           // The spray may already be about a hull close behind the one just struck: that hull is struck at once.

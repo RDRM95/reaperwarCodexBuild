@@ -93,6 +93,8 @@ describe('the end of a battle', () => {
     expect(sim.finished).toBe(true);
     expect(sim.result?.winner).toBe('B');
     expect(hulls(sim, 'A').every(s => !s.alive || s.escaped)).toBe(true);
-    expect(sim.time).toBeLessThan(200);
+    // 20 Dec 2026: 242 s. The warships are gone as soon as before; the fighters, which now make their runs and
+    // go home to rearm where they used to circle the Reapers, are the last to be caught.
+    expect(sim.time).toBeLessThan(320);
   });
 });

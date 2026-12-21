@@ -45,7 +45,9 @@ describe('hulls close to gun range', () => {
     expect(share['A frigate']).toBeGreaterThan(0.8);
     expect(share['A cruiser']).toBeGreaterThan(0.75);
     expect(share['A dreadnought']).toBeGreaterThan(0.8);
-    expect(share['B reaper_destroyer']).toBeGreaterThan(0.85);
+    // (20 Dec 2026: 83 %. Allied fighters make their torpedo runs and go, where they circled the destroyers
+    // within reach of their guns, so a destroyer has less to fire at.)
+    expect(share['B reaper_destroyer']).toBeGreaterThan(0.78);
   });
 
   it('at the default size nearly every frigate is firing', () => {

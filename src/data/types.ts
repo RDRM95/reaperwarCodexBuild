@@ -100,6 +100,11 @@ export interface WeaponDef {
    */
   pierce?: { hulls: number; keep: number; spread: number };
   /**
+   * Seconds from the start of a battle before the weapon can fire its first shot, where that is longer than its
+   * ordinary staggered start: a gun that has to be brought up to charge.
+   */
+  spinUp?: number;
+  /**
    * The share of a kinetic barrier's usual stopping power that it keeps against this weapon (1 when unset). At 0
    * the weapon is not stopped by a barrier at all, and does not wear it down: its whole strike is on the hull.
    */

@@ -15,6 +15,7 @@ import type { BattleLike } from '@/simulation/battleLike';
 import { RemoteBattle } from '@/simulation/remoteBattle';
 import type { FromWorker } from '@/simulation/simWorkerCore';
 import { BATTLESPACE_SCALE } from '@/simulation/constants';
+import { buildKeysHelp } from './keysHelp';
 import type { BattleConfig, BattleEvent, BattleResult, FleetOrders, ShipOrder, ShipState } from '@/simulation/types';
 import { PRESETS, getPreset } from '@/timelines/presets';
 import { cloneRules, type RuleSet } from '@/timelines/rules';
@@ -1049,7 +1050,9 @@ export class BattleController {
         if (own) { audio.play(own.fire, d, own.level * (s.role === 'fighter' ? 0.5 : 1), pan, own.hold); break; }
         if (e.kind === 'mass_accelerator') {
           const w = s.weapons[e.weaponIndex];
-          if (w?.def.pierce) audio.play('rail_fire', d, 1, pan);
+          // The rift gun is the loudest thing in a battle: the rail's crack over a heavy coil gun's discharge.
+          if (w?.def.id === 'klendagon_lance') { audio.play('mac_fire_heavy', d, 1, pan); audio.play('rail_fire', d, 1, pan); }
+          else if (w?.def.pierce) audio.play('rail_fire', d, 1, pan);
           else if (w && w.def.damage >= 600) audio.play('ma_large', d, 1, pan);
           else if (s.role !== 'fighter') audio.play('ma_small', d, 0.6, pan);
         } else if (e.weaponId === 'oculus_beam') audio.play('oculus_pulse', d, 0.42, pan);
@@ -1532,14 +1535,29 @@ export class BattleController {
         e.preventDefault();
         this.selectFleet();
         break;
+      case '?':
+      case 'f1':
+        e.preventDefault();
+        if (!e.repeat) this.toggleKeys();
+        break;
       case 'escape':
-        if (this.theatre.active) this.setTheatre(false);
+        if (this.keysHelp) this.toggleKeys(false);
+        else if (this.theatre.active) this.setTheatre(false);
         else this.hud.toggleMenu();
         break;
       default:
         break;
     }
   }
+  /** The list of every control, over the battle: shown and put away by ?, F1, the Keys button, Escape or a click beside it. */
+  keysHelp?: HTMLElement;
+  toggleKeys(on = !this.keysHelp): void {
+    if (!on) { this.keysHelp?.remove(); this.keysHelp = undefined; return; }
+    if (this.keysHelp) return;
+    this.keysHelp = buildKeysHelp(!!this.system, () => this.toggleKeys(false));
+    this.hud.root.appendChild(this.keysHelp);
+  }
+
   private onKeyUp(e: KeyboardEvent): void {
     this.keys.delete(e.key.toLowerCase());
   }

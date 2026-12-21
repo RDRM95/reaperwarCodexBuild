@@ -27,6 +27,29 @@ const au = <T>(value: T, note: string): Sourced<T> => ({ value, provenance: 'AU_
 const fig = (value: number, note = 'AU simulation estimate; not a canonical specification.'): Sourced<number> => ({ value, provenance: 'AU_MODIFIED', note });
 
 export const CERBERUS_EXPANSION_WEAPONS: Record<string, WeaponDef> = {
+  klendagon_lance: {
+    id: 'klendagon_lance',
+    name: 'Klendagon accelerator — rift round (AU)',
+    kind: 'mass_accelerator',
+    damageType: 'kinetic',
+    // One round is the end of any one ship, a Reaper capital ship included: that is the whole of what it is for.
+    // What it costs is time (a long charge before the first shot, a minute and a half between shots), six rounds,
+    // a field of fire three degrees wide on a ship that can hardly turn, and nothing at all against small craft.
+    damage: 420000,
+    cooldown: 90,
+    spinUp: 40,
+    // (Second in reach and speed to the Alliance's long rail, which is built for nothing else.)
+    range: 140,
+    projectileSpeed: 380,
+    accuracy: 0.97,
+    penetration: 4,
+    heat: 100,
+    antiSmall: false,
+    antiCapital: true,
+    arc: 3,
+    magazine: 6,
+    provenance: au('AU Cerberus copy of the weapon whose round cut the Great Rift of Klendagon and killed a Reaper thirty-seven million years ago.', 'The ancient weapon and what its round did are canon; a working copy and every figure here are this simulator\'s.'),
+  },
   cerberus_thanix: {
     id: 'cerberus_thanix',
     name: 'Cerberus heavy Thanix cannon (AU)',
@@ -188,6 +211,45 @@ export const CERBERUS_EXPANSION_WEAPONS: Record<string, WeaponDef> = {
 };
 
 export const CERBERUS_EXPANSION_SHIPS: Record<string, ShipClassDef> = {
+  /**
+   * The owner, 20 Dec 2026: "a new cerberus unit that is a destroy aligned TiMs obsession, replicating the weapon
+   * that caused the rift of klendagon and one shotted a capital reaper".
+   *
+   * Canon: the Great Rift of Klendagon is the glancing scar of a mass accelerator round fired thirty-seven million
+   * years ago by a weapon nobody has found; the round went on and killed a Reaper, the derelict Cerberus later
+   * boarded. That there was such a weapon, what it did, and that Cerberus studied its victim are canon. That
+   * Cerberus built a copy, this ship, and every figure below are this simulator's.
+   */
+  cerberus_erebus: {
+    id: 'cerberus_erebus',
+    name: 'Erebus-class rift gun (AU)',
+    shortName: 'Erebus rift gun',
+    faction: 'cerberus',
+    role: 'dreadnought',
+    designProvenance: au(
+      'AU Cerberus rift gun, 1,900 m: one accelerator the length of the ship, built from what Cerberus learned of the round that cut the Great Rift of Klendagon, with drives, capacitors and a crew hull hung on it. In this telling the Illusive Man means to destroy the Reapers, not to rule them, and this is what he spent Cerberus on.',
+      'Fictional design of this simulator, not a canonical vessel; an original shape, not modelled from any picture. The Great Rift and the Reaper it killed are canon; a Cerberus copy of the weapon is not.',
+    ),
+    lengthM: fig(1900, 'AU. Twice a dreadnought: the length is the gun.'),
+    // A gun and little else: less protection than its navy's heavy cruiser for a hull nearly three times as long.
+    hull: fig(4600),
+    armour: fig(70),
+    barriers: fig(3200),
+    barrierRegen: fig(40),
+    maxSpeed: fig(0.42),
+    acceleration: fig(0.05),
+    turnRate: fig(2.6),
+    sensorRange: fig(230),
+    signature: 2.8,
+    ecm: 0.3,
+    crewQuality: 1.3,
+    hardpoints: [
+      { weaponId: 'klendagon_lance', offset: [0, 0, 940], facing: 0, count: 1 },
+      { weaponId: 'gardian', offset: [0, 139, -500], facing: 0, count: 8 },
+    ],
+    pointValue: 2800,
+    description: 'One gun with a ship built round it: Cerberus\'s copy of the weapon that cut the Great Rift of Klendagon and killed a Reaper thirty-seven million years ago. Its round destroys a Reaper capital ship outright. It needs forty seconds to charge before its first shot and a minute and a half between shots, carries six rounds, can hardly turn, and has less protection than a Cerberus heavy cruiser: anything that reaches it kills it.',
+  },
   cerberus_nemesis: {
     id: 'cerberus_nemesis',
     name: 'Nemesis-class electronic-warfare frigate (AU)',
