@@ -66,6 +66,7 @@ const W = 1280, H = 720;
 function viewOf(sim: BattleSimulation, rig: CameraRig): BattleView {
   const tmp = new THREE.Vector3();
   return { sim, rig, selectedIds: new Set<string>(),
+    drawn: (ship: { pos: { x: number; y: number; z: number } }) => ship.pos,
     project(pos: { x: number; y: number; z: number }, width: number, height: number) {
       const p = tmp.set(pos.x * 10, pos.y * 10, pos.z * 10), depth = p.distanceTo(rig.camera.position);
       p.project(rig.camera);

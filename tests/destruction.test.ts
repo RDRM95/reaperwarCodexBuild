@@ -530,7 +530,7 @@ describe('a hull is burnt through only at its core, and only a little of it', ()
     // The owner, 21 Dec 2026: "reapers and ships still have hollow holes you can see through, only core penetrating
     // shot and heavy damage should show entry and exit wounds". Burn-through was up to half a hull's length.
     const roles = ['frigate', 'cruiser', 'dreadnought', 'carrier', 'reaper_destroyer', 'reaper_capital'];
-    const causes: DeathCause[] = ['kinetic', 'beam', 'torpedo'];
+    const causes: DeathCause[] = ['kinetic', 'beam', 'blast'];
     let burnt = 0;
     for (const role of roles) for (const cause of causes) for (const id of ['a', 'b', 'c', 'd']) {
       const plan = destructionPlan(role, id, { cause });

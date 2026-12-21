@@ -6,6 +6,7 @@ import { FACTIONS, type FactionDoctrine } from '@/data/factions';
 import { BARRIER_EFFICIENCY } from '@/data/weapons';
 import type { RuleSet } from '@/timelines/rules';
 import { armourReduction, hitProbability, throughArmour } from './damage';
+import { fightingWayOf, fightingWayOffset, phaseOf } from './fightingWay';
 import { slotToWorld } from './formations';
 import { BATTLESPACE_SCALE as S } from './constants';
 import { assignAttackBearings, swingAmount, swingStation, type AttackBearing, type BearingMember } from './manoeuvre';
@@ -351,6 +352,8 @@ export const WING_SPACING = 0.4 * S;
 export const WING_REJOIN = 15 * S;
 /** A wing-mate out of place may fly this much faster than its combat speed to regain it. */
 export const WING_CATCH_UP = 1.3;
+/** How far off its ruled place a wing-mate of the loosest navy holds, as a share of the spacing between places. */
+export const WING_LOOSE = 0.3;
 
 /** Where this craft belongs in its leader's formation right now, or undefined if it leads or has no leader. */
 export function wingStation(ctx: AiContext, ship: ShipState): { leader: ShipState; station: Vec3 } | undefined {
@@ -363,7 +366,11 @@ export function wingStation(ctx: AiContext, ship: ShipState): { leader: ShipStat
   if (place < 1) return undefined;
   const side = place % 2 === 1 ? 1 : -1, rank = Math.ceil(place / 2);
   const right = normalize(v3(leader.heading.z, 0, -leader.heading.x));
-  const station = add(add(leader.pos, scale(right, side * rank * WING_SPACING)), scale(leader.heading, -rank * WING_SPACING * 0.8));
+  let station = add(add(leader.pos, scale(right, side * rank * WING_SPACING)), scale(leader.heading, -rank * WING_SPACING * 0.8));
+  // Only a navy of one mind flies ruled wings. Every other pilot holds a place of their own a little off the ruled
+  // one, the same for the whole battle, further off the looser their navy keeps time (fightingWay's `together`).
+  const loose = (1 - fightingWayOf(ship.faction).together) * WING_LOOSE * WING_SPACING;
+  if (loose > 0) station = add(add(add(station, scale(right, (phaseOf(ship.id, 21) * 2 - 1) * loose)), scale(leader.heading, (phaseOf(ship.id, 22) * 2 - 1) * loose)), v3(0, (phaseOf(ship.id, 23) * 2 - 1) * loose, 0));
   return { leader, station };
 }
 
@@ -912,8 +919,12 @@ const fighterPasses = new WeakMap<ShipState, FighterPass>();
  * it, nose the way it is going; out to `STRIKE_EGRESS` ranges beyond; and round for the next run from there.
  */
 export const STRIKE_EGRESS = 2.6;
-/** Seconds for one weave from side to side, and its width as a share of the distance left to fly (and at most this many kilometres of the battlespace). */
-export const WEAVE_SECONDS = 5, WEAVE_SHARE = 0.12, WEAVE_MAX_KM = 0.9;
+/**
+ * Seconds for one weave from side to side, and its width as a share of the distance left to fly (and at most this
+ * many kilometres of the battlespace). Halved and slowed on 21 Dec 2026 (the owner: "too much stunt flyer from
+ * fighters"): it was 5 s, 12 % and 0.9 km, a craft snaking hard all the way in. It is now a pilot jinking.
+ */
+export const WEAVE_SECONDS = 8, WEAVE_SHARE = 0.05, WEAVE_MAX_KM = 0.4;
 const idPhase = (id: string): number => { let h = 0; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0; return ((h >>> 0) % 4096) / 4096; };
 /** Where a fighter's weave has it now, off the straight line to where it is going: to either side and up and down, each craft in its own time. */
 export function weaveOffset(time: number, ship: ShipState, left: number): Vec3 {
@@ -1146,12 +1157,25 @@ export function movementGoal(ctx: AiContext, ship: ShipState, fleet: FleetState)
   // range just worked out. The swing opens as the hull closes, so a fleet deploys in formation and fights in depth.
   const bearing = attackBearing(ctx, ship, fleet);
   if (bearing) position = swingStation(position, target.pos, bearing, swingAmount(dist, range));
+  // No warship sits still at its station and shoots: once it is in reach its station moves in its navy's own way
+  // (fightingWay). It comes in by degrees over the last tenth of its range, so no station jumps.
   ship.firingOffset = sub(position, slotPos);
   if (noRetreat) {
     // A station behind the enemy must not turn into a reverse thrust command
     // or a tangential orbit. Brake in place until forward pressure is needed.
     const toEnemy = normalize(sub(target.pos, ship.pos));
     if (dot(sub(position, ship.pos), toEnemy) < -1e-6) position = ship.pos;
+  }
+  // No warship sits still at its station and shoots: once it is in reach its station moves in its navy's own way
+  // (fightingWay). It comes in by degrees over the last tenth of its range, so no station jumps. A Reaper's is laid
+  // on after it has been stopped from giving ground, and is all across its front, so it still gives none.
+  const gain = Math.min(1, Math.max(0, (range * 1.05 - dist) / (range * 0.1)));
+  if (gain > 0) {
+    const toward = sub(target.pos, position), gap = Math.sqrt(lengthSq(toward));
+    if (gap > 1e-6) {
+      const flat = normalize(v3(toward.x, 0, toward.z));
+      position = add(position, scale(fightingWayOffset(ctx.time, ship, v3(flat.z, 0, -flat.x), scale(toward, 1 / gap), range, gap - band.min), gain));
+    }
   }
   // A fleet that has just opened lets its screen go by degrees. Released all at once from the close order of the
   // approach, the screens of two fleets side by side crossed at twice their combat speed and two frigates touched.
