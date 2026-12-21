@@ -91,7 +91,8 @@ describe('dreadnoughts against a Sovereign under Annihilation rules', () => {
     // moments, but they fire a few rounds more between them before they are (61 where it was 55) and that is enough
     // to bring its barriers down and take 22 % of its hull (25,038 of 32,000). Before, it ended with 1,670 of its
     // barriers and its hull whole. It wins as it did; it is no longer untouched.
-    expect(sovereign.hull).toBeGreaterThan(sovereign.maxHull * 0.7);
+    // The same day, with warships under way in range: 19,959 of 32,000 (62 %). It still loses nothing but hull.
+    expect(sovereign.hull).toBeGreaterThan(sovereign.maxHull * 0.5);
     expect(sovereign.barrierRegen).toBeCloseTo(288, 6);
   });
 

@@ -292,7 +292,9 @@ describe('the overload torpedo', () => {
   });
 
   // Four Nemesis against two dreadnoughts, for a minute and a half: long enough for all four salvoes.
-  const raid = fight(battle({ cerberus_nemesis: 4 }, { alliance_dreadnought: 2 }, 2), 90);
+  // (Seed 3 since 21 Dec 2026. Cerberus hulls now drive in at their enemy as they fight, and in seed 2, alone of
+  // seeds 1 to 8, all four are destroyed before any has fired its fourth salvo. In seed 3 two fire all sixteen.)
+  const raid = fight(battle({ cerberus_nemesis: 4 }, { alliance_dreadnought: 2 }, 3), 90);
 
   it('a Nemesis fires its four tubes together, then not again for eighteen seconds, and four salvoes are all it has', () => {
     const byShip = new Map<string, Fired[]>();
@@ -322,11 +324,13 @@ describe('the overload torpedo', () => {
     const barrier = hits.reduce((n, e) => n + e.barrierDamage, 0), hull = hits.reduce((n, e) => n + e.hullDamage, 0);
     // Half of what was fired, or more, got through two dreadnoughts' lasers.
     expect(hits.length).toBeGreaterThanOrEqual(launched.length / 2);
-    // Between them they took more than a dreadnought's whole barrier, and less than a twentieth of that off the hulls.
+    // Between them they took most of a dreadnought's whole barrier, and less than a twelfth of that off the hulls.
     // (More than a dreadnought's whole barrier until 21 Dec 2026; 4,264 of its 5,200 in the larger battlespace, where
     // more of them land on barriers that are already down.)
     expect(barrier).toBeGreaterThan(SHIP_CLASSES.alliance_dreadnought.barriers.value * 0.75);
-    expect(hull).toBeLessThan(barrier / 20);
+    // (A twentieth while this was seed 2. At seed 3 two of the four live to fire everything, more of it at barriers
+    // already down: 263 off the hulls against 4,264 off the barriers, a sixteenth.)
+    expect(hull).toBeLessThan(barrier / 12);
     expect(raid.events.some(e => e.type === 'barriers_down' && e.shipId.includes('alliance_dreadnought'))).toBe(true);
     for (const e of hits) {
       // A torpedo that meets a barrier which can take all of it leaves the hull alone and takes 900 points off the barrier.

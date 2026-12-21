@@ -120,6 +120,8 @@ const FATAL_BLOW_SECONDS = 1.2;
  * thicker at first, settling over so many seconds).
  */
 export const STREAM_TRAVEL = 0.3, STREAM_FAR = 2.4, STREAM_SURGE = 0.45, STREAM_SURGE_SECONDS = 0.5;
+/** Seconds the streak of a jump is seen for, and the most hulls of one jump that are given one (the largest fleets are hundreds). */
+export const FTL_STREAK_SECONDS = 0.9, FTL_STREAKS = 160;
 /** Explosions walked down a hull that a Reaper's main gun has cut down, before the last and largest. */
 export const STREAM_KILL_BLASTS = 6;
 
@@ -185,6 +187,10 @@ export class BattleView {
   private readonly sweeps = new Map<string, { remaining: number; from: THREE.Vector3; to: THREE.Vector3;
     /** As it was last drawn, and when (battle seconds): what is left of it runs out from there when the gun stops. */
     seen: number; start: THREE.Vector3; end: THREE.Vector3; open: boolean; intensity: number }>();
+  private readonly driveSpin = new Map<string, { from: number; at: number }>();
+  private readonly driveStreaks: { from: THREE.Vector3; to: THREE.Vector3; size: number; born: number; shipId: string }[] = [];
+  /** Fleet jumps drawn so far (for tests and QA). */
+  jumpsDrawn = 0;
   private readonly cutBlasts: { at: number; pos: THREE.Vector3; size: number; drift: THREE.Vector3; last?: boolean }[] = [];
   /** Ships a Reaper's main gun has cut down with this effect (for tests and QA). */
   streamKills = 0;
@@ -786,6 +792,33 @@ export class BattleView {
       this.streamTailFrames++;
     }
     this.effects.setBeams(beams);
+    // Drives spinning up, and the streaks of jumps just made (ftl.ts). Drawn in the frame's sprite batch.
+    if (this.driveSpin.size) {
+      for (const [fleetId, spin] of this.driveSpin) {
+        if (sim.time > spin.at + 0.5) { this.driveSpin.delete(fleetId); continue; }
+        const k = Math.min(1, Math.max(0, (sim.time - spin.from) / Math.max(0.1, spin.at - spin.from)));
+        let n = 0;
+        for (const ship of sim.ships) {
+          if (ship.fleetId !== fleetId || !ship.alive || ship.escaped || ship.role === 'fighter' || n >= FTL_STREAKS) continue;
+          n++;
+          const p = this.drawn(ship);
+          this.effects.driveGlow(p.x * KM, p.y * KM, p.z * KM, Math.max(1.2, ship.lengthKm * KM) * 0.9, k);
+        }
+      }
+    }
+    if (this.driveStreaks.length) {
+      let kept = 0;
+      for (const streak of this.driveStreaks) {
+        const k = 1 - (sim.time - streak.born) / FTL_STREAK_SECONDS;
+        if (k <= 0) continue;
+        // The hull has flown on since: the streak ends on it.
+        const ship = sim.getShip(streak.shipId);
+        if (ship?.alive) { const p = this.drawn(ship); streak.to.set(p.x * KM, p.y * KM, p.z * KM); }
+        this.effects.driveStreak(streak.from, streak.to, streak.size, k);
+        this.driveStreaks[kept++] = streak;
+      }
+      this.driveStreaks.length = kept;
+    }
     // Explosions due along a hull a Reaper's gun has just cut down (streamKill).
     if (this.cutBlasts.length) {
       let kept = 0;
@@ -1395,6 +1428,32 @@ export class BattleView {
           const at = new THREE.Vector3(e.pos.x * KM, e.pos.y * KM, e.pos.z * KM), shot = this.pendingPulses.get(e.missileId);
           if (shot) { this.effects.pulse(shot.from, at, shot.signature); this.pendingPulses.delete(e.missileId); }
           this.effects.impact(at, 0, 30, 1, () => undefined, 'warhead');
+          break;
+        }
+        case 'ftl_spin_up':
+          this.driveSpin.set(e.fleetId, { from: e.t, at: e.at });
+          break;
+        case 'ftl_jump': {
+          this.driveSpin.delete(e.fleetId);
+          let drawn = 0;
+          for (const id of e.shipIds) {
+            const ship = this.sim.getShip(id);
+            if (!ship || ship.role === 'fighter' || drawn >= FTL_STREAKS) continue;
+            drawn++;
+            const to = new THREE.Vector3(ship.pos.x, ship.pos.y, ship.pos.z).multiplyScalar(KM);
+            this.driveStreaks.push({ from: to.clone().sub(new THREE.Vector3(e.delta.x, e.delta.y, e.delta.z).multiplyScalar(KM)), to, size: Math.max(1.2, ship.lengthKm * KM), born: e.t, shipId: id });
+          }
+          this.jumpsDrawn++;
+          break;
+        }
+        case 'ship_deployed': {
+          // A hull that comes into a battle already begun arrives out of a jump: the flash of it, and no streak.
+          const ship = e.t > 0.5 ? this.sim.getShip(e.shipId) : undefined;
+          if (ship && ship.role !== 'fighter' && !ship.carrierId && this.driveStreaks.length < FTL_STREAKS * 2) {
+            const to = new THREE.Vector3(ship.pos.x, ship.pos.y, ship.pos.z).multiplyScalar(KM);
+            const back = new THREE.Vector3(ship.heading.x, ship.heading.y, ship.heading.z).multiplyScalar(-Math.max(40, ship.lengthKm * KM * 6));
+            this.driveStreaks.push({ from: to.clone().add(back), to, size: Math.max(1.2, ship.lengthKm * KM), born: e.t, shipId: e.shipId });
+          }
           break;
         }
         case 'ship_destroyed': {

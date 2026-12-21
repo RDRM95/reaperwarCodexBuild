@@ -139,6 +139,8 @@ function scatter(n: number): number {
 
 /** A colour as the sprite and bar batches take it: linear red, green and blue. */
 type Linear = readonly [number, number, number];
+/** The light of a mass effect drive at a jump: the blue-white of the games' relay and FTL flashes. */
+const FTL_LIGHT: Linear = [0.42, 0.72, 1];
 function linear(hex: number): Linear {
   const c = new THREE.Color().setHex(hex);
   return [c.r, c.g, c.b];
@@ -843,6 +845,31 @@ export class EffectsSystem {
     this.sigOpen = true;
     this.sigBatch.begin();
     this.barCount = 0;
+  }
+
+  /**
+   * A drive core spinning up for a jump: a blue-white light about the hull that grows and brightens with `k` (0 to 1).
+   * One sprite a hull, in the frame's batch: no object is made.
+   */
+  driveGlow(x: number, y: number, z: number, size: number, k: number): void {
+    this.openSignatures();
+    this.glow(x, y, z, size * (0.35 + 0.7 * k), FTL_LIGHT, 0.12 + 0.38 * k, 1 + 1.4 * k * k);
+  }
+
+  /**
+   * A hull's jump: the streak it leaves from where it was to where it is, a flash at each end, all fading as `k`
+   * falls from 1 to 0 (the streak thins toward the place it left, which goes dark first). One bar and two sprites.
+   */
+  driveStreak(from: THREE.Vector3, to: THREE.Vector3, size: number, k: number): void {
+    this.openSignatures();
+    const dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z, len = Math.hypot(dx, dy, dz);
+    if (len > 1e-6) {
+      // The tail runs in after the ship: what is left of the streak is its forward part.
+      const kept = Math.min(1, k * 1.4), back = len * kept;
+      this.bar(to.x - dx / len * back / 2, to.y - dy / len * back / 2, to.z - dz / len * back / 2, dx / len, dy / len, dz / len, size * (0.05 + 0.2 * k), back, FTL_LIGHT, 0.6 + 2.4 * k * k);
+    }
+    this.glow(to.x, to.y, to.z, size * (0.8 + 2.6 * k), FTL_LIGHT, Math.min(1, 0.2 + k), 1 + 3 * k * k);
+    if (k > 0.5) this.glow(from.x, from.y, from.z, size * 1.6 * (k - 0.5) * 2, FTL_LIGHT, (k - 0.5) * 2, 2);
   }
 
   /** A soft point of light, `size` across at its faint edge. `gain` over 1 is brighter than the colour itself. */

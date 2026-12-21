@@ -24,6 +24,8 @@ export interface Preferences {
   simulationThread?: 'main' | 'worker';
   /** Oculus the Reapers fly in a battle started from the game (scenarios/oculus.ts). Unset: wings. */
   reaperOculus?: 'rules' | 'wings' | 'swarm';
+  /** Fleets may jump inside a battle started from the game (simulation/ftl.ts). Unset: on. */
+  battleFtl?: boolean;
   /** Set once the local-hardware profile has been applied, so it is not re-applied over the player's own changes. */
   hardwareProfile?: 'local-gpu';
 }

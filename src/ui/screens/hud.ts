@@ -122,6 +122,17 @@ export function createHud(app: App, ctrl: BattleController): Hud {
   // In a system battle that turns on one ship: where that ship is and how far its work has got, at the top of the picture.
   const goal = ctrl.system?.battle.config.goal;
   const systemGoal = el('div', { class: 'system-goal-line', 'data-hud': 'system-goal', style: { display: goal ? '' : 'none' } }, [el('b', {}), el('div', { class: 'system-goal-bar' }, [el('i', {})])]);
+  // How to close with a distant enemy: asked once, while a jump is on offer and the player has not answered.
+  const approachText = el('div', { class: 'approach-text' });
+  const approach = el('div', { class: 'approach-prompt', 'data-hud': 'approach', style: { display: 'none' } }, [
+    el('b', {}, 'THE ENEMY IS A LONG WAY OFF'),
+    approachText,
+    el('div', { class: 'approach-buttons' }, [
+      el('button', { class: 'btn primary', 'data-approach': 'jump', title: 'Cross the distance in one jump and arrive in formation just outside their guns (J)', onclick: () => ctrl.jumpFleets() }, 'FTL jump'),
+      el('button', { class: 'btn', 'data-approach': 'sublight', title: 'Close under your own drives, as you are', onclick: () => ctrl.chooseApproach('sublight') }, 'Stay at sublight'),
+      el('button', { class: 'btn', 'data-approach': 'hold', title: 'Stand where you are and dress your formation; jump or advance when you are ready', onclick: () => ctrl.chooseApproach('hold') }, 'Hold and form up'),
+    ]),
+  ]);
   const shipList = el('div', { class: 'ship-list scroll' });
   const enemyList = el('div', { class: 'ship-list scroll' });
   const targetPanel = el('div', { class: 'target-panel' });
@@ -169,6 +180,8 @@ export function createHud(app: App, ctrl: BattleController): Hud {
   } }, 'PD: missiles');
 
   for (const o of ORDERS) ordersPanel.append(el('button', { class: 'btn', 'data-order': o.id, onclick: () => ctrl.order({ order: o.id }) }, o.label));
+  const jumpBtn = el('button', { class: 'btn', 'data-action': 'ftl-jump', title: 'Jump your fleets to just outside the enemy\'s guns (J)', onclick: () => ctrl.jumpFleets() }, 'FTL jump');
+  ordersPanel.append(jumpBtn);
   ordersPanel.append(fightersBtn, focusBtn, protectBtn, pdBtn);
 
   const playerFleet = () => {
@@ -220,7 +233,7 @@ export function createHud(app: App, ctrl: BattleController): Hud {
     killScorePanel,
   ]);
 
-  const root = el('div', { class: 'hud' }, [header, left, right, bottom, sensorsKey, systemGoal, subtitle, toastHost]);
+  const root = el('div', { class: 'hud' }, [header, left, right, bottom, sensorsKey, systemGoal, approach, subtitle, toastHost]);
   if (goal) root.classList.add('has-goal');
   applyTheme(root, theme);
 
@@ -542,6 +555,13 @@ export function createHud(app: App, ctrl: BattleController): Hud {
     pauseBtn.textContent = ctrl.paused ? '▶' : '❚❚';
     speedBtns.forEach((b, i) => b.classList.toggle('active', i === ctrl.speedIndex && !ctrl.paused));
     cameraBtns.forEach((b) => b.classList.toggle('active', ctrl.view.rig.mode === b.dataset.camera));
+    const drive = ctrl.jumpStatus();
+    jumpBtn.disabled = drive.offer === undefined;
+    jumpBtn.classList.toggle('active', drive.spinning !== undefined);
+    jumpBtn.textContent = drive.spinning !== undefined ? `Jump in ${Math.max(0, Math.ceil(drive.spinning))} s` : drive.charging !== undefined ? `Drive ${Math.ceil(drive.charging)} s` : 'FTL jump';
+    const asking = drive.offer !== undefined && drive.spinning === undefined && !ctrl.approachChosen && !ctrl.sim.finished;
+    approach.style.display = asking ? '' : 'none';
+    if (asking) approachText.textContent = `A jump would carry your fleet ${formatRange(drive.offer!)} and bring it out in formation, just outside their guns. They will not wait long.`;
     const f = playerFleet();
     if (f) {
       formationSel.value = f.orders.formation;

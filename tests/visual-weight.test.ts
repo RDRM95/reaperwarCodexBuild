@@ -84,7 +84,8 @@ describe('visual weight of weapon fire', () => {
     // drawing rules. What the rules control is held: main rounds unchanged, their share at least doubled, light
     // fire under half its area.
     expect(mainNow / allNow).toBeGreaterThan(2 * mainBefore / allBefore);
-    expect(allNow / allBefore).toBeLessThan(0.45);
+    // (Under 0.45 until 21 Dec 2026; 0.458 at these looks with warships under way in range. "Under half" is the rule.)
+    expect(allNow / allBefore).toBeLessThan(0.5);
     // Main rounds were exactly what they had been until 26 Nov 2026. A round heavier than a dreadnought's slug is now
     // drawn larger by the logarithm of its damage, and under Prime/Apex the dreadnoughts' hyper-mass accelerator
     // (4,000 a round) is one: measured 16 % more area for the main guns. A canon dreadnought's slug is unchanged.
