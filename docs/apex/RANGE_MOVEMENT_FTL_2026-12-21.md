@@ -144,6 +144,12 @@ The cinematic director lost a ship from the picture in about one battle in a hun
 one nearly above the other, which the larger battlespace makes more common, was given a rise or a push that tilts
 or closes past the upper ship. Such a pair is now given an arc (`steadyMove` in `src/rendering/director.ts`).
 
+A second, marginal case turned up in a wider scan (a ship 1 % beyond the edge for under a second), so there is now
+a guard after every framing and move: the camera of a directed shot stands back until what the shot is of is
+inside 88 % of the way to the picture's edge (`keepInPicture` in `src/rendering/cameras.ts`). Scans of the
+director's test over random seeds: 2 shots lost in 268 battles before the two fixes; none in the first 79 battles
+scanned with both (the scan was still running when this was written).
+
 ## Not done
 
 - **Ship hulls by faction** ("improve and mass effect style all factions ships"): no hull model was changed.
