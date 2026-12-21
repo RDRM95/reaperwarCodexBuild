@@ -686,7 +686,9 @@ body.theatre-idle, body.theatre-idle * { cursor: none !important; }
 
 /* How to close with a distant enemy (simulation/ftl.ts): asked once, at the top of the picture. */
 .approach-prompt { position: absolute; top: calc(var(--hud-notice-top, 90px) + 56px); left: 50%; transform: translateX(-50%); z-index: 6; max-width: min(520px, 92vw); padding: 10px 14px; text-align: center;
-  background: rgba(8, 14, 24, 0.86); border: 1px solid rgba(110, 170, 255, 0.5); border-radius: 6px; box-shadow: 0 0 24px rgba(70, 140, 255, 0.18); pointer-events: auto; }
+  background: rgba(8, 14, 24, 0.86); border: 1px solid rgba(110, 170, 255, 0.5); border-radius: 6px; box-shadow: 0 0 24px rgba(70, 140, 255, 0.18); pointer-events: none; }
+/* Only its buttons take the mouse: a drag or a click on the battle goes through the rest of it. */
+.approach-buttons .btn { pointer-events: auto; }
 .approach-prompt b { display: block; font-size: 12px; letter-spacing: 0.14em; color: #9cc8ff; }
 .approach-text { margin: 6px 0 10px; font-size: 13px; line-height: 1.35; color: #d7e3f4; }
 .approach-buttons { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }

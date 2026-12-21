@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased — range, movement, FTL, formations
+
+- **Range.** Battles are fought at 0.65 of the catalogue's distances (it was 0.4): first shots open at 24 Reaper lengths, not 15.
+- **No ship sits and shoots.** A warship in range keeps way on in its navy's own manner: the Alliance by divisions, the turians in ranks, the asari in wide sweeps, the salarians and Cerberus driving in, the quarians each for themselves, the geth as one body. Dreadnoughts are nearly still about half as often as before.
+- **FTL in a battle.** A fleet a long way off can jump (J) and arrive in formation just outside the enemy's guns; the HUD asks once whether to jump, stay at sublight or hold. The enemy jumps after twelve seconds. Settings → FTL in battle.
+- **The Reaper main gun** has weight: a thicker stream in a red sheath that travels out, surges, and runs on into space when it misses. A ship it cuts down dies with explosions walked along the hull.
+- **Rounds** are blue-white, as in the games, and fade at the end of their flight.
+- **Damage.** Far less of a hull is ever burnt through, and a wreck ends in a blast, not thin sheets.
+- **Fighters** weave half as hard, and only geth wings are ruled.
+- **Formations.** Four new ones that keep their shape at any size (wall, echelon, globe, crescent); every formation is a button with its own picture; F steps through them. Small fleets in a screen or a column are no longer spread as wide as large ones.
+- **Custom Battle.** A fleet's numbers by a click: sizes, half and double, a step either side of each number, match the enemy.
+- **Bridge.** Each navy's bridge is its own build, not the Alliance's repainted; the side screens no longer stand in the rail. A fighter's own fuselage is no longer cut away in the cockpit view.
+- Fixed: fleet and ship labels shook under the follow camera.
+- See `docs/apex/RANGE_MOVEMENT_FTL_2026-12-21.md`.
+
 ## Unreleased — how battles look and move
 
 - **Damage.** A hurt ship no longer shows a hollow, see-through hull or a grid of bricks inside it: a wound is a molten crater on the plating, a torn hull shows a solid glowing face, and a wreck burns away along one front in place of going patch by patch.

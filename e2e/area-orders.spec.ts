@@ -48,7 +48,8 @@ test('an area dragged on the battle selects ships, orders an attack on a group, 
   await page.evaluate(() => {
     const b = window.reaperwar.battle, rig = b.view.rig, ships = b.sim.ships.filter((s: any) => s.alive && s.role !== 'fighter'); // eslint-disable-line @typescript-eslint/no-explicit-any
     const mid = (k: 'x' | 'y' | 'z') => ships.reduce((n: number, s: any) => n + s.pos[k], 0) / ships.length * 10; // eslint-disable-line @typescript-eslint/no-explicit-any
-    rig.setMode('tactical'); rig.focus.set(mid('x'), mid('y'), mid('z')); rig.pitch = 1.2; rig.distance = 1500;
+    // (1,500 units while the battlespace was at 0.4 of the catalogue's distances; at 0.65 the fleets stand 1.6 times as far apart.)
+    rig.setMode('tactical'); rig.focus.set(mid('x'), mid('y'), mid('z')); rig.pitch = 1.2; rig.distance = 2450;
     for (let i = 0; i < 80; i++) b.view.update(1 / 30, 1);
   });
   for (const corner of [[AREA.x0, AREA.y0], [AREA.x1, AREA.y1]]) expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.id, corner)).toBe('battle-canvas');

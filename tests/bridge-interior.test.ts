@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { SHIP_CLASSES } from '@/data/ships';
 import { cockpitStyle, seatFor } from '@/rendering/cockpit';
 import { buildBridge, type BridgeMaterials } from '@/rendering/interior/bridge';
-import { bridgeNavy, bridgeSpec, bridgeTier, windowBand } from '@/rendering/interior/bridgeSpec';
+import { BRIDGE_BUILDS, bridgeNavy, bridgeSpec, bridgeTier, windowBand } from '@/rendering/interior/bridgeSpec';
 import { missileScale } from '@/rendering/effects';
 import { DISPLAY_SIZE, PLOT_CONTACTS, PLOT_RANGES, SCREENS, ATLAS_SIZE, bearingOf, conditionOf, glassAcross, inkOf, paintDisplay, readInstruments, screenUv } from '@/rendering/interior/instruments';
 import { InteriorView, bridgeLamps, newBridgeLight, stepBridgeLight } from '@/rendering/interior/interiorView';
@@ -106,11 +106,37 @@ describe('the bridge', () => {
       // The sill is in the bottom third; the beam over the windows is in the top fifth and inside the picture.
       expect(band.sill, `${role} ${faction}`).toBeLessThan(0.34);
       expect(band.sill).toBeGreaterThan(0.12);
-      expect(band.brow).toBeGreaterThan(0.78);
+      // (A turian bridge is armoured, and since 21 Dec 2026 its glass is a band: its head is lower, by design.)
+      expect(band.brow).toBeGreaterThan(faction === 'turian' ? 0.72 : 0.78);
       expect(band.brow).toBeLessThan(0.9);
       // The pit is deep enough that an officer standing in it is head and shoulders against the windows, no more.
       expect(spec.sill - spec.deck).toBeGreaterThan(1.2);
       expect(spec.sill - spec.deck).toBeLessThan(1.5);
+    }
+  });
+
+  it('each navy\'s room is its own build and not the pattern repainted', () => {
+    // The owner, 21 Dec 2026: "not just reskins".
+    const of = (faction: string) => bridgeSpec('cruiser', faction), pattern = of('alliance');
+    const shape = (faction: string) => { const s = of(faction); return [s.halfWidth, s.noseHalfWidth, s.cant, s.sill, s.brow, s.plotRadius, s.stations].map((v) => v.toFixed(3)).join('/'); };
+    const navies = ['alliance', 'turian', 'asari', 'salarian', 'quarian', 'geth', 'cerberus'];
+    expect(new Set(navies.map(shape)).size).toBe(navies.length);
+    for (const navy of navies) expect(BRIDGE_BUILDS[navy].note.length, navy).toBeGreaterThan(20);
+    // A turian bridge is narrower with harder-leaning walls and less glass; an asari one wider with more.
+    expect(of('turian').halfWidth).toBeLessThan(pattern.halfWidth);
+    expect(of('turian').cant).toBeGreaterThan(pattern.cant * 1.2);
+    expect(of('turian').brow - of('turian').sill).toBeLessThan(pattern.brow - pattern.sill);
+    expect(of('asari').halfWidth).toBeGreaterThan(pattern.halfWidth);
+    expect(of('asari').plotRadius).toBeGreaterThan(pattern.plotRadius * 1.2);
+    // A geth bridge has the least glass of any, and Cerberus the most across the bow.
+    const glass = (faction: string) => { const s = of(faction); return (s.brow - s.sill) * s.noseHalfWidth; };
+    expect(Math.min(...navies.map(glass))).toBe(glass('geth'));
+    expect(Math.max(...navies.map((n) => of(n).noseHalfWidth))).toBe(of('cerberus').noseHalfWidth);
+    // Every room still has its glass in the picture: the sill in the lower two fifths, the head above the middle.
+    for (const navy of navies) for (const role of ['frigate', 'cruiser', 'dreadnought']) {
+      const band = windowBand(bridgeSpec(role, navy), 66);
+      expect(band.sill, `${role} ${navy}`).toBeLessThan(0.4);
+      expect(band.brow, `${role} ${navy}`).toBeGreaterThan(0.66);
     }
   });
 

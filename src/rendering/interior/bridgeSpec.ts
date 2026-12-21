@@ -77,6 +77,33 @@ const lin = (hex: number): readonly [number, number, number] => {
 
 /** Each navy's bridge. The Alliance's is the pattern: dark blue-grey plating, cold white strip lights, amber
  * haptics, a blue plot. The rooms are dark on purpose: they are lit by what the crew work at. */
+/**
+ * How a navy's room differs from the Alliance pattern in its build, not its paint (the owner, 21 Dec 2026: "not
+ * just reskins"). Each figure multiplies the pattern's, or (sill, brow) moves the edge of the glass by a share of
+ * the way to the windows. The instruments stay where they are in every room, so nothing is learned twice.
+ */
+export interface BridgeBuild {
+  /** The room's width, and the width of the windows across the bow. */
+  width: number; glass: number;
+  /** How far the walls lean in by the ceiling. */
+  cant: number;
+  /** The sill raised (+) or lowered (−), and the head of the windows lowered (+): a slit, or a wall of glass. */
+  sill: number; brow: number;
+  /** The tactical plot's size, and crew stations more than the pattern's down each side. */
+  plot: number; stations: number;
+  note: string;
+}
+const PATTERN: BridgeBuild = { width: 1, glass: 1, cant: 1, sill: 0, brow: 0, plot: 1, stations: 0, note: 'The pattern: a combat information centre under one sweep of glass.' };
+export const BRIDGE_BUILDS: Record<string, BridgeBuild> = {
+  alliance: PATTERN,
+  turian: { width: 0.9, glass: 0.9, cant: 1.4, sill: 0.03, brow: 0.035, plot: 0.9, stations: 1, note: 'Armoured: narrower, its walls leaning in hard, the glass a band and not a wall, and a station more down each side.' },
+  asari: { width: 1.12, glass: 1.12, cant: 0.65, sill: -0.03, brow: 0, plot: 1.35, stations: 0, note: 'Open: wide and arched, the sill low, and the largest plot afloat in the middle of it.' },
+  salarian: { width: 0.92, glass: 1, cant: 1, sill: 0, brow: 0.015, plot: 0.8, stations: 1, note: 'Busy: close, arched, a small plot, and more stations than anyone has.' },
+  quarian: { width: 0.85, glass: 0.88, cant: 1.25, sill: 0.02, brow: 0.045, plot: 0.85, stations: 1, note: 'Cramped: a converted ship, low overhead, every wall a station.' },
+  geth: { width: 1, glass: 0.8, cant: 1.5, sill: 0.06, brow: 0.07, plot: 1.3, stations: 0, note: 'Nobody looks out: the glass is a slit, and the plot fills the room.' },
+  cerberus: { width: 1.05, glass: 1.15, cant: 0.5, sill: -0.02, brow: 0, plot: 1.1, stations: 0, note: 'Stark: square-sided and white, with more glass than any navy would trust.' },
+};
+
 const NAVIES: Record<string, { navy: string; arched: boolean; seated: boolean; palette: BridgePalette }> = {
   alliance: { navy: 'SYSTEMS ALLIANCE NAVY', arched: false, seated: true,
     palette: { wall: lin(0x566272), deck: lin(0x2a3038), fitting: lin(0x1b2027), stripe: lin(0x2f6fd0), light: 0xbfdcff, haptic: 0xff9a3c, plot: 0x6fc2ff, alert: 0xff3a2a } },
@@ -117,26 +144,26 @@ const SCALE: Record<BridgeTier, number> = { compact: 0.82, standard: 1, flag: 1.
 export const HEADER_DEPTH = 0.34;
 
 export function bridgeSpec(role: string, faction: string): BridgeSpec {
-  const tier = bridgeTier(role), k = SCALE[tier], navy = NAVIES[bridgeNavy(faction)];
+  const tier = bridgeTier(role), k = SCALE[tier], navy = NAVIES[bridgeNavy(faction)], build = BRIDGE_BUILDS[bridgeNavy(faction)] ?? PATTERN;
   // A small bridge is narrower more than it is shorter: the pit still needs its length.
   const nose = 5.0 * (0.62 + 0.38 * k);
   // The windows keep their place in the picture whatever the room's size: they are measured by the way to them.
   // The ceiling stands where the beam over the windows is just inside the top of the picture.
-  const sill = -0.285 * nose, ceiling = 0.47 * nose;
+  const sill = (-0.285 + build.sill) * nose, ceiling = 0.47 * nose;
   return {
     tier, faction, navy: navy.navy,
-    halfWidth: 4.0 * k, noseHalfWidth: 0.5 * nose * (0.84 + 0.16 * k), nose, shoulder: 1.9 * k, aft: 2.6 * k,
+    halfWidth: 4.0 * k * build.width, noseHalfWidth: 0.5 * nose * (0.84 + 0.16 * k) * build.glass, nose, shoulder: 1.9 * k, aft: 2.6 * k,
     // Heights are a crew's, whatever the size of the room: the eye is 1.7 m above its deck on every bridge, and
     // the pit is deep enough that an officer standing in it is head and shoulders against the windows.
     dais: -1.7, deck: sill - 1.3, ceiling,
-    front: 1.45 + 0.45 * k, knee: 0.3 * nose, cant: 0.85 * k,
-    sill, brow: ceiling - HEADER_DEPTH,
+    front: 1.45 + 0.45 * k, knee: 0.3 * nose, cant: 0.85 * k * build.cant,
+    sill, brow: ceiling - HEADER_DEPTH - build.brow * nose,
     arched: navy.arched,
-    stations: tier === 'compact' ? 1 : tier === 'standard' ? 2 : 3,
+    stations: (tier === 'compact' ? 1 : tier === 'standard' ? 2 : 3) + build.stations,
     bowStations: tier === 'compact' ? 1 : 2,
     helms: 2,
     seated: navy.seated,
-    plotRadius: 0.62 + 0.3 * k,
+    plotRadius: (0.62 + 0.3 * k) * build.plot,
     palette: navy.palette,
   };
 }

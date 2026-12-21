@@ -175,6 +175,8 @@ export interface OrbitFraming { focus: THREE.Vector3; distance: number; pitch: n
 export const glideEase = (t: number): number => { const c = THREE.MathUtils.clamp(t, 0, 1); return c * c * c * (c * (c * 6 - 15) + 10); };
 
 export class CameraRig {
+  /** The size of the hull the cockpit camera is seated in, in the picture's units: what its near plane is measured by. */
+  private seatSize = 1;
   readonly camera: THREE.PerspectiveCamera;
   mode: CameraMode = 'tactical';
   /** Optical magnification never changes simulation, targeting or camera mount. */
@@ -460,6 +462,7 @@ export class CameraRig {
         // under the keel of one drawn rolled over.
         const frame = hullFrame(s.heading, s.up);
         const seat = s.seat ?? { forward: 0.2, up: 0.085 };
+        this.seatSize = s.size;
         this.desiredPos.copy(s.position).addScaledVector(s.heading, s.size * seat.forward).addScaledVector(frame.up, s.size * seat.up);
         // The picture's up follows the hull's. It is eased, so a hull whose drawn roll swings as it comes about
         // turns the picture over a second, not in a frame; in a new seat it is right at once.
@@ -693,7 +696,11 @@ export class CameraRig {
     const d = cam.position.distanceTo(this.currentLook);
     // The Reaper view rides on its own hull, a few tenths of a unit from it on a destroyer: it needs a near plane to
     // match, or the hull it rides on is cut away.
-    cam.near = this.mode === 'gunnery' || this.mode === 'cockpit' ? 0.02 : this.mode === 'reaper' ? THREE.MathUtils.clamp(d * 0.002, 0.03, 0.2) : THREE.MathUtils.clamp(d * 0.002, 0.2, 50);
+    // A seat in a fighter is two metres over its fuselage, and 0.02 of a unit is two metres: everything the pilot
+    // would see of his own craft was cut away, and he looked into it (the owner, 21 Dec 2026: "clipping on cockpit
+    // view of fighters"). The near plane is now a fiftieth of the hull's length, at most what it was.
+    const seatNear = this.mode === 'cockpit' ? THREE.MathUtils.clamp(this.seatSize * 0.02, 0.0015, 0.02) : 0.02;
+    cam.near = this.mode === 'gunnery' || this.mode === 'cockpit' ? seatNear : this.mode === 'reaper' ? THREE.MathUtils.clamp(d * 0.002, 0.03, 0.2) : THREE.MathUtils.clamp(d * 0.002, 0.2, 50);
     // The far plane keeps its 600,000 units and moves out with the camera past that: pulled back to hold fleets a
     // long way apart, the camera must still see the plane it is looking at and what is on the far side of it.
     cam.far = Math.max(600_000, d * 24);

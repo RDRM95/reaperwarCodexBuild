@@ -2,6 +2,16 @@
 
 Lead engineer's running checkpoint for the handover of 9 November 2026 (priorities P1–P8). Short by design; the evidence lives in the files it names.
 
+## State on 21 Dec 2026 — range, movement, FTL, formations, bridge (NOT published)
+
+- On `claude/beautiful-volta-kq8793`, pushed, with no pull request. The owner has not said to publish it.
+- What it is: `docs/apex/RANGE_MOVEMENT_FTL_2026-12-21.md`.
+- Still open from the owner's messages of 21 Dec: hull models by faction ("not just reskins" of ships), a modelled
+  fighter cockpit, behaviour by class beyond the fighting way, large-fleet formations, general polish.
+- The owner's Halo research has not come back.
+- To publish when asked: open a pull request against `codex/apex-combat-overhaul`, wait for its three checks,
+  merge with a merge commit, watch the Pages deploy.
+
 ## State on 20 Dec 2026 (latest) — how battles look and move
 
 Read this section first. Everything below it is older.

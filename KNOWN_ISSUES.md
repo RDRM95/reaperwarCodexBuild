@@ -27,6 +27,10 @@
 
 ## Simulation
 
+- **Large fleets look much alike in the six older formations.** Above a dozen hulls of a kind a fleet is set out as battle groups, and at 123 ships a line abreast, a defensive screen and a capital column all come out as a block. The four formations added on 21 Dec 2026 (wall, echelon, globe, crescent) keep their shape at any size.
+- **FTL in a battle uses the game's own figures** (4 s to spin up, arrival 1.12 of the enemy's reach away, 45 s to charge), not the Codex's. A fleet whose enemy out-ranges the distance between them is offered no jump.
+- **Fleets do not pass through each other** as in the games' cutscenes: ships keep way on about a station at their range.
+
 - Conventional spinal guns now out-range Reaper beams, which hurts Reapers more under canon rules than before (still Reaper victories). Under Prime/Apex a cruiser's main gun is the 26 km Thanix and takes no part in the long-range opening. Fleets of a thousand hulls deploy too deep for more than their leading ranks to join the opening volley.
 
 - Torpedo magazines are finite (8 per tube, 2 per fighter) and fighters rearm alongside their carrier, but carriers themselves never run out of torpedoes to issue; mass accelerator rounds are treated as unlimited (canon describes very large slug magazines).

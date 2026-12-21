@@ -352,7 +352,10 @@ export function buildBridge(spec: BridgeSpec, materials: BridgeMaterials): Built
   }
   const hand: [ScreenName, number][] = [['status', -1], ['target', 1]];
   for (const [name, s] of hand) {
-    const x = s * 1.42 * k, y = railY + 0.06, z = railZ + 0.03, size = 0.34 + 0.1 * k;
+    // Each is clamped to the officer's side of the rail, a hand above it, so that the rail runs behind its back.
+    // (It stood in the rail, which ran through the middle of its picture: the owner, 21 Dec 2026, "bridge screen
+    // clip into railing". Leaning back as it does, it clears the rail once it is 7 cm nearer the eye; it is 12.)
+    const size = 0.34 + 0.1 * k, x = s * 1.42 * k, y = railY + 0.12, z = railZ + 0.12;
     structure.add(box(size + 0.06, size + 0.06, 0.04), { x, y, z: z - 0.01, rx: -0.56, ry: -s * 0.5 }, fit);
     screens.add(screen(name, size, size), { x: x - s * 0.01, y: y + 0.014, z: z + 0.018, rx: -0.56, ry: -s * 0.5 });
     instruments[name] = V(x, y, z);
