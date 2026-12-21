@@ -18,7 +18,7 @@ const expect = base.configure({ timeout: 30_000 });
 declare global { interface Window { reaperwar: any } }
 
 test('the controls list, near misses, the Reaper stream, the new damage and the two new ships', async ({ page }) => {
-  test.setTimeout(600_000);
+  test.setTimeout(1_200_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(`page: ${e.message}`));
   page.on('console', (m) => { if (/Shader Error|INVALID_OPERATION|not compiled/.test(m.text())) errors.push(`console: ${m.text().slice(0, 500)}`); });
@@ -48,9 +48,23 @@ test('the controls list, near misses, the Reaper stream, the new damage and the 
   // Sovereign is in the battle by its name.
   expect(await page.evaluate(() => window.reaperwar.battle.sim.ships.filter((s: any) => s.classId === 'sovereign').map((s: any) => s.maxBarriers > 50_000))).toEqual([true]);
 
-  // Fought at speed until both lines have been firing for a while and a hull has been hurt enough to show it.
-  await page.evaluate(() => { window.reaperwar.battle.speedIndex = 4; });
-  await expect.poll(async () => page.evaluate(() => { const v = window.reaperwar.battle.view; let hurt = false; for (const visual of v.visuals.values()) if (visual.damage?.materials.length) hurt = true; return hurt && v.glances > 5 && v.streamShots > 5 && v.streamOpenFrames > 5; }), { timeout: 300_000, intervals: [2000] }).toBe(true);
+  // Fought until both lines have been firing for a while and a hull has been hurt enough to show it. The battle
+  // is stepped from here, half a second of it for each picture drawn, and not left to run by the clock: on a slow
+  // machine a battle left to run gets nowhere in the time a test has (the test runner, 21 Dec 2026).
+  await page.evaluate(() => { window.reaperwar.battle.paused = true; });
+  let ready = false;
+  for (let i = 0; i < 400 && !ready; i++) {
+    ready = await page.evaluate(() => new Promise<boolean>((resolve) => {
+      const b = window.reaperwar.battle, v = b.view;
+      for (let k = 0; k < 10 && !b.sim.finished; k++) b.sim.step();
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        let hurt = false;
+        for (const visual of v.visuals.values()) if (visual.damage?.materials.length) hurt = true;
+        resolve(hurt && v.glances > 5 && v.streamShots > 5 && v.streamOpenFrames > 5);
+      }));
+    }));
+  }
+  expect(ready).toBe(true);
   const seen = await page.evaluate(() => {
     const b = window.reaperwar.battle, v = b.view;
     // A hull drawn with damage uses the new program, and its plating material cuts no hole for a wound.
@@ -63,7 +77,7 @@ test('the controls list, near misses, the Reaper stream, the new damage and the 
   expect(seen.open).toBeGreaterThan(5);
   expect(seen.programs.length).toBeGreaterThan(0);
   for (const key of seen.programs) expect(key).toMatch(/^hull-damage-[4-9]/);
-  await page.evaluate(() => { const b = window.reaperwar.battle; b.speedIndex = 1; b.hud.root.style.visibility = 'hidden'; });
+  await page.evaluate(() => { const b = window.reaperwar.battle; b.hud.root.style.visibility = 'hidden'; });
   await page.waitForTimeout(800);
   await page.screenshot({ path: 'docs/apex/qa/combat-look-20261220/line-battle.jpg', type: 'jpeg', quality: 84 });
 
@@ -77,10 +91,16 @@ test('the controls list, near misses, the Reaper stream, the new damage and the 
     const b = app.battle, gun = b.sim.ships.find((s: any) => s.classId === 'cerberus_erebus');
     // The Reaper's guns are stilled, so that the gun ship lives to fire: what is tested is the round.
     for (const s of b.sim.ships) if (s.side === 'B') for (const w of s.weapons) w.def = { ...w.def, damage: 0 };
-    b.speedIndex = 4;
+    b.paused = true;
     return gun.id;
   }, duel);
-  await expect.poll(async () => page.evaluate(() => window.reaperwar.battle.sim.ships.some((s: any) => s.classId === 'reaper_capital' && !s.alive)), { timeout: 240_000, intervals: [2000] }).toBe(true);
+  // Stepped from here, as above: four minutes of the battle at most.
+  const dead = await page.evaluate(() => {
+    const sim = window.reaperwar.battle.sim;
+    for (let k = 0; k < 4800 && !sim.finished && !sim.ships.some((s: any) => s.classId === 'reaper_capital' && !s.alive); k++) sim.step();
+    return sim.ships.some((s: any) => s.classId === 'reaper_capital' && !s.alive);
+  });
+  expect(dead).toBe(true);
   const end = await page.evaluate(() => { const sim = window.reaperwar.battle.sim; return { rounds: sim.events.filter((e: any) => e.type === 'weapon_fired' && e.weaponId === 'klendagon_lance').length, first: sim.events.find((e: any) => e.type === 'weapon_fired' && e.weaponId === 'klendagon_lance')?.t as number }; });
   expect(end.rounds).toBe(1);
   expect(end.first).toBeGreaterThanOrEqual(40);

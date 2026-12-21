@@ -141,7 +141,9 @@ const offCentre = (page: Page, site: string) => page.evaluate((id) => {
 }, site);
 
 test('one zoom: the wheel goes from a ship out to the whole system and in again to another place\'s ships', async ({ page }) => {
-  test.setTimeout(600_000);
+  // Twenty minutes: every step of it is a real turn of the wheel and a picture drawn, and on the test runner at its
+  // slowest the whole took ten minutes and six seconds against a limit of ten (21 Dec 2026).
+  test.setTimeout(1_200_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.setViewportSize({ width: 1280, height: 720 });
